@@ -22,6 +22,33 @@ expect_error(normalize_gse_accession(""))
 expect_error(parse_cli(c("--gse", "GSE148465")))
 expect_error(parse_cli(c("--gse", "GSE1", "--gse", "GSE2", "--outdir", "/tmp/example")))
 
+strategy_fields <- list(
+  title = "bulk RNA from cultured cells",
+  source_name = "cell line",
+  sample_type = "SRA",
+  molecule = "total RNA",
+  library_strategy = c("RNA-Seq", "RNA-Seq"),
+  library_source = "transcriptomic",
+  library_selection = "cDNA",
+  instrument_model = "Illumina HiSeq 2000",
+  protocol = "one million cells were seeded; total cellular RNA"
+)
+repeated_strategy <- assess_eligibility(strategy_fields)
+stopifnot(
+  identical(repeated_strategy$rnaseq_assessment, "POSITIVE"),
+  identical(repeated_strategy$eligibility_state, "ELIGIBLE"),
+  grepl("RNA-Seq \\| RNA-Seq", repeated_strategy$supporting_evidence)
+)
+
+strategy_fields$library_strategy <- c("RNA-Seq", "ChIP-Seq")
+conflicting_strategy <- assess_eligibility(strategy_fields)
+stopifnot(
+  identical(conflicting_strategy$rnaseq_assessment, "CONFLICT"),
+  identical(conflicting_strategy$eligibility_state, "REVIEW_REQUIRED"),
+  "library_strategy" %in% strsplit(conflicting_strategy$conflicting_evidence_fields, ";", fixed = TRUE)[[1L]],
+  grepl("RNA-Seq \\| ChIP-Seq", conflicting_strategy$supporting_evidence)
+)
+
 fixture <- utils::read.delim(file.path(root, "tests", "fixtures", "eligibility_cases.tsv"), sep = "\t", quote = "", check.names = FALSE, stringsAsFactors = FALSE)
 
 observed <- vapply(seq_len(nrow(fixture)), function(i) {
@@ -46,3 +73,4 @@ if (!identical(observed, fixture$expected_state)) {
 }
 
 cat(sprintf("PASS: %d offline eligibility cases\n", nrow(fixture)))
+cat("PASS: 2 repeated library strategy cases\n")

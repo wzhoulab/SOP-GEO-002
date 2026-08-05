@@ -19,11 +19,11 @@ Implementation order:
 2. Select one small positive GSE with a clear identity structure.
 3. Perform metadata-only discovery. Completed and validated for `GSE148465`.
 4. Establish the complete GSM roster. Completed with exact-set equality across raw Series IDs, GEOquery GSMs, and raw sample blocks for `GSE148465`.
-5. Implement minimal object-level eligibility.
+5. Implement minimal object-level eligibility. Completed and validated with `GSE148465` and offline fixtures.
 6. Resolve and freeze the identity graph.
 7. Pass the approved accession set to fetchngs.
 8. Reconcile expected, resolved, and delivered identities and files.
 9. Generate minimal manifests.
 10. Only then expand to mixed assays, multiple SRRs, conflicts, partial delivery, and engineering protection mechanisms.
 
-This document is an implementation route. It does not state or imply that any listed functionality has been completed.
+This document is an implementation route. Steps not marked completed remain unimplemented.

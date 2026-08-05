@@ -32,14 +32,17 @@ assess_eligibility <- function(sample_fields, series_context = "") {
     "bulk"
   )
 
-  strategy <- field("library_strategy")
-  rnaseq_positive <- grepl("^rna-seq$", trimws(strategy))
-  rnaseq_negative <- nzchar(strategy) && !rnaseq_positive
+  strategies <- as.character(sample_fields[["library_strategy"]] %||% character())
+  strategies <- trimws(strategies[!is.na(strategies)])
+  strategies <- strategies[nzchar(strategies)]
+  rnaseq_positive <- any(strategies == "RNA-Seq")
+  rnaseq_negative <- any(strategies != "RNA-Seq")
+  strategy_evidence <- if (length(strategies)) paste0("library_strategy values=[", paste(strategies, collapse = " | "), "]") else character()
   rnaseq <- assess_dimension(
     rnaseq_positive,
     rnaseq_negative,
-    if (rnaseq_positive) paste0("library_strategy=", sample_fields$library_strategy[1L]) else character(),
-    if (rnaseq_negative) paste0("library_strategy=", sample_fields$library_strategy[1L]) else character(),
+    if (rnaseq_positive) strategy_evidence else character(),
+    if (rnaseq_negative && !rnaseq_positive) strategy_evidence else character(),
     "library_strategy"
   )
 

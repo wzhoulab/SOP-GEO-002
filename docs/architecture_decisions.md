@@ -20,4 +20,4 @@ Nextflow `25.10.7` and nf-core/fetchngs `1.12.0` at commit `8ec2d934f9301c818d96
 
 ## Deferred decisions
 
-The control-layer language, complete schemas, and full reason-code dictionary have not been selected. They remain implementation-stage decisions and are not treated as frozen facts here.
+The complete runtime environment, complete schemas, and full reason-code dictionary have not been frozen. They remain implementation-stage decisions and are not treated as established facts here.
