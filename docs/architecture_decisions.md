@@ -13,6 +13,9 @@
 - When a demonstrated need arises, GEO-002 may inherit validated locking, staging, failure-retention, archive, and atomic-publication mechanisms from GEO-001. These mechanisms are not part of the first core vertical implementation.
 - R is the v0.1 scientific control-layer language. GEOquery retrieves and parses GEO family SOFT metadata; a local SOFT evidence parser preserves raw repeated GSM fields and order for auditability. This decision covers current GEO discovery responsibilities and does not freeze the complete future SOP environment.
 - GEO discovery uses family SOFT with `GSEMatrix = FALSE`; processed series matrices and supplementary expression files are outside the discovery path.
+- Implementation is language-neutral behind one R user entry. Components communicate through explicit versioned TSV schemas; R/GEOquery retains GEO discovery and eligibility responsibility, while a Python standard-library component performs metadata HTTP requests, SRA XML/ENA TSV parsing, and identity reconciliation.
+- NCBI SRA ESearch/EFetch is the authority for SRX experiment identity and SRX–SRR relationships. ENA Portal API `read_run` File Reports independently cross-check those relationships and record public file facts without overriding SRA identity.
+- The approved SRR set is frozen as a deterministic sorted file plus SHA-256 and source evidence. This is not operating-system immutability, and future fetchngs execution must revalidate its checksum and exact content.
 
 ## Validated toolchain
 

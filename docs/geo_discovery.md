@@ -4,7 +4,7 @@
 
 The v0.1 GEO metadata discovery path is implemented and validated for `GSE148465`. It accepts one GSE, downloads its GEO family SOFT metadata, establishes a complete GSM roster, preserves GSM evidence, and performs a minimum four-dimensional eligibility assessment.
 
-This is a GEO-metadata-only implementation. It does not query SRA or ENA, resolve SRX–SRR relationships, reconcile an approved set, or download sequencing data. The output tables are a minimum v0.1 discovery schema, not the final manifest contract.
+This module remains GEO-metadata-only: it does not query SRA or ENA, resolve SRX–SRR relationships, reconcile an approved set, or download sequencing data. The unified task now passes its accepted outputs to the separate [identity resolution module](identity_resolution.md). The GEO output tables remain a minimum v0.1 discovery schema, not the final manifest contract.
 
 ## Runtime and dependencies
 
@@ -102,5 +102,5 @@ The Series summary says the study results will be integrated with single-cell RN
 - Eligibility is deliberately minimal and conservative; unfamiliar evidence yields `REVIEW_REQUIRED`.
 - R/GEOquery are selected for the current GEO discovery responsibility only.
 - GEO SRA relation strings are preserved but not parsed.
-- No SRX–SRR identity graph or approved-set reconciliation exists yet.
+- The GEO discovery module does not parse SRX–SRR identity; the separate identity resolver consumes its evidence only after the GSM exact-set gate succeeds.
 - No sequencing availability or delivery claim is made.

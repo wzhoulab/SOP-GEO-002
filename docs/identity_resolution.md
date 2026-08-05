@@ -1,0 +1,113 @@
+# Identity Resolution
+
+## Status and scope
+
+The v0.1 identity graph and frozen approved-SRR set are implemented and validated for `GSE148465`. The unified R entry first runs the accepted GEO discovery module and its exact-set gate, then invokes a Python standard-library resolver for NCBI SRA and ENA metadata.
+
+This stage does not run Nextflow or fetchngs, download sequencing files, reconcile delivered files, or implement the final manifest contract.
+
+## Components and versions
+
+- R `4.6.1`: unified entry, GEO discovery, GSM semantics, and assay eligibility.
+- GEOquery `2.80.0` / Biobase `2.72.0`: GEO family SOFT retrieval and parsing.
+- Python `3.14.4`: metadata HTTP orchestration, XML/TSV parsing, reconciliation, evidence hashing, and approved-set generation.
+- Python standard libraries: `urllib.request`, `xml.etree.ElementTree`, `csv`, and `hashlib`.
+
+No component installs dependencies automatically. The component boundary is schema-based rather than language-based: `sample_metadata.tsv` and `metadata_evidence.tsv` connect accepted GEO discovery to identity resolution. R remains the single user-facing entry.
+
+## Official metadata interfaces
+
+### NCBI SRA
+
+For every GSM, the resolver uses NCBI E-utilities over HTTPS:
+
+```text
+ESearch db=sra term=<GSM>[All Fields] retmode=json retmax=100
+EFetch  db=sra id=<UIDs> rettype=full retmode=xml
+```
+
+Official endpoint: <https://eutils.ncbi.nlm.nih.gov/entrez/eutils/>
+
+The EFetch XML supplies `EXPERIMENT accession=SRX`, `RUN accession=SRR`, and each run's `EXPERIMENT_REF`. Raw ESearch JSON and EFetch XML are saved independently for each GSM.
+
+### ENA
+
+For every observed SRX, the resolver uses the ENA Portal API File Report over HTTPS:
+
+```text
+accession=<SRX>
+result=read_run
+format=tsv
+download=false
+```
+
+Official endpoint: <https://www.ebi.ac.uk/ena/portal/api/filereport>
+
+Requested fields include run, experiment, sample and study accessions; library strategy/source/selection/layout; instrument platform/model; FASTQ FTP, MD5 and bytes; and public/update dates. The response is metadata only. FASTQ URLs are recorded as file facts and are never opened by this stage.
+
+## Network boundary
+
+- HTTPS is mandatory.
+- Each request has a 30-second timeout.
+- At most three attempts are made.
+- Retries are limited to HTTP 429, HTTP 5xx, timeouts, and connection/URL errors.
+- Backoff is bounded to 1, 2, and at most 8 seconds, honoring a numeric `Retry-After` up to 8 seconds.
+- NCBI requests are spaced by at least 0.34 seconds without an API key.
+- A successful empty response becomes identity `MISSING`; a request, HTTP, XML, or TSV failure becomes top-level `FAILURE` and retains evidence already acquired.
+
+## Evidence and schemas
+
+Every TSV has `schema_version = 0.1.0-dev`. This is a minimum identity schema, not the final manifest contract.
+
+- `source/sra/*.esearch.json` and `source/sra/*.efetch.xml`: raw NCBI responses.
+- `source/ena/*.read_run.tsv`: raw ENA responses.
+- `identity_evidence.tsv`: query/URL, retrieval UTC, raw path, HTTP status, response bytes, SHA-256, parsed record/field occurrence, and raw value.
+- `identity_edges.tsv`: each GEO, SRA, or ENA parent-child assertion remains a separate row. Duplicate evidence is retained even when logical nodes are unique.
+- `identity_nodes.tsv`: unique GSE/GSM/SRX/SRR nodes with `CONFIRMED`, `CONFLICT`, or `MISSING` resolution.
+- `accession_manifest.tsv`: every resolved or withheld path with separate assay, identity, availability, approval, and reason-code dimensions.
+- `identity_summary.tsv`: counts, equality gates, runtime versions, approved-set hash, and top-level result.
+
+Implemented reason codes include `GSM_SRX_EVIDENCE_MISSING`, `GEO_SRA_SRX_SET_MISMATCH`, `INVALID_SRX_ACCESSION`, `SRX_SRR_EVIDENCE_MISSING`, `SRA_ENA_SRR_SET_MISMATCH`, `INVALID_SRR_ACCESSION`, `SRX_MULTIPLE_GSM_PARENTS`, `SRR_MULTIPLE_SRX_PARENTS`, `ASSAY_NOT_ELIGIBLE`, and `ASSAY_REVIEW_REQUIRED`. This is not the final complete reason-code dictionary.
+
+## Reconciliation
+
+1. The Issue #2 raw-Series/GEOquery/final-GSM exact-set gate remains mandatory.
+2. For each GSM, GEO relation SRXs and GSM-query SRA SRXs are independently normalized and compared by exact-set equality.
+3. For each SRX, SRA run SRRs and ENA read_run SRRs are independently normalized and compared by exact-set equality.
+4. Multiple SRXs per GSM and multiple SRRs per SRX are valid.
+5. A mismatched GSM or SRX branch is isolated without union/intersection guessing.
+6. SRRs with multiple SRX parents, or SRXs with unexplained multiple GSM parents, are conflicts.
+7. An SRR is approved only when its GSM assay is `ELIGIBLE`, GSM–SRX is confirmed, SRA–ENA SRR sets are confirmed, and no parent/accession conflict exists.
+
+Availability remains independent. `FILE_FACTS_PRESENT`, `FILE_FACTS_ABSENT`, `UNKNOWN`, or `CONFLICT` never rewrites assay eligibility. Delivery remains an Issue #4 concern.
+
+## Frozen approved set
+
+`approved_srrs.txt` is ASCII, sorted, unique, headerless, one SRR per line, with an LF after every line. `approved_srrs.sha256` records the SHA-256 of those exact bytes. `identity_summary.tsv` records the same hash, count, GSE, schema version, and generation UTC.
+
+This is a deterministic evidence-backed freeze, not operating-system immutability. Issue #4 must revalidate both checksum and exact set before fetchngs execution.
+
+## GSE148465 live validation
+
+Two complete unified-entry runs produced the same stable identity outputs:
+
+```text
+GSM4472051 → SRX8094592 → SRR11523530
+GSM4472052 → SRX8094593 → SRR11523531
+GSM4472053 → SRX8094594 → SRR11523532
+GSM4472054 → SRX8094595 → SRR11523533
+```
+
+Every GEO/SRA SRX set and SRA/ENA SRR set was equal. All four SRRs were `CONFIRMED`, had `FILE_FACTS_PRESENT`, and were `APPROVED`. The approved file hash was:
+
+```text
+7c64a170b76d7a47c10401c57070999c04655f306d004ae3b37d9bec3a48e2f8
+```
+
+The top-level result was `SUCCESS`. No fetchngs/Nextflow process ran, no sequencing or alignment file was created, no processed expression matrix or supplementary file was retrieved, and no FASTQ URL content was accessed.
+
+## Validation and limits
+
+Offline tests cover one-to-one, multi-run, multi-experiment, duplicate evidence, both set-mismatch levels, localized isolation, assay exclusion/review, successful empty query versus network failure, independent availability, empty approved set, both parent-conflict directions, and deterministic approved bytes/hash.
+
+The live test covers one small positive GSE. The resolver records public file facts but does not validate delivery. Final manifest schemas, download execution, checksum revalidation before execution, and delivered-file reconciliation remain unimplemented.

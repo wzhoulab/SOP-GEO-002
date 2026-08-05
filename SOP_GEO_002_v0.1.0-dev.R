@@ -43,6 +43,22 @@ main <- function() {
   }
 
   discover_geo(gse, requested)
+
+  python <- Sys.which("python3")
+  if (!nzchar(python)) stop("Missing required runtime: python3. Install it explicitly before running; this script does not install dependencies.", call. = FALSE)
+  resolver <- file.path(project_root, "python", "resolve_identity.py")
+  resolver_env <- c(
+    paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())),
+    paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))),
+    paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase")))
+  )
+  status <- system2(
+    python,
+    args = c(shQuote(resolver), "--gse", gse, "--outdir", shQuote(requested)),
+    env = resolver_env
+  )
+  if (!identical(status, 0L)) stop("Identity resolution failed; acquired source evidence has been retained in --outdir", call. = FALSE)
+  invisible(requested)
 }
 
 if (sys.nframe() == 0L) main()

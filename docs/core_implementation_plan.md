@@ -20,7 +20,7 @@ Implementation order:
 3. Perform metadata-only discovery. Completed and validated for `GSE148465`.
 4. Establish the complete GSM roster. Completed with exact-set equality across raw Series IDs, GEOquery GSMs, and raw sample blocks for `GSE148465`.
 5. Implement minimal object-level eligibility. Completed and validated with `GSE148465` and offline fixtures.
-6. Resolve and freeze the identity graph.
+6. Resolve and freeze the identity graph. Completed and validated for `GSE148465` with GEO/SRA and SRA/ENA exact-set equality plus a deterministic approved-SRR file and SHA-256.
 7. Pass the approved accession set to fetchngs.
 8. Reconcile expected, resolved, and delivered identities and files.
 9. Generate minimal manifests.
