@@ -31,12 +31,21 @@ nodes1 <- read_tsv(file.path(runs[1L], "identity_nodes.tsv"))
 nodes2 <- read_tsv(file.path(runs[2L], "identity_nodes.tsv"))
 edges1 <- read_tsv(file.path(runs[1L], "identity_edges.tsv"))
 edges2 <- read_tsv(file.path(runs[2L], "identity_edges.tsv"))
+evidence1 <- read_tsv(file.path(runs[1L], "identity_evidence.tsv"))
 summary1 <- read_tsv(file.path(runs[1L], "identity_summary.tsv"))
 summary2 <- read_tsv(file.path(runs[2L], "identity_summary.tsv"))
 approved1 <- readBin(file.path(runs[1L], "approved_srrs.txt"), "raw", n = file.info(file.path(runs[1L], "approved_srrs.txt"))$size)
 approved2 <- readBin(file.path(runs[2L], "approved_srrs.txt"), "raw", n = file.info(file.path(runs[2L], "approved_srrs.txt"))$size)
 hash1 <- readLines(file.path(runs[1L], "approved_srrs.sha256"), warn = FALSE)
 hash2 <- readLines(file.path(runs[2L], "approved_srrs.sha256"), warn = FALSE)
+gse_gsm_edges <- edges1[
+  edges1$source_object_type == "GSE" & edges1$source_accession == "GSE148465" &
+    edges1$relation == "HAS_SAMPLE" & edges1$target_object_type == "GSM",
+]
+gse_gsm_evidence <- evidence1[
+  evidence1$source_system == "GEO" & evidence1$query_accession == "GSE148465" &
+    evidence1$record_type == "GSM" & evidence1$field_name == "!Series_sample_id",
+]
 
 stopifnot(
   identical(manifest1$gsm_accession, expected_gsm),
@@ -48,11 +57,18 @@ stopifnot(
   all(manifest1$approval_state == "APPROVED"),
   all(manifest1$gsm_srx_equality == "EQUAL"),
   all(manifest1$sra_ena_srr_equality == "EQUAL"),
+  nrow(gse_gsm_edges) == 4L,
+  identical(sort(gse_gsm_edges$target_accession), expected_gsm),
+  nrow(gse_gsm_evidence) == 4L,
+  identical(sort(gse_gsm_evidence$record_accession), expected_gsm),
+  all(nzchar(nodes1$supporting_source)),
+  all(nzchar(nodes1$reason_code[nodes1$resolution_state %in% c("CONFLICT", "MISSING")])),
   identical(manifest1, manifest2),
   identical(nodes1, nodes2),
   identical(edges1, edges2),
   identical(approved1, approved2),
   identical(hash1, hash2),
+  identical(hash1, "7c64a170b76d7a47c10401c57070999c04655f306d004ae3b37d9bec3a48e2f8  approved_srrs.txt"),
   summary1$approved_srr_count == 4L,
   summary1$top_level_result == "SUCCESS",
   summary1$approved_set_sha256 == summary2$approved_set_sha256,

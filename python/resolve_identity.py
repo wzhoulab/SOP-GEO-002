@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import hashlib
 import io
 import json
@@ -162,6 +163,58 @@ def parse_sra_xml(data, gsm):
     return experiments, runs
 
 
+def parse_esearch_page(data):
+    payload = json.loads(data.decode("utf-8"))
+    result = payload.get("esearchresult")
+    if not isinstance(result, dict):
+        raise ValueError("SRA ESearch response lacks esearchresult")
+    try:
+        count = int(result["count"])
+        retstart = int(result["retstart"])
+        retmax = int(result["retmax"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("SRA ESearch count/page structure is invalid") from error
+    ids = result.get("idlist")
+    if count < 0 or retstart < 0 or retmax < 0 or not isinstance(ids, list) or any(not str(uid).isdigit() for uid in ids):
+        raise ValueError("SRA ESearch count/page structure is invalid")
+    return count, retstart, retmax, [str(uid) for uid in ids]
+
+
+def retrieve_all_sra_uids(client, gsm, page_size=100):
+    """Retrieve every ESearch UID and return deterministic page evidence."""
+    query = f"{gsm}[All Fields]"
+    pages = []
+    expected_count = None
+    retstart = 0
+    while expected_count is None or retstart < expected_count:
+        params = {"db": "sra", "term": query, "retmode": "json", "retstart": str(retstart), "retmax": str(page_size)}
+        url = NCBI_BASE + "/esearch.fcgi?" + urllib.parse.urlencode(params)
+        retrieved = utc_now()
+        data, status = client.get(url)
+        count, actual_start, actual_max, ids = parse_esearch_page(data)
+        if expected_count is None:
+            expected_count = count
+        if count != expected_count or actual_start != retstart or actual_max != len(ids) or len(ids) > page_size:
+            raise RuntimeError("SRA ESearch count or page structure changed during pagination")
+        pages.append({"number": len(pages) + 1, "retstart": retstart, "url": url, "retrieved": retrieved, "data": data, "status": status, "ids": ids})
+        if expected_count == 0:
+            break
+        if not ids:
+            raise RuntimeError("SRA ESearch page missing before reported count was retrieved")
+        retstart += len(ids)
+    all_ids = [uid for page in pages for uid in page["ids"]]
+    if len(all_ids) != expected_count or len(set(all_ids)) != expected_count:
+        raise RuntimeError("SRA ESearch unique UID count does not match reported count")
+    return query, all_ids, pages
+
+
+def series_roster_occurrences(source_file):
+    opener = gzip.open if source_file.suffix.lower() == ".gz" else open
+    with opener(source_file, "rt", encoding="utf-8", errors="replace") as handle:
+        values = [line.split("=", 1)[1].strip() for line in handle if line.startswith("!Series_sample_id") and "=" in line]
+    return values
+
+
 def parse_ena_tsv(data):
     text = data.decode("utf-8-sig")
     if not text.strip():
@@ -227,6 +280,19 @@ def resolve(gse, outdir):
     source_relative = discovery[0]["source_file"]
     source_file = outdir / source_relative
     source_sha = sha256_file(source_file)
+    roster_occurrences = series_roster_occurrences(source_file)
+    final_gsms = sorted(row["gsm_accession"] for row in samples_meta)
+    if sorted(set(roster_occurrences)) != final_gsms:
+        raise RuntimeError("GEO Series roster evidence no longer matches the accepted final GSM roster")
+    for occurrence, gsm in enumerate(roster_occurrences, start=1):
+        edges.append(edge_row("GSE", gse, "HAS_SAMPLE", "GSM", gsm, "GEO", source_relative, "!Series_sample_id", occurrence, "SUPPORTED"))
+        identity_evidence.append({
+            "schema_version": SCHEMA, "source_system": "GEO", "query_accession": gse,
+            "source_url_or_parameters": discovery[0].get("source_url", ""), "retrieval_utc": discovery[0].get("retrieval_utc", ""),
+            "raw_response_path": source_relative, "response_sha256": source_sha, "response_bytes": source_file.stat().st_size,
+            "http_status": "200", "record_type": "GSM", "record_accession": gsm, "field_name": "!Series_sample_id",
+            "occurrence_index": occurrence, "raw_value": gsm,
+        })
     geo_srx_by_gsm = defaultdict(list)
     relation_rows = [row for row in geo_evidence if row.get("field_name") == "!Sample_relation"]
     for row in relation_rows:
@@ -247,18 +313,15 @@ def resolve(gse, outdir):
 
     for sample in sorted(samples_meta, key=lambda row: row["gsm_accession"]):
         gsm = sample["gsm_accession"]
-        query = f"{gsm}[All Fields]"
-        esearch_params = {"db": "sra", "term": query, "retmode": "json", "retmax": "100"}
-        esearch_url = NCBI_BASE + "/esearch.fcgi?" + urllib.parse.urlencode(esearch_params)
-        retrieved = utc_now()
-        esearch_data, status = client.get(esearch_url)
-        esearch_rel = pathlib.Path("source") / "sra" / f"{gsm}.esearch.json"
-        save_response(outdir, esearch_rel, esearch_data)
-        identity_evidence.append(request_evidence("NCBI_SRA", gsm, esearch_url, retrieved, esearch_rel, esearch_data, status, raw_value=query))
-        search = json.loads(esearch_data.decode("utf-8"))
-        ids = search.get("esearchresult", {}).get("idlist", [])
-        for index, uid in enumerate(ids, start=1):
-            identity_evidence.append(request_evidence("NCBI_SRA", gsm, esearch_url, retrieved, esearch_rel, esearch_data, status, "SRA_UID", uid, "idlist", index, uid))
+        query, ids, pages = retrieve_all_sra_uids(client, gsm)
+        global_index = 0
+        for page in pages:
+            esearch_rel = pathlib.Path("source") / "sra" / f"{gsm}.esearch.page{page['number']:04d}.json"
+            save_response(outdir, esearch_rel, page["data"])
+            identity_evidence.append(request_evidence("NCBI_SRA", gsm, page["url"], page["retrieved"], esearch_rel, page["data"], page["status"], raw_value=query))
+            for page_index, uid in enumerate(page["ids"], start=1):
+                global_index += 1
+                identity_evidence.append(request_evidence("NCBI_SRA", gsm, page["url"], page["retrieved"], esearch_rel, page["data"], page["status"], "SRA_UID", uid, "idlist", f"{page['number']}.{page_index}", uid))
         if not ids:
             continue
 
@@ -322,6 +385,35 @@ def edge_row(source_type, source, relation, target_type, target, system, evidenc
     }
 
 
+def build_node_rows(gse, result, edges):
+    """Build node audit rows from reconciled state and actual edge evidence."""
+    source_order = {"GEO": 0, "NCBI_SRA": 1, "ENA": 2}
+    node_sources = defaultdict(set)
+    for edge in edges:
+        node_sources[(edge["source_object_type"], edge["source_accession"])].add(edge["source_system"])
+        node_sources[(edge["target_object_type"], edge["target_accession"])].add(edge["source_system"])
+    sources_for = lambda object_type, accession: ";".join(sorted(node_sources[(object_type, accession)], key=lambda value: (source_order.get(value, 99), value)))
+
+    node_rows = [{"schema_version": SCHEMA, "object_type": "GSE", "accession": gse, "resolution_state": "CONFIRMED", "supporting_source": sources_for("GSE", gse), "reason_code": ""}]
+    for gsm, record in sorted(result["gsm_results"].items()):
+        node_rows.append({"schema_version": SCHEMA, "object_type": "GSM", "accession": gsm, "resolution_state": record["state"], "supporting_source": sources_for("GSM", gsm), "reason_code": ";".join(record["reasons"])})
+    for srx, record in sorted(result["srx_results"].items()):
+        node_rows.append({"schema_version": SCHEMA, "object_type": "SRX", "accession": srx, "resolution_state": record["state"], "supporting_source": sources_for("SRX", srx), "reason_code": ";".join(record["reasons"])})
+    srrs = sorted(result["srr_claims"])
+    for srr in srrs:
+        parents = result["srr_claims"][srr]
+        parent_states = [result["srx_results"][parent]["state"] for parent in parents]
+        state = "CONFLICT" if srr in result["conflicting_srrs"] or "CONFLICT" in parent_states else "MISSING" if "MISSING" in parent_states else "CONFIRMED"
+        reasons = set()
+        for parent in parents:
+            reasons.update(result["srx_results"][parent]["reasons"])
+        if srr in result["conflicting_srrs"]:
+            reasons.add("SRR_MULTIPLE_SRX_PARENTS")
+        node_rows.append({"schema_version": SCHEMA, "object_type": "SRR", "accession": srr, "resolution_state": state, "supporting_source": sources_for("SRR", srr), "reason_code": ";".join(sorted(reasons)) if state != "CONFIRMED" else ""})
+    order = {"GSE": 0, "GSM": 1, "SRX": 2, "SRR": 3}
+    return sorted(node_rows, key=lambda row: (order[row["object_type"]], row["accession"]))
+
+
 def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_started):
     approved_content = approved_bytes(result["approved_srrs"])
     approved_path = outdir / "approved_srrs.txt"
@@ -340,22 +432,11 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
     evidence_fields = ["schema_version", "source_system", "query_accession", "source_url_or_parameters", "retrieval_utc", "raw_response_path", "response_sha256", "response_bytes", "http_status", "record_type", "record_accession", "field_name", "occurrence_index", "raw_value"]
     write_tsv(outdir / "identity_evidence.tsv", evidence_fields, evidence)
 
-    node_rows = [{"schema_version": SCHEMA, "object_type": "GSE", "accession": gse, "resolution_state": "CONFIRMED", "supporting_source": "GEO", "reason_code": ""}]
-    for gsm, record in sorted(result["gsm_results"].items()):
-        node_rows.append({"schema_version": SCHEMA, "object_type": "GSM", "accession": gsm, "resolution_state": record["state"], "supporting_source": "GEO;NCBI_SRA", "reason_code": ";".join(record["reasons"])})
-    for srx, record in sorted(result["srx_results"].items()):
-        node_rows.append({"schema_version": SCHEMA, "object_type": "SRX", "accession": srx, "resolution_state": record["state"], "supporting_source": "GEO;NCBI_SRA;ENA", "reason_code": ";".join(record["reasons"])})
-    srrs = sorted(result["srr_claims"])
-    for srr in srrs:
-        parents = result["srr_claims"][srr]
-        parent_states = [result["srx_results"][parent]["state"] for parent in parents]
-        state = "CONFLICT" if srr in result["conflicting_srrs"] or "CONFLICT" in parent_states else "MISSING" if "MISSING" in parent_states else "CONFIRMED"
-        reason = "SRR_MULTIPLE_SRX_PARENTS" if srr in result["conflicting_srrs"] else ""
-        node_rows.append({"schema_version": SCHEMA, "object_type": "SRR", "accession": srr, "resolution_state": state, "supporting_source": "NCBI_SRA;ENA", "reason_code": reason})
+    node_rows = build_node_rows(gse, result, edges)
     node_fields = ["schema_version", "object_type", "accession", "resolution_state", "supporting_source", "reason_code"]
-    order = {"GSE": 0, "GSM": 1, "SRX": 2, "SRR": 3}
-    node_rows.sort(key=lambda row: (order[row["object_type"]], row["accession"]))
     write_tsv(outdir / "identity_nodes.tsv", node_fields, node_rows)
+
+    srrs = sorted(result["srr_claims"])
 
     assay_counts = defaultdict(int)
     for row in samples_meta:
@@ -368,8 +449,8 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
     for row in manifest_rows:
         if row["srr_accession"]:
             availability_counts[row["availability_state"]] += 1
-    gsm_equal = all(record["state"] == "CONFIRMED" for record in result["gsm_results"].values())
-    srx_equal = all(record["state"] == "CONFIRMED" for record in result["srx_results"].values())
+    gsm_equal = all(record["equality"] == "EQUAL" for record in result["gsm_results"].values())
+    srx_equal = all(record["equality"] == "EQUAL" for record in result["srx_results"].values())
     summary = [{
         "schema_version": SCHEMA, "identity_schema_version": SCHEMA, "gse_accession": gse,
         "retrieval_utc": retrieval_started, "approved_set_generated_utc": utc_now(),

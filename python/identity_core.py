@@ -19,17 +19,17 @@ def normalized(values):
     return sorted(set(value for value in values if value))
 
 
-def set_state(left, right, pattern, missing_reason, mismatch_reason, invalid_reason):
+def compare_sets(left, right, pattern, missing_reason, mismatch_reason, invalid_reason):
     left_set = normalized(left)
     right_set = normalized(right)
     invalid = sorted(value for value in set(left_set + right_set) if not pattern.fullmatch(value))
     if invalid:
-        return "CONFLICT", [invalid_reason], left_set, right_set
+        return "NOT_EQUAL", "CONFLICT", [invalid_reason], left_set, right_set
     if not left_set or not right_set:
-        return "MISSING", [missing_reason], left_set, right_set
+        return "MISSING", "MISSING", [missing_reason], left_set, right_set
     if left_set != right_set:
-        return "CONFLICT", [mismatch_reason], left_set, right_set
-    return "CONFIRMED", [], left_set, right_set
+        return "NOT_EQUAL", "CONFLICT", [mismatch_reason], left_set, right_set
+    return "EQUAL", "CONFIRMED", [], left_set, right_set
 
 
 def reconcile_identity(gse, samples, experiments):
@@ -46,7 +46,7 @@ def reconcile_identity(gse, samples, experiments):
         assay = sample["eligibility"]
         if assay not in ASSAY_STATES:
             raise ValueError(f"invalid eligibility state: {assay}")
-        state, reasons, geo_set, sra_set = set_state(
+        equality, state, reasons, geo_set, sra_set = compare_sets(
             sample.get("geo_srx", []),
             sample.get("sra_srx", []),
             SRX_RE,
@@ -58,6 +58,7 @@ def reconcile_identity(gse, samples, experiments):
             srx_claims[srx].add(gsm)
         gsm_results[gsm] = {
             "state": state,
+            "equality": equality,
             "reasons": reasons,
             "geo_srx": geo_set,
             "sra_srx": sra_set,
@@ -69,7 +70,7 @@ def reconcile_identity(gse, samples, experiments):
     all_srx = sorted(set(srx_claims) | set(experiments))
     for srx in all_srx:
         record = experiments.get(srx, {})
-        state, reasons, sra_set, ena_set = set_state(
+        equality, state, reasons, sra_set, ena_set = compare_sets(
             record.get("sra_srr", []),
             record.get("ena_srr", []),
             SRR_RE,
@@ -84,6 +85,7 @@ def reconcile_identity(gse, samples, experiments):
             reasons.append("SRX_MULTIPLE_GSM_PARENTS")
         srx_results[srx] = {
             "state": state,
+            "equality": equality,
             "reasons": sorted(set(reasons)),
             "sra_srr": sra_set,
             "ena_srr": ena_set,
@@ -167,8 +169,8 @@ def _manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, appr
         "srx_accession": srx,
         "srr_accession": srr,
         "assay_eligibility": gsm_result["eligibility"],
-        "gsm_srx_equality": "EQUAL" if gsm_result["state"] == "CONFIRMED" else "NOT_EQUAL" if gsm_result["state"] == "CONFLICT" else "MISSING",
-        "sra_ena_srr_equality": "EQUAL" if srx_state == "CONFIRMED" else "NOT_EQUAL" if srx_state == "CONFLICT" else "MISSING",
+        "gsm_srx_equality": gsm_result["equality"],
+        "sra_ena_srr_equality": (srx_result or {}).get("equality", "MISSING"),
         "identity_state": identity_state,
         "availability_state": availability,
         "approval_state": approval,

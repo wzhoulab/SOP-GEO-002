@@ -22,13 +22,13 @@ No component installs dependencies automatically. The component boundary is sche
 For every GSM, the resolver uses NCBI E-utilities over HTTPS:
 
 ```text
-ESearch db=sra term=<GSM>[All Fields] retmode=json retmax=100
+ESearch db=sra term=<GSM>[All Fields] retmode=json retstart=<offset> retmax=100
 EFetch  db=sra id=<UIDs> rettype=full retmode=xml
 ```
 
 Official endpoint: <https://eutils.ncbi.nlm.nih.gov/entrez/eutils/>
 
-The EFetch XML supplies `EXPERIMENT accession=SRX`, `RUN accession=SRR`, and each run's `EXPERIMENT_REF`. Raw ESearch JSON and EFetch XML are saved independently for each GSM.
+The resolver validates the ESearch `count`, retrieves all pages with deterministic offsets and filenames, and requires the final unique UID count to equal the reported count. Missing pages, changing counts, duplicate UIDs, or incomplete retrieval are technical failures. Each raw ESearch page and EFetch XML response is saved independently.
 
 ### ENA
 
@@ -59,11 +59,11 @@ Requested fields include run, experiment, sample and study accessions; library s
 
 Every TSV has `schema_version = 0.1.0-dev`. This is a minimum identity schema, not the final manifest contract.
 
-- `source/sra/*.esearch.json` and `source/sra/*.efetch.xml`: raw NCBI responses.
+- `source/sra/*.esearch.pageNNNN.json` and `source/sra/*.efetch.xml`: raw NCBI responses, including every deterministic ESearch page.
 - `source/ena/*.read_run.tsv`: raw ENA responses.
 - `identity_evidence.tsv`: query/URL, retrieval UTC, raw path, HTTP status, response bytes, SHA-256, parsed record/field occurrence, and raw value.
-- `identity_edges.tsv`: each GEO, SRA, or ENA parent-child assertion remains a separate row. Duplicate evidence is retained even when logical nodes are unique.
-- `identity_nodes.tsv`: unique GSE/GSM/SRX/SRR nodes with `CONFIRMED`, `CONFLICT`, or `MISSING` resolution.
+- `identity_edges.tsv`: includes evidence-backed `GSE -> GSM` `HAS_SAMPLE`, `GSM -> SRX`, and `SRX -> SRR` assertions. Each GEO, SRA, or ENA assertion remains a separate row; duplicate evidence is retained even when logical nodes are unique.
+- `identity_nodes.tsv`: unique GSE/GSM/SRX/SRR nodes with `CONFIRMED`, `CONFLICT`, or `MISSING` resolution. Supporting sources are derived only from actual evidence-bearing edges, and every conflict/missing node carries a reason code.
 - `accession_manifest.tsv`: every resolved or withheld path with separate assay, identity, availability, approval, and reason-code dimensions.
 - `identity_summary.tsv`: counts, equality gates, runtime versions, approved-set hash, and top-level result.
 
@@ -78,6 +78,8 @@ Implemented reason codes include `GSM_SRX_EVIDENCE_MISSING`, `GEO_SRA_SRX_SET_MI
 5. A mismatched GSM or SRX branch is isolated without union/intersection guessing.
 6. SRRs with multiple SRX parents, or SRXs with unexplained multiple GSM parents, are conflicts.
 7. An SRR is approved only when its GSM assay is `ELIGIBLE`, GSM–SRX is confirmed, SRA–ENA SRR sets are confirmed, and no parent/accession conflict exists.
+
+Source-set comparison (`EQUAL`, `NOT_EQUAL`, or `MISSING`) is stored separately from overall identity resolution. Parent conflicts change identity, approval, and reason codes but do not rewrite an independently established GEO/SRA or SRA/ENA equality fact. Invalid accessions can never produce `EQUAL`.
 
 Availability remains independent. `FILE_FACTS_PRESENT`, `FILE_FACTS_ABSENT`, `UNKNOWN`, or `CONFLICT` never rewrites assay eligibility. Delivery remains an Issue #4 concern.
 
@@ -108,6 +110,6 @@ The top-level result was `SUCCESS`. No fetchngs/Nextflow process ran, no sequenc
 
 ## Validation and limits
 
-Offline tests cover one-to-one, multi-run, multi-experiment, duplicate evidence, both set-mismatch levels, localized isolation, assay exclusion/review, successful empty query versus network failure, independent availability, empty approved set, both parent-conflict directions, and deterministic approved bytes/hash.
+Offline tests cover one-to-one, multi-run, multi-experiment, duplicate evidence, both set-mismatch levels, localized isolation, assay exclusion/review, successful empty query versus network failure, independent availability, empty approved set, both parent-conflict directions, source-derived node provenance, mandatory conflict/missing reason codes, equality/identity separation, complete ESearch pagination, and deterministic approved bytes/hash. Live validation also requires all four evidence-backed GSE–GSM edges.
 
 The live test covers one small positive GSE. The resolver records public file facts but does not validate delivery. Final manifest schemas, download execution, checksum revalidation before execution, and delivered-file reconciliation remain unimplemented.

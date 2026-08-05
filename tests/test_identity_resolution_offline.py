@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
 from identity_core import approved_bytes, approved_sha256, reconcile_identity
-from resolve_identity import MetadataClient
+from resolve_identity import MetadataClient, build_node_rows, edge_row, retrieve_all_sra_uids
 
 
 def load_cases():
@@ -66,4 +66,67 @@ content = approved_bytes(["SRR2", "SRR1", "SRR2"])
 assert content == b"SRR1\nSRR2\n"
 assert approved_sha256(["SRR2", "SRR1", "SRR2"]) == hashlib.sha256(content).hexdigest()
 
-print("PASS: 15 identity-resolution offline contracts")
+# Parent conflicts do not rewrite independently established source-set equality.
+two_srx = next(case for case in load_cases() if case["name"] == "srr_two_parents")
+two_srx_result = reconcile_identity("GSE1", two_srx["samples"], two_srx["experiments"])
+assert all(row["sra_ena_srr_equality"] == "EQUAL" for row in two_srx_result["manifest"])
+assert all(row["identity_state"] == "CONFLICT" and row["approval_state"] == "WITHHELD" for row in two_srx_result["manifest"])
+assert all("SRR_MULTIPLE_SRX_PARENTS" in row["reason_codes"] for row in two_srx_result["manifest"])
+
+two_gsm = next(case for case in load_cases() if case["name"] == "srx_two_gsm_parents")
+two_gsm_result = reconcile_identity("GSE1", two_gsm["samples"], two_gsm["experiments"])
+assert all(row["gsm_srx_equality"] == "EQUAL" and row["sra_ena_srr_equality"] == "EQUAL" for row in two_gsm_result["manifest"])
+assert all(row["identity_state"] == "CONFLICT" and row["approval_state"] == "WITHHELD" for row in two_gsm_result["manifest"])
+assert all("SRX_MULTIPLE_GSM_PARENTS" in row["reason_codes"] for row in two_gsm_result["manifest"])
+
+# Node provenance is derived from evidence-bearing edges, and every non-confirmed
+# node carries an explanatory reason code.
+mismatch = next(case for case in load_cases() if case["name"] == "sra_ena_mismatch")
+mismatch_result = reconcile_identity("GSE1", mismatch["samples"], mismatch["experiments"])
+edges = [
+    edge_row("GSE", "GSE1", "HAS_SAMPLE", "GSM", "GSM1", "GEO", "source.geo", "roster", 1, "SUPPORTED"),
+    edge_row("GSM", "GSM1", "HAS_EXPERIMENT", "SRX", "SRX1", "GEO", "source.geo", "relation", 1, "SUPPORTED"),
+    edge_row("GSM", "GSM1", "HAS_EXPERIMENT", "SRX", "SRX1", "NCBI_SRA", "source.xml", "experiment", 1, "SUPPORTED"),
+    edge_row("SRX", "SRX1", "HAS_RUN", "SRR", "SRR1", "NCBI_SRA", "source.xml", "run", 1, "SUPPORTED"),
+    edge_row("SRX", "SRX1", "HAS_RUN", "SRR", "SRR2", "ENA", "source.tsv", "row", 1, "SUPPORTED"),
+]
+nodes = build_node_rows("GSE1", mismatch_result, edges)
+by_accession = {row["accession"]: row for row in nodes}
+assert by_accession["SRR1"]["supporting_source"] == "NCBI_SRA"
+assert by_accession["SRR2"]["supporting_source"] == "ENA"
+assert "SRA_ENA_SRR_SET_MISMATCH" in by_accession["SRR1"]["reason_code"]
+assert "SRA_ENA_SRR_SET_MISMATCH" in by_accession["SRR2"]["reason_code"]
+assert all(row["reason_code"] for row in nodes if row["resolution_state"] in {"CONFLICT", "MISSING"})
+assert all(row["reason_codes"] for row in mismatch_result["manifest"] if row["identity_state"] in {"CONFLICT", "MISSING"})
+
+# ESearch pagination validates count and retrieves every unique UID in page order.
+def esearch_payload(count, retstart, retmax, ids):
+    return json.dumps({"esearchresult": {"count": str(count), "retstart": str(retstart), "retmax": str(retmax), "idlist": ids}}).encode()
+
+class PageClient:
+    def __init__(self, payloads): self.payloads = payloads
+    def get(self, url):
+        start = int(__import__("urllib.parse").parse.parse_qs(__import__("urllib.parse").parse.urlparse(url).query)["retstart"][0])
+        return self.payloads[start], 200
+
+query, ids, pages = retrieve_all_sra_uids(PageClient({0: esearch_payload(1, 0, 1, ["11"])}), "GSM1")
+assert ids == ["11"] and len(pages) == 1 and query == "GSM1[All Fields]"
+
+query, ids, pages = retrieve_all_sra_uids(PageClient({
+    0: esearch_payload(5, 0, 2, ["11", "12"]),
+    2: esearch_payload(5, 2, 2, ["13", "14"]),
+    4: esearch_payload(5, 4, 1, ["15"]),
+}), "GSM1", page_size=2)
+assert ids == ["11", "12", "13", "14", "15"] and [page["number"] for page in pages] == [1, 2, 3]
+
+for broken_pages in (
+    {0: esearch_payload(3, 0, 2, ["11", "12"]), 2: esearch_payload(3, 2, 0, [])},
+    {0: esearch_payload(3, 0, 2, ["11", "12"]), 2: esearch_payload(3, 2, 1, ["12"])},
+):
+    try:
+        retrieve_all_sra_uids(PageClient(broken_pages), "GSM1", page_size=2)
+        raise AssertionError("incomplete or duplicate ESearch pagination was accepted")
+    except RuntimeError:
+        pass
+
+print("PASS: identity-resolution offline contracts, audit semantics, and ESearch pagination")
