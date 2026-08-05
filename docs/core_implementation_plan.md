@@ -27,3 +27,5 @@ Implementation order:
 10. Only then expand to mixed assays, multiple SRRs, conflicts, partial delivery, and engineering protection mechanisms.
 
 This document is an implementation route. Steps not marked completed remain unimplemented.
+
+Issue #4 audit corrections add candidate/formal byte verification, observed runtime provenance, typed non-success results, and explicit negative-object records without changing the scientific or identity contracts.

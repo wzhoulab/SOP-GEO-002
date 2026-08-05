@@ -75,6 +75,10 @@ main <- function() {
   if (args$execute_download) {
     deliver <- file.path(project_root, "python", "deliver.py")
     delivery_status <- system2(python, args = c(shQuote(deliver), "--gse", gse, "--identity-dir", shQuote(identity_out), "--candidate", shQuote(candidate), "--work", shQuote(work), "--formal", shQuote(requested), "--project-root", shQuote(project_root)), env = resolver_env)
+    if (identical(delivery_status, 2L)) {
+      message("Delivery stopped for review; candidate and work evidence were retained: ", candidate, " ; ", work)
+      quit(save = "no", status = 2L, runLast = FALSE)
+    }
     if (!identical(delivery_status, 0L)) stop("Delivery failed; candidate and work evidence were retained", call. = FALSE)
   }
   invisible(requested)

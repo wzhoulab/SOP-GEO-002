@@ -77,7 +77,7 @@ def parse_resolved_sets(outdir):
     if len(files) < 3 or any(not path.is_file() for path in files[:2]):
         raise GateError("required fetchngs identity outputs are missing")
     observed = {}
-    runinfo_values = []
+    runinfo_groups = {"metadata/*.runinfo.tsv": [], "metadata/*.runinfo_ftp.tsv": []}
     for path in files:
         delimiter = "\t" if path.suffix == ".tsv" else ","
         with path.open(encoding="utf-8-sig", newline="") as handle:
@@ -88,12 +88,16 @@ def parse_resolved_sets(outdir):
         if not values or any(not SRR_RE.fullmatch(value) for value in values) or len(values) != len(set(values)):
             raise GateError(f"malformed, empty, or duplicate run identities in {path.name}")
         if path.suffix == ".tsv":
-            runinfo_values.extend(values)
+            group = "metadata/*.runinfo_ftp.tsv" if path.name.endswith(".runinfo_ftp.tsv") else "metadata/*.runinfo.tsv"
+            runinfo_groups[group].extend(values)
         else:
             observed[str(path.relative_to(root))] = sorted(values)
-    if len(runinfo_values) != len(set(runinfo_values)):
-        raise GateError("duplicate run identities across runinfo files")
-    observed["metadata/*.runinfo*.tsv"] = sorted(runinfo_values)
+    for group, runinfo_values in runinfo_groups.items():
+        if not runinfo_values:
+            continue
+        if len(runinfo_values) != len(set(runinfo_values)):
+            raise GateError(f"duplicate run identities within {group}")
+        observed[group] = sorted(runinfo_values)
     unique = {tuple(values) for values in observed.values()}
     if len(unique) != 1:
         raise GateError("fetchngs metadata identity files disagree")

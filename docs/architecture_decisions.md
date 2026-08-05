@@ -18,6 +18,10 @@
 - The approved SRR set is frozen as a deterministic sorted file plus SHA-256 and source evidence. This is not operating-system immutability, and future fetchngs execution must revalidate its checksum and exact content.
 - The validated download method is explicitly `ftp`; any fallback remains fetchngs-internal and is not reimplemented by GEO-002. The first live delivery did not show fallback use.
 - Candidate, Nextflow work, `NXF_HOME`, and Conda cache roots remain outside the formal project. Publication occurs only after identity, file-fact, checksum, gzip, and delivered-set gates pass, using a same-filesystem candidate-to-formal rename without overwriting an existing target.
+- Source-side, copied-candidate, and post-rename formal FASTQ bytes are separate reconciliation stages. No checksum or delivery PASS is inherited across a copy or rename boundary.
+- Publication success is persisted only after rename, formal boundary verification, and formal-file reconciliation. A post-rename failure is moved to a non-conflicting recovery candidate and recorded as `FAILURE`.
+- Controller exits are `0 = SUCCESS`, `2 = STOPPED_FOR_REVIEW`, and `1 = FAILURE`. Review stops preserve extra/missing objects without inventing upstream scientific identity; technical failures use stable reason codes.
+- Runtime facts are observed from the exact executables used for execution and exact-matched before preflight. fetchngs tag/commit are parsed from the loaded Nextflow asset. Existing samplesheets or FASTQs are never command-success markers.
 
 ## Validated toolchain
 

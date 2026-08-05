@@ -6,6 +6,8 @@ SOP-GEO-002 accepts one GSE accession, identifies in-scope conventional short-re
 
 The first vertical implementation is complete and validated with `GSE148465`: GEO discovery, eligibility, identity resolution, approved-set integrity, fetchngs expansion guarding, pinned download, SRR-level reconciliation, and minimal delivery manifests. Four unmodified FASTQ files were published after byte, MD5, SHA-256, and gzip checks. This is one bounded v0.1 validation, not a claim that the complete production environment or final schemas are frozen. The current version is `0.1.0-dev`.
 
+The Issue #4 controller now enforces observed runtime/revision gates, typed `SUCCESS`/`STOPPED_FOR_REVIEW`/`FAILURE` exits, candidate and post-rename formal byte reconciliation, negative-object manifests, and non-reusable stale outputs. The corrective implementation remains open for external re-review.
+
 ## Input and intended output
 
 The only user input is a single GSE accession. The intended output is the in-scope raw short-read bulk RNA-seq files together with identity, provenance, parameters, versions, status, limitations, and machine-readable records.

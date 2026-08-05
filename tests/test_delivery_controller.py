@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+
+import csv, gzip, hashlib, os, pathlib, shutil, sys, tempfile, types
+from unittest import mock
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT/"python"))
+import deliver
+from delivery_core import SCHEMA
+
+
+def write_tsv(path,fields,rows):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open("w",newline="") as handle:
+        writer=csv.DictWriter(handle,fields,delimiter="\t",lineterminator="\n"); writer.writeheader(); writer.writerows(rows)
+def identity(root):
+    root.mkdir(); (root/"source").mkdir(); (root/"source/evidence.txt").write_text("fixture\n"); data=b"SRR1\n"; digest=hashlib.sha256(data).hexdigest(); (root/"approved_srrs.txt").write_bytes(data); (root/"approved_srrs.sha256").write_text(f"{digest}  approved_srrs.txt\n")
+    write_tsv(root/"identity_summary.tsv",["schema_version","gse_accession","top_level_result","approved_set_sha256","approved_srr_count"],[{"schema_version":SCHEMA,"gse_accession":"GSE1","top_level_result":"SUCCESS","approved_set_sha256":digest,"approved_srr_count":1}])
+    write_tsv(root/"accession_manifest.tsv",["gse_accession","gsm_accession","srx_accession","srr_accession","assay_eligibility","identity_state","approval_state"],[{"gse_accession":"GSE1","gsm_accession":"GSM1","srx_accession":"SRX1","srr_accession":"SRR1","assay_eligibility":"ELIGIBLE","identity_state":"CONFIRMED","approval_state":"APPROVED"}])
+def gzip_file(path):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open("wb") as raw,gzip.GzipFile(filename="",mode="wb",fileobj=raw,mtime=0) as handle: handle.write(b"@r\nAC\n+\n!!\n")
+    return {"srr":"SRR1","basename":path.name,"remote_md5":hashlib.md5(path.read_bytes()).hexdigest(),"expected_bytes":path.stat().st_size,"url":"ftp/x"}
+def observations(): return [{"schema_version":SCHEMA,"component":"runtime","expected":"ok","observed":"ok","executable_path":"/x","probe_exit_code":0,"sanitized_raw_evidence":"ok"}],{"nextflow":pathlib.Path("/nextflow")}
+class Runner:
+    def __init__(self,codes=(0,0)): self.codes=list(codes); self.calls=[]
+    def run(self,command,env,cwd,stdout_path,stderr_path): self.calls.append(command); return "s","e",self.codes.pop(0)
+
+def case_setup(tmp):
+    base=pathlib.Path(tmp); ident=base/"identity"; identity(ident); work=base/"work"; candidate=base/"candidate"; formal=base/"formal"; work.mkdir()
+    fact=gzip_file(work/"full-out/fastq/SRR1.fastq.gz"); gzip_file(work/"preflight-out/dummy.fastq.gz")
+    return deliver.Context("GSE1",ident,candidate,work,formal,ROOT,base/"tools"),fact
+def manifests(candidate):
+    workflow=list(csv.DictReader((candidate/"09_manifest/workflow_manifest.tsv").open(),delimiter="\t"))[0]
+    accession=list(csv.DictReader((candidate/"09_manifest/accession_manifest.tsv").open(),delimiter="\t"))
+    return workflow,accession
+
+def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer=None,boundary=None,copier=shutil.copy2,probe=observations,inventory_fail=False,manifest_fail=False,precreate_stale=False):
+    holder=tempfile.TemporaryDirectory(); ctx,fact=case_setup(holder.name); runner=Runner(codes); controller=deliver.DeliveryController(runner,copier,renamer,boundary or (lambda root:None))
+    if precreate_stale:
+        (ctx.work/"preflight-out/samplesheet").mkdir(parents=True,exist_ok=True); (ctx.work/"preflight-out/samplesheet/samplesheet.csv").write_text("stale"); gzip_file(ctx.work/"full-out/fastq/stale.fastq.gz")
+    if inventory_fail: controller._inventory=lambda *args: (_ for _ in ()).throw(OSError("inventory"))
+    parse_values=iter(resolved)
+    with mock.patch.object(deliver,"probe_runtime",side_effect=lambda *args:probe()), mock.patch.object(deliver,"parse_resolved_sets",side_effect=lambda path:(next(parse_values),{})), mock.patch.object(deliver,"expected_file_facts",return_value=[fact]), mock.patch.object(deliver.shutil,"disk_usage",return_value=types.SimpleNamespace(free=100*1024**3)):
+        original_persist=deliver.persist_status
+        def injected_persist(context,top,*args,**kwargs):
+            if manifest_fail and top==deliver.SUCCESS: raise OSError("manifest finalization")
+            return original_persist(context,top,*args,**kwargs)
+        with mock.patch.object(deliver,"persist_status",side_effect=injected_persist):
+            if reconcile is None: state=controller.run(ctx)
+            else:
+                with mock.patch.object(deliver,"reconcile_files",side_effect=reconcile): state=controller.run(ctx)
+    return holder,ctx,state,runner
+
+# Happy path reaches SUCCESS only after rename and formal reconciliation.
+h,ctx,state,runner=run_scenario(); assert state==deliver.SUCCESS and ctx.formal.exists() and len(runner.calls)==2
+workflow,_=manifests(ctx.formal); assert workflow["publication_state"]==workflow["top_level_result"]=="SUCCESS"; h.cleanup()
+
+# Candidate same-size gzip-valid header tampering changes MD5 and blocks publication.
+def tamper(source,target):
+    shutil.copy2(source,target); original_size=target.stat().st_size; data=bytearray(target.read_bytes()); data[4]^=1; target.write_bytes(data); assert target.stat().st_size==original_size
+    with gzip.open(target,"rb") as handle: handle.read()
+h,ctx,state,_=run_scenario(copier=tamper); assert state==deliver.FAILURE and not ctx.formal.exists(); workflow,_=manifests(ctx.candidate); assert workflow["top_level_result"]=="FAILURE"; h.cleanup()
+
+# Rename failure, target race, boundary failure, and inventory failure never retain SUCCESS.
+for mode in ("rename","race","boundary","manifest","inventory"):
+    def rename(source,target,m=mode):
+        if m=="race": target.mkdir()
+        raise OSError(m)
+    kwargs={"renamer":rename} if mode in {"rename","race"} else {"boundary":lambda root:(_ for _ in ()).throw(OSError("boundary"))} if mode=="boundary" else {"manifest_fail":True} if mode=="manifest" else {"inventory_fail":True}
+    h,ctx,state,_=run_scenario(**kwargs); assert state==deliver.FAILURE
+    retained=ctx.candidate if ctx.candidate.exists() else pathlib.Path(h.name)/".GSE1.recovery"
+    workflow,_=manifests(retained); assert workflow["top_level_result"]!="SUCCESS" and workflow["publication_state"]!="SUCCESS"; h.cleanup()
+
+# Preflight/full extra and missing are typed review stops with negative rows and exit 2.
+for resolved,reason,object_value in (((['SRR1','SRR9'],['SRR1']),"PREFLIGHT_EXTRA_SRR","SRR9"),(([],['SRR1']),"PREFLIGHT_MISSING_SRR","SRR1"),((['SRR1'],['SRR1','SRR9']),"FULL_RUN_EXTRA_SRR","SRR9"),((['SRR1'],[]),"FULL_RUN_MISSING_SRR","SRR1")):
+    h,ctx,state,_=run_scenario(resolved=resolved); assert state==deliver.STOPPED and deliver.EXIT_CODES[state]==2 and not ctx.formal.exists(); workflow,rows=manifests(ctx.candidate); assert reason in workflow["reason_codes"] and any(row["srr_accession"]==object_value and (row["approval_state"]=="WITHHELD" if "EXTRA" in reason else row["gsm_accession"]=="GSM1") for row in rows); h.cleanup()
+
+# Delivered extra/missing are review stops; checksum/bytes/gzip are technical failures.
+delivered_cases=[
+    (([{"srr":"SRR9","basename":"SRR9.fastq.gz","state":"EXTRA","reasons":"UNAPPROVED_FASTQ"}],[],"STOPPED_FOR_REVIEW"),deliver.STOPPED,"DELIVERED_EXTRA_SRR"),
+    (([{"srr":"SRR1","basename":"SRR1.fastq.gz","state":"MISSING","reasons":"FASTQ_MISSING"}],[],"STOPPED_FOR_REVIEW"),deliver.STOPPED,"DELIVERED_MISSING_SRR"),
+]
+for result,state_expected,reason in delivered_cases:
+    h,ctx,state,_=run_scenario(reconcile=[result]); assert state==state_expected and not ctx.formal.exists(); workflow,rows=manifests(ctx.candidate); assert reason in workflow["reason_codes"] and any(row["delivery_state"]==reason for row in rows); h.cleanup()
+for reason in ("MD5_MISMATCH","BYTE_SIZE_MISMATCH","GZIP_INTEGRITY_FAILURE"):
+    result=([{"srr":"SRR1","basename":"SRR1.fastq.gz","state":"FAILED","reasons":reason}],[],"STOPPED_FOR_REVIEW")
+    h,ctx,state,_=run_scenario(reconcile=[result]); assert state==deliver.FAILURE and not ctx.formal.exists(); workflow,_=manifests(ctx.candidate); assert reason in workflow["reason_codes"]; h.cleanup()
+
+# Technical command exit, runtime mismatch, and revision mismatch fail before publication.
+h,ctx,state,runner=run_scenario(codes=(1,)); assert state==deliver.FAILURE and len(runner.calls)==1 and not ctx.formal.exists(); h.cleanup()
+for reason in ("RUNTIME_VERSION_MISMATCH","FETCHNGS_REVISION_MISMATCH"):
+    mismatch=[{"schema_version":SCHEMA,"component":"probe","expected":"1","observed":"2","executable_path":"/exact/tool","probe_exit_code":0,"sanitized_raw_evidence":"2"}]
+    def bad_probe(reason=reason): raise deliver.TechnicalFailure([reason],mismatch)
+    h,ctx,state,runner=run_scenario(probe=bad_probe); assert state==deliver.FAILURE and not runner.calls and not ctx.formal.exists(); config=list(csv.DictReader((ctx.candidate/"09_manifest/configuration_snapshot.tsv").open(),delimiter="\t")); assert config[0]["expected"]=="1" and config[0]["observed"]=="2"; h.cleanup()
+
+# Stale samplesheet/FASTQ markers never synthesize success: the command still runs.
+h,ctx,state,runner=run_scenario(codes=(1,),precreate_stale=True); assert len(runner.calls)==1 and state==deliver.FAILURE; h.cleanup()
+
+print("PASS: delivery controller fault injection, typed states, provenance, and publication ordering")

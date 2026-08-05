@@ -22,9 +22,15 @@ Both stages explicitly use Nextflow `25.10.7`, fetchngs `1.12.0` at `8ec2d934f93
 
 ## Reconciliation and publication
 
-The controller rechecks full-run SRRs, maps each run through fetchngs `run_accession` and explicit `fastq_1`/`fastq_2` fields, preserves fetchngs basenames, and checks existence, containment, non-empty size, ENA bytes, MD5, SHA-256, and gzip integrity. Publication requires approved = preflight-resolved = full-resolved = delivered.
+The controller rechecks full-run SRRs, maps each run through fetchngs `run_accession` and explicit `fastq_1`/`fastq_2` fields, and preserves fetchngs basenames. It independently reconciles the source `full-out`, copied candidate files, and post-rename formal files. Every boundary recomputes bytes, MD5, SHA-256, and gzip integrity against frozen full-run facts; PASS values are never inherited across copying.
 
-The formal tree separates source evidence, parsed metadata, FASTQ, reports, logs, and manifests. Candidate publication is a same-filesystem rename and refuses an existing formal target. Work and Conda caches are retained outside the formal tree. General partial-delivery publication, generalized locks, installers, and packaging remain deferred.
+Candidate manifests cannot claim publication or top-level success. After candidate validation, the controller performs a same-filesystem rename that refuses an existing formal target, verifies the formal boundary, reconciles formal FASTQ bytes again, atomically writes final manifests, and finally builds the non-self-referential artifact inventory. Rename or post-publication failure cannot leave a controller-created formal SUCCESS project; a post-rename failure is retained under a non-conflicting recovery candidate.
+
+## State and provenance
+
+Top-level states remain `SUCCESS`, `STOPPED_FOR_REVIEW`, and `FAILURE`, with process exits 0, 2, and 1 respectively. Set expansion/subset and delivered-set extra/missing are review stops. Runtime, command, parsing, disk, MD5, byte, gzip, and publication failures are technical failures. Before any non-success exit, the controller writes workflow, accession, and configuration evidence when possible. Extra objects receive explicit rows with blank GSM/SRX/eligibility fields rather than fabricated identity; approved missing objects retain their accepted identity row.
+
+Before preflight, the controller probes the absolute Nextflow, Java, Conda, Python, GNU date, and R-entry provenance used for execution. Expected and observed versions, executable paths, exit codes, and sanitized evidence are exact-matched and saved. The loaded fetchngs asset must report tag `1.12.0` and full commit `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`. A samplesheet or FASTQ is never sufficient reuse evidence: each new run executes the real preflight and full commands. Incomplete or stale output cannot synthesize exit 0.
 
 ## Minimal schemas
 
@@ -33,3 +39,5 @@ All TSV outputs use `schema_version = 0.1.0-dev`. `workflow_manifest.tsv` record
 ## First live delivery
 
 The approved, preflight-resolved, full-resolved, and delivered sets were the four runs `SRR11523530` through `SRR11523533`. Four FASTQ files totaling `5,450,566,925` bytes passed remote-size, MD5, local SHA-256, and gzip checks. No fetchngs fallback was observed. No SRA, BAM, CRAM, processed-expression, or supplementary file was delivered, and no downstream analysis ran.
+
+The existing formal `GSE148465` project was subsequently re-audited read-only from its saved full-run samplesheet/runinfo. Actual formal bytes and MD5 were recomputed and compared with source facts and manifests; SHA-256 and gzip integrity were also recomputed. Formal FASTQ size, mtime, and hashes were unchanged during the correction.
