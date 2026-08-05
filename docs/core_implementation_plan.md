@@ -15,7 +15,7 @@ single GSE
 
 Implementation order:
 
-1. Pin and empirically probe exact Nextflow and nf-core/fetchngs versions.
+1. Pin and empirically probe exact Nextflow and nf-core/fetchngs versions. Completed for the initial toolchain; see [the toolchain probe](toolchain_probe.md). The observed SRR-set expansion must be guarded by the future control layer.
 2. Select one small positive GSE with a clear identity structure.
 3. Perform metadata-only discovery.
 4. Establish the complete GSM roster.

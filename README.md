@@ -4,7 +4,7 @@ SOP-GEO-002 accepts one GSE accession, identifies in-scope conventional short-re
 
 ## Status
 
-Project initiation and the scientific contract are complete. Formal implementation has not started. The current version is `0.1.0-dev`.
+Project initiation, the scientific contract, and toolchain validation are complete. Formal control-layer implementation has not started. The current version is `0.1.0-dev`.
 
 ## Input and intended output
 
@@ -30,3 +30,4 @@ single GSE
 - [Scientific contract](docs/scientific_contract.md)
 - [Architecture decisions](docs/architecture_decisions.md)
 - [Core implementation plan](docs/core_implementation_plan.md)
+- [Toolchain probe](docs/toolchain_probe.md)

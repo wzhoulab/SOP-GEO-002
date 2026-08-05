@@ -7,10 +7,15 @@
 - GEOquery and GEO provide the complete GSM roster and sample semantics; SRA provides SRX identity and SRX–SRR relationships; ENA cross-checks accessions and file facts; fetchngs performs execution-time resolution and download.
 - The expected identity set must be frozen before download.
 - fetchngs must not add to or rewrite the approved accession set.
+- Toolchain probes demonstrated that fetchngs 1.12.0 can expand one submitted SRR to other runs under the same SRX. The future control layer must compare resolved SRRs with the frozen approved set and block or isolate additions before download.
 - Local conflicts are isolated at the smallest affected scope.
 - Scientific implementation code from SOP-GEO-001 will not be copied.
 - When a demonstrated need arises, GEO-002 may inherit validated locking, staging, failure-retention, archive, and atomic-publication mechanisms from GEO-001. These mechanisms are not part of the first core vertical implementation.
 
+## Validated toolchain
+
+Nextflow `25.10.7` and nf-core/fetchngs `1.12.0` at commit `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5` are fixed for the first implementation. The validated environment used Java `21.0.10` and the `conda` profile. Details and host-specific runtime conditions are recorded in [the toolchain probe](toolchain_probe.md).
+
 ## Deferred decisions
 
-The control-layer language, exact tool versions, complete schemas, and full reason-code dictionary have not been selected. They remain implementation-stage decisions and are not treated as frozen facts here.
+The control-layer language, complete schemas, and full reason-code dictionary have not been selected. They remain implementation-stage decisions and are not treated as frozen facts here.
