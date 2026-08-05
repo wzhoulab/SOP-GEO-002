@@ -4,7 +4,7 @@ SOP-GEO-002 accepts one GSE accession, identifies in-scope conventional short-re
 
 ## Status
 
-Project initiation, the scientific contract, toolchain validation, GEO metadata discovery, and the GSE–GSM–SRX–SRR identity graph are complete. The deterministic approved-SRR set has been validated with `GSE148465`; download and delivered-file reconciliation have not started. The current version is `0.1.0-dev`.
+The first vertical implementation is complete and validated with `GSE148465`: GEO discovery, eligibility, identity resolution, approved-set integrity, fetchngs expansion guarding, pinned download, SRR-level reconciliation, and minimal delivery manifests. Four unmodified FASTQ files were published after byte, MD5, SHA-256, and gzip checks. This is one bounded v0.1 validation, not a claim that the complete production environment or final schemas are frozen. The current version is `0.1.0-dev`.
 
 ## Input and intended output
 
@@ -33,3 +33,4 @@ single GSE
 - [Toolchain probe](docs/toolchain_probe.md)
 - [GEO metadata discovery](docs/geo_discovery.md)
 - [Identity resolution](docs/identity_resolution.md)
+- [Download and delivery](docs/download_delivery.md)

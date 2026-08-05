@@ -9,16 +9,18 @@ source(file.path(project_root, "R", "eligibility.R"), local = FALSE)
 source(file.path(project_root, "R", "geo_discovery.R"), local = FALSE)
 
 parse_cli <- function(args) {
+  execute <- "--execute-download" %in% args
+  if (sum(args == "--execute-download") > 1L) stop("--execute-download may be provided only once", call. = FALSE)
+  args <- args[args != "--execute-download"]
   allowed <- c("--gse", "--outdir")
-  if (length(args) == 0L || length(args) %% 2L != 0L) {
-    stop("Usage: Rscript SOP_GEO_002_v0.1.0-dev.R --gse GSE<number> --outdir <path>", call. = FALSE)
-  }
+  if (length(args) == 0L || length(args) %% 2L != 0L) stop("Usage: Rscript SOP_GEO_002_v0.1.0-dev.R --gse GSE<number> --outdir <path> [--execute-download]", call. = FALSE)
   keys <- args[seq.int(1L, length(args), by = 2L)]
   values <- args[seq.int(2L, length(args), by = 2L)]
   if (any(!keys %in% allowed)) stop("Unknown argument: ", keys[which(!keys %in% allowed)[1L]], call. = FALSE)
   if (anyDuplicated(keys)) stop("Each argument may be provided only once", call. = FALSE)
   parsed <- stats::setNames(as.list(values), sub("^--", "", keys))
   if (!all(c("gse", "outdir") %in% names(parsed))) stop("Both --gse and --outdir are required", call. = FALSE)
+  parsed$execute_download <- execute
   parsed
 }
 
@@ -38,11 +40,23 @@ main <- function() {
 
   protected_root <- normalizePath(path.expand("~/Lab_Project/Public_GEO_RNAseq_FASTQ"), mustWork = FALSE)
   requested <- normalizePath(path.expand(outdir), mustWork = FALSE)
-  if (identical(requested, protected_root) || startsWith(requested, paste0(protected_root, .Platform$file.sep))) {
+  if (!args$execute_download && (identical(requested, protected_root) || startsWith(requested, paste0(protected_root, .Platform$file.sep)))) {
     stop("Issue #2 discovery must not write to the formal project output root", call. = FALSE)
   }
 
-  discover_geo(gse, requested)
+  identity_out <- requested
+  candidate <- work <- ""
+  if (args$execute_download) {
+    if (file.exists(requested) || dir.exists(requested)) stop("Formal delivery target already exists; refusing overwrite or merge", call. = FALSE)
+    parent <- dirname(requested)
+    dir.create(parent, recursive = TRUE, showWarnings = FALSE)
+    run_id <- paste0(format(Sys.time(), "%Y%m%dT%H%M%SZ", tz = "UTC"), "-", Sys.getpid())
+    candidate <- file.path(parent, paste0(".", gse, ".candidate.", run_id))
+    work <- file.path(parent, paste0(".", gse, ".work.", run_id))
+    identity_out <- file.path(work, "identity")
+  }
+
+  discover_geo(gse, identity_out)
 
   python <- Sys.which("python3")
   if (!nzchar(python)) stop("Missing required runtime: python3. Install it explicitly before running; this script does not install dependencies.", call. = FALSE)
@@ -54,10 +68,15 @@ main <- function() {
   )
   status <- system2(
     python,
-    args = c(shQuote(resolver), "--gse", gse, "--outdir", shQuote(requested)),
+    args = c(shQuote(resolver), "--gse", gse, "--outdir", shQuote(identity_out)),
     env = resolver_env
   )
   if (!identical(status, 0L)) stop("Identity resolution failed; acquired source evidence has been retained in --outdir", call. = FALSE)
+  if (args$execute_download) {
+    deliver <- file.path(project_root, "python", "deliver.py")
+    delivery_status <- system2(python, args = c(shQuote(deliver), "--gse", gse, "--identity-dir", shQuote(identity_out), "--candidate", shQuote(candidate), "--work", shQuote(work), "--formal", shQuote(requested), "--project-root", shQuote(project_root)), env = resolver_env)
+    if (!identical(delivery_status, 0L)) stop("Delivery failed; candidate and work evidence were retained", call. = FALSE)
+  }
   invisible(requested)
 }
 

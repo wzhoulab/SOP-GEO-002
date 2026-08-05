@@ -1,0 +1,171 @@
+"""Pure gates and reconciliation helpers for the v0.1 delivery stage."""
+
+from __future__ import annotations
+
+import csv
+import gzip
+import hashlib
+import pathlib
+import re
+
+SCHEMA = "0.1.0-dev"
+SRR_RE = re.compile(r"^SRR[0-9]+$")
+
+
+class GateError(RuntimeError):
+    pass
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_tsv(path):
+    with pathlib.Path(path).open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle, delimiter="\t"))
+
+
+def validate_approved(identity_dir):
+    root = pathlib.Path(identity_dir)
+    data = (root / "approved_srrs.txt").read_bytes()
+    if b"\r" in data or not data or not data.endswith(b"\n"):
+        raise GateError("approved file must be non-empty LF text with a final newline")
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError as error:
+        raise GateError("approved file must be ASCII") from error
+    lines = text.splitlines()
+    if any(not SRR_RE.fullmatch(line) for line in lines):
+        raise GateError("approved file contains malformed, blank, or decorated accessions")
+    if lines != sorted(set(lines)):
+        raise GateError("approved file must be sorted and unique")
+    actual = sha256_bytes(data)
+    checksum_parts = (root / "approved_srrs.sha256").read_text(encoding="ascii").strip().split()
+    if len(checksum_parts) != 2 or checksum_parts[1] != "approved_srrs.txt" or checksum_parts[0] != actual:
+        raise GateError("approved checksum file does not match approved bytes")
+    summaries = read_tsv(root / "identity_summary.tsv")
+    if len(summaries) != 1:
+        raise GateError("identity summary must contain exactly one row")
+    summary = summaries[0]
+    if summary.get("schema_version") != SCHEMA or summary.get("top_level_result") != "SUCCESS":
+        raise GateError("identity summary schema or result is not accepted")
+    if summary.get("approved_set_sha256") != actual or int(summary.get("approved_srr_count", "-1")) != len(lines):
+        raise GateError("identity summary approved count/hash mismatch")
+    manifest = read_tsv(root / "accession_manifest.tsv")
+    approved_rows = [row for row in manifest if row.get("approval_state") == "APPROVED"]
+    manifest_set = sorted({row.get("srr_accession", "") for row in approved_rows})
+    if manifest_set != lines or len(approved_rows) != len(lines):
+        raise GateError("approved manifest rows are not exact-set equal to approved file")
+    if any(row.get("assay_eligibility") != "ELIGIBLE" or row.get("identity_state") != "CONFIRMED" for row in approved_rows):
+        raise GateError("approved manifest row lacks eligible/confirmed state")
+    return {"srrs": lines, "sha256": actual, "bytes": data, "manifest": manifest, "summary": summary}
+
+
+def write_execution_input(path, approved):
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(approved["bytes"])
+    if path.suffix != ".csv" or path.read_bytes() != approved["bytes"]:
+        raise GateError("execution input is not a byte-identical .csv copy")
+    return sha256_bytes(path.read_bytes())
+
+
+def parse_resolved_sets(outdir):
+    root = pathlib.Path(outdir)
+    files = [root / "samplesheet" / "samplesheet.csv", root / "samplesheet" / "id_mappings.csv"]
+    files += sorted((root / "metadata").glob("*.runinfo*.tsv"))
+    if len(files) < 3 or any(not path.is_file() for path in files[:2]):
+        raise GateError("required fetchngs identity outputs are missing")
+    observed = {}
+    runinfo_values = []
+    for path in files:
+        delimiter = "\t" if path.suffix == ".tsv" else ","
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle, delimiter=delimiter)
+            if not reader.fieldnames or "run_accession" not in reader.fieldnames:
+                raise GateError(f"run_accession missing from {path.name}")
+            values = [row.get("run_accession", "").strip() for row in reader]
+        if not values or any(not SRR_RE.fullmatch(value) for value in values) or len(values) != len(set(values)):
+            raise GateError(f"malformed, empty, or duplicate run identities in {path.name}")
+        if path.suffix == ".tsv":
+            runinfo_values.extend(values)
+        else:
+            observed[str(path.relative_to(root))] = sorted(values)
+    if len(runinfo_values) != len(set(runinfo_values)):
+        raise GateError("duplicate run identities across runinfo files")
+    observed["metadata/*.runinfo*.tsv"] = sorted(runinfo_values)
+    unique = {tuple(values) for values in observed.values()}
+    if len(unique) != 1:
+        raise GateError("fetchngs metadata identity files disagree")
+    return list(next(iter(unique))), observed
+
+
+def expansion_gate(approved, resolved):
+    if resolved != approved:
+        return "STOPPED_FOR_REVIEW", sorted(set(resolved) - set(approved)), sorted(set(approved) - set(resolved))
+    return "SUCCESS", [], []
+
+
+def expected_file_facts(samplesheet):
+    rows = []
+    owners = {}
+    with pathlib.Path(samplesheet).open(encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        required = {"run_accession", "fastq_ftp", "fastq_md5", "fastq_bytes"}
+        if not reader.fieldnames or not required.issubset(reader.fieldnames):
+            raise GateError("samplesheet lacks required file-fact fields")
+        for record in reader:
+            srr = record["run_accession"].strip()
+            urls = record["fastq_ftp"].split(";") if record["fastq_ftp"].strip() else []
+            md5s = record["fastq_md5"].split(";") if record["fastq_md5"].strip() else []
+            sizes = record["fastq_bytes"].split(";") if record["fastq_bytes"].strip() else []
+            if not urls or not (len(urls) == len(md5s) == len(sizes)):
+                raise GateError(f"ambiguous file facts for {srr}")
+            local_values = [record.get(name, "").strip() for name in ("fastq_1", "fastq_2") if record.get(name, "").strip()]
+            local_names = [pathlib.Path(value).name for value in local_values] if len(local_values) == len(urls) and all(not value.startswith(("ftp.", "http://", "https://")) for value in local_values) else []
+            for index, (url, md5, size_text) in enumerate(zip(urls, md5s, sizes)):
+                basename = local_names[index] if local_names else pathlib.PurePosixPath(url).name
+                if not basename or not re.fullmatch(r"[0-9a-fA-F]{32}", md5) or not size_text.isdigit():
+                    raise GateError(f"invalid file facts for {srr}")
+                if basename in owners and owners[basename] != srr:
+                    raise GateError("FASTQ basename maps to multiple SRRs")
+                owners[basename] = srr
+                rows.append({"srr": srr, "basename": basename, "remote_md5": md5.lower(), "expected_bytes": int(size_text), "url": url})
+    return sorted(rows, key=lambda row: (row["srr"], row["basename"]))
+
+
+def reconcile_files(approved, facts, fastq_root):
+    root = pathlib.Path(fastq_root).resolve()
+    files = {path.name: path for path in root.rglob("*.fastq.gz") if path.is_file()}
+    rows, delivered = [], set()
+    for fact in facts:
+        path = files.pop(fact["basename"], None)
+        reason = []
+        if path is None:
+            rows.append(dict(fact, path="", actual_bytes=0, local_md5="", sha256="", gzip="NOT_RUN", state="MISSING", reasons="FASTQ_MISSING"))
+            continue
+        resolved = path.resolve()
+        if root not in resolved.parents or path.stat().st_size == 0:
+            raise GateError("FASTQ is outside controlled root or empty")
+        data_size = path.stat().st_size
+        md5 = hashlib.md5()
+        sha = hashlib.sha256()
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                md5.update(chunk); sha.update(chunk)
+        try:
+            with gzip.open(path, "rb") as handle:
+                for _ in iter(lambda: handle.read(1024 * 1024), b""): pass
+            gzip_state = "PASS"
+        except (OSError, EOFError):
+            gzip_state = "FAIL"; reason.append("GZIP_INTEGRITY_FAILURE")
+        if data_size != fact["expected_bytes"]: reason.append("BYTE_SIZE_MISMATCH")
+        if md5.hexdigest() != fact["remote_md5"]: reason.append("MD5_MISMATCH")
+        state = "DELIVERED" if not reason else "FAILED"
+        if state == "DELIVERED": delivered.add(fact["srr"])
+        rows.append(dict(fact, path=str(path), actual_bytes=data_size, local_md5=md5.hexdigest(), sha256=sha.hexdigest(), gzip=gzip_state, state=state, reasons=";".join(reason)))
+    for basename, path in sorted(files.items()):
+        match = re.match(r"(SRR[0-9]+)", basename)
+        rows.append({"srr": match.group(1) if match else "", "basename": basename, "path": str(path), "actual_bytes": path.stat().st_size, "state": "EXTRA", "reasons": "UNAPPROVED_FASTQ"})
+    success = not files and all(row["state"] == "DELIVERED" for row in rows) and sorted(delivered) == approved
+    return rows, sorted(delivered), "SUCCESS" if success else "STOPPED_FOR_REVIEW"

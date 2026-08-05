@@ -143,6 +143,8 @@ Testing stopped after this result, as required by the scientific contract.
 
 ## Limits
 
+The implemented two-stage guard and first live delivery are documented in [Download and delivery](download_delivery.md). This probe remains the historical tool-selection evidence.
+
 - These probes validate tool loading and metadata-only behavior, not FASTQ delivery.
 - The `conda` profile was tested because no container runtime was present. No container profile was tested.
 - The committed fixtures are reviewable accession lists, not a user-facing input contract or a control-layer implementation.

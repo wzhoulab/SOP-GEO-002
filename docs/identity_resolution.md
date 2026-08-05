@@ -6,6 +6,8 @@ The v0.1 identity graph and frozen approved-SRR set are implemented and validate
 
 This stage does not run Nextflow or fetchngs, download sequencing files, reconcile delivered files, or implement the final manifest contract.
 
+Issue #4 consumes this module's frozen file and checksum without changing its identity responsibilities; see [Download and delivery](download_delivery.md).
+
 ## Components and versions
 
 - R `4.6.1`: unified entry, GEO discovery, GSM semantics, and assay eligibility.

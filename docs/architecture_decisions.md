@@ -7,7 +7,7 @@
 - GEOquery and GEO provide the complete GSM roster and sample semantics; SRA provides SRX identity and SRX–SRR relationships; ENA cross-checks accessions and file facts; fetchngs performs execution-time resolution and download.
 - The expected identity set must be frozen before download.
 - fetchngs must not add to or rewrite the approved accession set.
-- Toolchain probes demonstrated that fetchngs 1.12.0 can expand one submitted SRR to other runs under the same SRX. The future control layer must compare resolved SRRs with the frozen approved set and block or isolate additions before download.
+- Toolchain probes demonstrated that fetchngs 1.12.0 can expand one submitted SRR to other runs under the same SRX. The implemented two-stage control first runs metadata-only resolution and requires exact equality with the frozen approved set; only then can the pinned download run. Full-run resolution is checked again before delivery.
 - Local conflicts are isolated at the smallest affected scope.
 - Scientific implementation code from SOP-GEO-001 will not be copied.
 - When a demonstrated need arises, GEO-002 may inherit validated locking, staging, failure-retention, archive, and atomic-publication mechanisms from GEO-001. These mechanisms are not part of the first core vertical implementation.
@@ -16,6 +16,8 @@
 - Implementation is language-neutral behind one R user entry. Components communicate through explicit versioned TSV schemas; R/GEOquery retains GEO discovery and eligibility responsibility, while a Python standard-library component performs metadata HTTP requests, SRA XML/ENA TSV parsing, and identity reconciliation.
 - NCBI SRA ESearch/EFetch is the authority for SRX experiment identity and SRX–SRR relationships. ENA Portal API `read_run` File Reports independently cross-check those relationships and record public file facts without overriding SRA identity.
 - The approved SRR set is frozen as a deterministic sorted file plus SHA-256 and source evidence. This is not operating-system immutability, and future fetchngs execution must revalidate its checksum and exact content.
+- The validated download method is explicitly `ftp`; any fallback remains fetchngs-internal and is not reimplemented by GEO-002. The first live delivery did not show fallback use.
+- Candidate, Nextflow work, `NXF_HOME`, and Conda cache roots remain outside the formal project. Publication occurs only after identity, file-fact, checksum, gzip, and delivered-set gates pass, using a same-filesystem candidate-to-formal rename without overwriting an existing target.
 
 ## Validated toolchain
 
@@ -23,4 +25,4 @@ Nextflow `25.10.7` and nf-core/fetchngs `1.12.0` at commit `8ec2d934f9301c818d96
 
 ## Deferred decisions
 
-The complete runtime environment, complete schemas, and full reason-code dictionary have not been frozen. They remain implementation-stage decisions and are not treated as established facts here.
+The complete cross-host runtime environment, complete schemas, generalized partial-delivery behavior, and full reason-code dictionary have not been frozen.
