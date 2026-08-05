@@ -11,6 +11,8 @@
 - Local conflicts are isolated at the smallest affected scope.
 - Scientific implementation code from SOP-GEO-001 will not be copied.
 - When a demonstrated need arises, GEO-002 may inherit validated locking, staging, failure-retention, archive, and atomic-publication mechanisms from GEO-001. These mechanisms are not part of the first core vertical implementation.
+- R is the v0.1 scientific control-layer language. GEOquery retrieves and parses GEO family SOFT metadata; a local SOFT evidence parser preserves raw repeated GSM fields and order for auditability. This decision covers current GEO discovery responsibilities and does not freeze the complete future SOP environment.
+- GEO discovery uses family SOFT with `GSEMatrix = FALSE`; processed series matrices and supplementary expression files are outside the discovery path.
 
 ## Validated toolchain
 

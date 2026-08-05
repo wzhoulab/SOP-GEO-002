@@ -1,0 +1,4 @@
+package	validated_version	purpose
+R	4.6.1	scientific control layer runtime
+GEOquery	2.80.0	GEO family SOFT retrieval and GSE/GSM parsing
+Biobase	2.72.0	GEOquery object infrastructure

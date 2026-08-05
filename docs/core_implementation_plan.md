@@ -17,8 +17,8 @@ Implementation order:
 
 1. Pin and empirically probe exact Nextflow and nf-core/fetchngs versions. Completed for the initial toolchain; see [the toolchain probe](toolchain_probe.md). The observed SRR-set expansion must be guarded by the future control layer.
 2. Select one small positive GSE with a clear identity structure.
-3. Perform metadata-only discovery.
-4. Establish the complete GSM roster.
+3. Perform metadata-only discovery. Completed and validated for `GSE148465`.
+4. Establish the complete GSM roster. Completed with exact-set equality across raw Series IDs, GEOquery GSMs, and raw sample blocks for `GSE148465`.
 5. Implement minimal object-level eligibility.
 6. Resolve and freeze the identity graph.
 7. Pass the approved accession set to fetchngs.
