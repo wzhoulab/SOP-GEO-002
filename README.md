@@ -6,7 +6,9 @@ SOP-GEO-002 accepts one GSE accession, identifies in-scope conventional short-re
 
 The first vertical implementation is complete and validated with `GSE148465`: GEO discovery, eligibility, identity resolution, approved-set integrity, fetchngs expansion guarding, pinned download, SRR-level reconciliation, and minimal delivery manifests. Four unmodified FASTQ files were published after byte, MD5, SHA-256, and gzip checks. This is one bounded v0.1 validation, not a claim that the complete production environment or final schemas are frozen. The current version is `0.1.0-dev`.
 
-The Issue #4 controller now enforces observed runtime/revision gates, typed `SUCCESS`/`STOPPED_FOR_REVIEW`/`FAILURE` exits, candidate and post-rename formal byte reconciliation, Linux atomic no-clobber publication/recovery, lossless root-relative physical-object evidence, and non-reusable stale outputs. The corrective implementation remains open for external re-review.
+The accepted Issue #4 controller enforces observed runtime/revision gates, typed `SUCCESS`/`STOPPED_FOR_REVIEW`/`FAILURE` exits, candidate and post-rename formal byte reconciliation, Linux atomic no-clobber publication/recovery, lossless root-relative physical-object evidence, and non-reusable stale outputs.
+
+Phase II-A now has an offline one-SRX-to-multiple-SRR topology contract, policy-neutral run/file-fact summaries, SE/PE acceptance fixtures, and a maintainer-only metadata validation boundary. No real GSE has been selected and live download remains unauthorized.
 
 ## Input and intended output
 
@@ -36,3 +38,4 @@ single GSE
 - [GEO metadata discovery](docs/geo_discovery.md)
 - [Identity resolution](docs/identity_resolution.md)
 - [Download and delivery](docs/download_delivery.md)
+- [Phase II one-SRX-to-multiple-SRR validation](docs/phase_ii_multi_srr.md)

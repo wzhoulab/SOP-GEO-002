@@ -29,3 +29,5 @@ Implementation order:
 This document is an implementation route. Steps not marked completed remain unimplemented.
 
 Issue #4 audit corrections add candidate/formal byte verification, observed runtime provenance, typed non-success results, and explicit negative-object records without changing the scientific or identity contracts.
+
+Phase II-A freezes and tests the offline one-SRX-to-multiple-SRR validation slice and a maintainer-only metadata boundary. This does not make the slice's 2–4-run or uniform SE/PE criteria global production eligibility rules. Real-GSE selection and metadata-only live validation remain pending; read download remains unauthorized.

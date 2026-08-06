@@ -141,7 +141,9 @@ def expected_file_facts(samplesheet):
                 if basename in owners:
                     raise GateError("FASTQ basename is not globally unique in expected file facts")
                 owners[basename] = srr
-                rows.append({"srr": srr, "basename": basename, "remote_md5": md5.lower(), "expected_bytes": int(size_text), "url": url})
+                rows.append({"srr": srr, "basename": basename, "remote_md5": md5.lower(),
+                             "expected_bytes": int(size_text), "url": url,
+                             "library_layout": record.get("library_layout", "").strip().upper()})
     return sorted(rows, key=lambda row: (row["srr"], row["basename"]))
 
 

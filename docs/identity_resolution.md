@@ -8,6 +8,8 @@ This stage does not run Nextflow or fetchngs, download sequencing files, reconci
 
 Issue #4 consumes this module's frozen file and checksum without changing its identity responsibilities; see [Download and delivery](download_delivery.md).
 
+Issue #5 validates one confirmed SRX with multiple independent SRRs without changing global identity semantics. Its bounded selector and run/file facts remain separate from identity; see [Phase II validation](phase_ii_multi_srr.md).
+
 ## Components and versions
 
 - R `4.6.1`: unified entry, GEO discovery, GSM semantics, and assay eligibility.

@@ -1,0 +1,75 @@
+# Phase II One-SRX-to-Multiple-SRR Validation
+
+## Status and boundary
+
+This document freezes the Phase II-A offline contract and metadata-only validation matrix for Issue #5. It does not claim that the complete v0.1 schema or reason-code dictionary is frozen.
+
+The validation slice is:
+
+```text
+one GSE
+→ complete GSM roster
+→ one eligible GSM
+→ one confirmed SRX
+→ 2–4 confirmed SRRs
+→ one independent approved and file-fact record per SRR
+```
+
+This is a bounded validation-case selection rule, not a global identity or assay rule. A GSM with multiple SRXs, an SRX with more than four SRRs, or another otherwise valid topology remains valid production identity. Such a topology is merely outside this Issue's acceptance slice and must not be rewritten as an identity conflict.
+
+## Responsibility boundaries
+
+- Identity facts establish GSE–GSM–SRX–SRR parentage, source-set equality, eligibility, and approval. One SRX to multiple SRRs is valid, every SRR remains independent, and no first run is selected.
+- Run/file facts independently summarize library layout, expected physical FASTQ count, expected compressed bytes, basenames, MD5 values, and availability for each SRR. They do not redefine identity or assay eligibility.
+- The Phase II selector evaluates whether confirmed identity facts and run/file facts fit this bounded matrix. Out-of-slice facts produce `STOPPED_FOR_REVIEW`, not an identity conflict.
+- fetchngs metadata is execution-time resolution evidence. It must be exact-set equal to the frozen approved SRR set and cannot add, remove, merge, or define approved runs.
+
+## Generic topology facts
+
+The run/file summarizer is policy-neutral. For each SRR it reports observed layout values, physical-file fact count, total expected bytes, basenames, MD5 values, and whether the source facts are complete. It does not impose a 2–4 SRR limit, reject multi-SRX identities, or globally require one file for SE and two for PE.
+
+Physical FASTQs remain identified by normalized paths relative to a controlled root. Basename is only an expected matching key. No SRR files are merged or renamed.
+
+## Phase II-A acceptance matrix
+
+An accepted offline or metadata-only case has one eligible GSM, exactly one confirmed SRX, 2–4 independently approved SRRs, complete SRA/ENA equality, and one uniform observed layout.
+
+- Uniform SE fixture: one expected FASTQ fact per approved SRR.
+- Uniform PE fixture: two expected mate facts per approved SRR.
+- The workflow SRR count, expected physical-file count, expected bytes, delivered-file count, and delivered bytes retain separate meanings.
+- Differing source order must normalize to identical approved bytes and SHA-256.
+- Missing sibling, unexpected expansion, duplicate run metadata, missing PE mate, mixed layout, ambiguous basename, extra physical file, checksum mismatch, byte mismatch, or gzip failure cannot produce validation PASS.
+
+SE=1 and PE=2 are acceptance conditions for this validation matrix only. A different valid public-data representation is outside this slice and is not globally declared unsupported.
+
+## State semantics
+
+Phase II metadata validation uses only:
+
+```text
+PASS
+STOPPED_FOR_REVIEW
+FAILURE
+```
+
+- `PASS` means the frozen approved set, all fetchngs metadata identity sources, and the bounded topology/file-fact matrix agree.
+- `STOPPED_FOR_REVIEW` means the metadata are validly obtained but the set or validation-slice contract is not satisfied.
+- `FAILURE` means a technical command, parsing, schema, checksum, or write failure.
+
+These are validation states, not delivery top-level results. Metadata-only records must contain `download_authorized=FALSE`; they must not write `top_level_result=SUCCESS`, delivery SUCCESS, or a formal project.
+
+## Maintainer-only metadata boundary
+
+The maintainer-only driver accepts frozen identity outputs and invokes only a pinned fetchngs preflight containing `--skip_fastq_download`. It writes validation evidence to an explicit temporary validation root. The download runner is structurally separate and must remain at zero calls for every PASS, review-stop, and failure path.
+
+`metadata_validation_summary.tsv` stores the validation state and authorization boundary, `metadata_resolution.tsv` retains one explicit MATCHED/MISSING/EXTRA row per resolved or expected SRR, and `run_topology_validation.tsv` stores the independent per-SRR run/file summaries. None of these records is an identity summary or delivery manifest.
+
+The boundary ends after exact-set reconciliation and run/file-fact validation. It cannot publish, copy FASTQs, invoke the full-run controller, or create a formal delivery tree.
+
+## Live-download gate
+
+Live download is not authorized by Phase II-A. A later request must identify the selected GSE, complete approved SRR set and hash, expected FASTQ count and bytes, explicit candidate/work/formal paths, and the one unresolved read-level question. Limits remain eight SRRs, sixteen expected FASTQs, and 10 GiB expected compressed reads. Fresh metadata validation must immediately precede any separately authorized execution.
+
+## Stop conditions
+
+Stop without download when the candidate has mixed assays, an unisolatable multi-SRX sample, mixed layout, GEO/SRA/ENA disagreement, incomplete file facts, an unfrozen approved set, unexpected fetchngs expansion/subset, a missing required mate for this matrix, generalized partial-delivery requirements, or size/cardinality beyond the Issue gate. Any risk of touching the accepted `GSE148465` formal project or retained work also stops the task.

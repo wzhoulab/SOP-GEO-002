@@ -45,3 +45,5 @@ All TSV outputs use `schema_version = 0.1.0-dev`. `workflow_manifest.tsv` record
 The approved, preflight-resolved, full-resolved, and delivered sets were the four runs `SRR11523530` through `SRR11523533`. Four FASTQ files totaling `5,450,566,925` bytes passed remote-size, MD5, local SHA-256, and gzip checks. No fetchngs fallback was observed. No SRA, BAM, CRAM, processed-expression, or supplementary file was delivered, and no downstream analysis ran.
 
 The existing formal `GSE148465` project was subsequently re-audited read-only from its saved full-run samplesheet/runinfo. Actual formal bytes and MD5 were recomputed and compared with source facts and manifests; SHA-256 and gzip integrity were also recomputed. Formal FASTQ size, mtime, and hashes were unchanged during the correction.
+
+Phase II-A adds a separate maintainer-only metadata validation boundary and policy-neutral run/file-fact summaries; see [Phase II validation](phase_ii_multi_srr.md). That boundary never enters this full download/publication controller and cannot record delivery success.

@@ -1,0 +1,24 @@
+{
+  "uniform_se": {
+    "samples": [{"gsm":"GSM1","eligibility":"ELIGIBLE","geo_srx":["SRX1"],"sra_srx":["SRX1"]}],
+    "experiments": {"SRX1":{"sra_srr":["SRR3","SRR1","SRR2"],"ena_srr":["SRR2","SRR3","SRR1"],"availability":{"SRR1":"FILE_FACTS_PRESENT","SRR2":"FILE_FACTS_PRESENT","SRR3":"FILE_FACTS_PRESENT"}}},
+    "approved": ["SRR1","SRR2","SRR3"],
+    "layout": "SINGLE"
+  },
+  "uniform_pe": {
+    "samples": [{"gsm":"GSM1","eligibility":"ELIGIBLE","geo_srx":["SRX1"],"sra_srx":["SRX1"]}],
+    "experiments": {"SRX1":{"sra_srr":["SRR2","SRR1"],"ena_srr":["SRR1","SRR2"],"availability":{"SRR1":"FILE_FACTS_PRESENT","SRR2":"FILE_FACTS_PRESENT"}}},
+    "approved": ["SRR1","SRR2"],
+    "layout": "PAIRED"
+  },
+  "out_of_slice_many_runs": {
+    "samples": [{"gsm":"GSM1","eligibility":"ELIGIBLE","geo_srx":["SRX1"],"sra_srx":["SRX1"]}],
+    "experiments": {"SRX1":{"sra_srr":["SRR1","SRR2","SRR3","SRR4","SRR5"],"ena_srr":["SRR5","SRR4","SRR3","SRR2","SRR1"]}},
+    "approved": ["SRR1","SRR2","SRR3","SRR4","SRR5"]
+  },
+  "out_of_slice_multi_srx": {
+    "samples": [{"gsm":"GSM1","eligibility":"ELIGIBLE","geo_srx":["SRX1","SRX2"],"sra_srx":["SRX2","SRX1"]}],
+    "experiments": {"SRX1":{"sra_srr":["SRR1"],"ena_srr":["SRR1"]},"SRX2":{"sra_srr":["SRR2"],"ena_srr":["SRR2"]}},
+    "approved": ["SRR1","SRR2"]
+  }
+}
