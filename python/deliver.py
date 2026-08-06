@@ -122,32 +122,36 @@ def probe_runtime(ctx, runner, env):
 
 def set_mismatch(stage, approved, resolved):
     extra=sorted(set(resolved)-set(approved)); missing=sorted(set(approved)-set(resolved)); reasons=[]; negative=[]
-    if extra: reasons.append(f"{stage}_EXTRA_SRR"); negative += [{"srr_accession":srr,"object_kind":"EXTRA"} for srr in extra]
-    if missing: reasons.append(f"{stage}_MISSING_SRR"); negative += [{"srr_accession":srr,"object_kind":"MISSING"} for srr in missing]
+    if extra: reasons.append(f"{stage}_EXTRA_SRR"); negative += [{"srr_accession":srr,"object_kind":"EXTRA","object_role":"IDENTITY_NEGATIVE"} for srr in extra]
+    if missing: reasons.append(f"{stage}_MISSING_SRR"); negative += [{"srr_accession":srr,"object_kind":"MISSING","object_role":"IDENTITY_NEGATIVE"} for srr in missing]
     if reasons: raise ReviewStop(reasons,negative)
 
 
 def accession_rows(approved, stages, negative=None, file_rows=None):
-    negative=negative or []; file_rows=file_rows or []; rows=[]; negative_by_srr={item["srr_accession"]:item["object_kind"] for item in negative}
+    negative=negative or []; file_rows=file_rows or []; rows=[]
     for source in approved["manifest"]:
-        row=dict(source); srr=row.get("srr_accession",""); own=[item for item in file_rows if item.get("srr")==srr]; approved_srr=srr in approved["srrs"]
+        row=dict(source); srr=row.get("srr_accession","")
+        own=[item for item in file_rows if item.get("srr")==srr and item.get("object_role","EXPECTED_OBJECT" if item.get("state")!="EXTRA" else "NEGATIVE_OBJECT")=="EXPECTED_OBJECT"]
+        approved_srr=srr in approved["srrs"]
         failed=any(item.get("state") in {"FAILED","MISSING"} for item in own)
         row.update(schema_version=SCHEMA,submitted_for_execution=str(approved_srr).upper(),preflight_resolution_state=stages.get("preflight_state","NOT_STARTED"),full_run_resolution_state=stages.get("download_state","NOT_STARTED"),expected_file_count=len(own),expected_bytes=sum(item.get("expected_bytes",0) for item in own),delivered_file_count=sum(item.get("state")=="DELIVERED" for item in own),delivered_bytes=sum(item.get("actual_bytes",0) for item in own if item.get("state")=="DELIVERED"),delivery_state="FAILED" if failed else "DELIVERED" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_STARTED",checksum_verification_state="FAIL" if failed else "PASS" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_RUN",delivery_reason_codes=";".join(sorted({reason for item in own for reason in item.get("reasons","").split(";") if reason})),negative_object_basename="",negative_object_relative_path="")
-        if srr in negative_by_srr:
-            row["delivery_state"]=negative_by_srr[srr]; row["delivery_reason_codes"]=negative_by_srr[srr]
+        identity_negative=[item for item in negative if item.get("srr_accession")==srr and item.get("object_role")=="IDENTITY_NEGATIVE"]
+        if identity_negative and not own:
+            states=sorted({item["object_kind"] for item in identity_negative}); row["delivery_state"]=";".join(states); row["delivery_reason_codes"]=";".join(states)
         rows.append(row)
     for item in negative:
-        if item["srr_accession"] in approved["srrs"]: continue
-        rows.append({"schema_version":SCHEMA,"gse_accession":approved["summary"].get("gse_accession",""),"gsm_accession":"","srx_accession":"","srr_accession":item.get("srr_accession",""),"assay_eligibility":"","gsm_srx_equality":"","sra_ena_srr_equality":"","identity_state":"","availability_state":"UNKNOWN","approval_state":"WITHHELD","reason_codes":item["object_kind"],"submitted_for_execution":"FALSE","preflight_resolution_state":stages.get("preflight_state","NOT_STARTED"),"full_run_resolution_state":stages.get("download_state","NOT_STARTED"),"expected_file_count":0,"expected_bytes":0,"delivered_file_count":0,"delivered_bytes":0,"delivery_state":item["object_kind"],"checksum_verification_state":"NOT_RUN","delivery_reason_codes":item["object_kind"],"negative_object_basename":item.get("negative_object_basename",""),"negative_object_relative_path":item.get("negative_object_relative_path","")})
+        if item.get("object_role")=="IDENTITY_NEGATIVE" and item.get("srr_accession") in approved["srrs"]: continue
+        rows.append({"schema_version":SCHEMA,"gse_accession":approved["summary"].get("gse_accession",""),"gsm_accession":"","srx_accession":"","srr_accession":item.get("srr_accession",""),"assay_eligibility":"","gsm_srx_equality":"","sra_ena_srr_equality":"","identity_state":"","availability_state":"UNKNOWN","approval_state":"WITHHELD","reason_codes":item.get("reason_codes",item["object_kind"]),"submitted_for_execution":"FALSE","preflight_resolution_state":stages.get("preflight_state","NOT_STARTED"),"full_run_resolution_state":stages.get("download_state","NOT_STARTED"),"expected_file_count":0,"expected_bytes":0,"delivered_file_count":0,"delivered_bytes":0,"delivery_state":item["object_kind"],"checksum_verification_state":"NOT_RUN","delivery_reason_codes":item.get("reason_codes",item["object_kind"]),"negative_object_basename":item.get("negative_object_basename",""),"negative_object_relative_path":item.get("negative_object_relative_path","")})
     fields=sorted({key for row in rows for key in row})
     for row in rows:
         for key in fields: row.setdefault(key,"")
-    return sorted(rows,key=lambda row:(row.get("srr_accession",""),row.get("gsm_accession","")))
+    return sorted(rows,key=lambda row:(row.get("srr_accession",""),row.get("approval_state","")!="APPROVED",row.get("negative_object_relative_path",""),row.get("gsm_accession","")))
 
 
 def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     manifests=ctx.candidate/"09_manifest"; manifests.mkdir(parents=True,exist_ok=True)
-    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":"","full_resolved_srr_count":"","delivered_srr_count":sum(item.get("state")=="DELIVERED" for item in (file_rows or [])),"expected_file_count":sum(bool(item.get("expected_bytes") is not None) for item in (file_rows or [])),"delivered_file_count":sum(item.get("state")=="DELIVERED" for item in (file_rows or [])),"expected_bytes":sum(item.get("expected_bytes",0) for item in (file_rows or [])),"delivered_bytes":sum(item.get("actual_bytes",0) for item in (file_rows or []) if item.get("state")=="DELIVERED"),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name}
+    expected_rows=[item for item in (file_rows or []) if item.get("object_role","EXPECTED_OBJECT" if item.get("state")!="EXTRA" else "NEGATIVE_OBJECT")=="EXPECTED_OBJECT"]
+    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":"","full_resolved_srr_count":"","delivered_srr_count":len({item.get("srr") for item in expected_rows if item.get("state")=="DELIVERED"}),"expected_file_count":len(expected_rows),"delivered_file_count":sum(item.get("state")=="DELIVERED" for item in expected_rows),"expected_bytes":sum(item.get("expected_bytes",0) for item in expected_rows),"delivered_bytes":sum(item.get("actual_bytes",0) for item in expected_rows if item.get("state")=="DELIVERED"),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name}
     write_tsv(manifests/"workflow_manifest.tsv",list(workflow),[workflow])
     rows=accession_rows(ctx.approved,ctx.stages,negative,file_rows); write_tsv(manifests/"accession_manifest.tsv",list(rows[0]),rows)
     observations=ctx.observations or [{"schema_version":SCHEMA,"component":"runtime_probe","expected":"COMPLETE","observed":"NOT_COMPLETED","executable_path":"","probe_exit_code":"","sanitized_raw_evidence":""}]
@@ -245,9 +249,11 @@ class DeliveryController:
             return FAILURE
     def _delivery_failure(self, rows):
         reasons=sorted({reason for row in rows for reason in row.get("reasons","").split(";") if reason})
-        extras=[{"srr_accession":row.get("srr",""),"object_kind":"DELIVERED_EXTRA_SRR","negative_object_basename":row.get("basename",""),"negative_object_relative_path":row.get("path","")} for row in rows if row.get("state")=="EXTRA"]
-        missing=[{"srr_accession":row.get("srr","") or "","object_kind":"DELIVERED_MISSING_SRR"} for row in rows if row.get("state")=="MISSING"]
-        if extras or missing: raise ReviewStop(sorted(set((["DELIVERED_EXTRA_SRR","UNAPPROVED_FASTQ"] if extras else [])+(["DELIVERED_MISSING_SRR","FASTQ_MISSING"] if missing else []))),extras+missing,rows)
+        extras=[{"srr_accession":row.get("srr",""),"object_kind":"DELIVERED_EXTRA_SRR","object_role":"NEGATIVE_OBJECT","reason_codes":row.get("reasons","") or "UNAPPROVED_FASTQ","negative_object_basename":row.get("basename",""),"negative_object_relative_path":row.get("relative_path",row.get("path",""))} for row in rows if row.get("object_role")=="NEGATIVE_OBJECT" or row.get("state")=="EXTRA"]
+        missing=[{"srr_accession":row.get("srr","") or "","object_kind":"DELIVERED_MISSING_SRR","object_role":"IDENTITY_NEGATIVE","reason_codes":row.get("reasons","") or "FASTQ_MISSING"} for row in rows if row.get("object_role")!="NEGATIVE_OBJECT" and row.get("state")=="MISSING"]
+        if extras or missing:
+            review_reasons=(["DELIVERED_EXTRA_SRR"] if extras else [])+(["DELIVERED_MISSING_SRR"] if missing else [])+reasons
+            raise ReviewStop(sorted(set(review_reasons)),extras+missing,rows)
         raise TechnicalFailure(reasons or ["DELIVERY_TECHNICAL_FAILURE"],file_rows=rows)
     def _inventory(self,ctx,fastq_rows):
         inventory=ctx.formal/"09_manifest/artifact_inventory.tsv"; known={"02_fastq/"+row["basename"]:row for row in fastq_rows}; rows=[]

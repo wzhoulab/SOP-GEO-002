@@ -34,8 +34,9 @@ def manifests(candidate):
     accession=list(csv.DictReader((candidate/"09_manifest/accession_manifest.tsv").open(),delimiter="\t"))
     return workflow,accession
 
-def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer=None,boundary=None,copier=shutil.copy2,probe=observations,inventory_fail=False,manifest_fail=False,precreate_stale=False):
+def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer=None,boundary=None,copier=shutil.copy2,probe=observations,inventory_fail=False,manifest_fail=False,precreate_stale=False,setup=None):
     holder=tempfile.TemporaryDirectory(); ctx,fact=case_setup(holder.name); runner=Runner(codes); controller=deliver.DeliveryController(runner,copier,renamer,boundary or (lambda root:None))
+    if setup: setup(ctx,fact)
     if precreate_stale:
         (ctx.work/"preflight-out/samplesheet").mkdir(parents=True,exist_ok=True); (ctx.work/"preflight-out/samplesheet/samplesheet.csv").write_text("stale"); gzip_file(ctx.work/"full-out/fastq/stale.fastq.gz")
     if inventory_fail: controller._inventory=lambda *args: (_ for _ in ()).throw(OSError("inventory"))
@@ -106,7 +107,10 @@ delivered_cases=[
     (([{"srr":"SRR1","basename":"SRR1.fastq.gz","state":"MISSING","reasons":"FASTQ_MISSING"}],[],"STOPPED_FOR_REVIEW"),deliver.STOPPED,"DELIVERED_MISSING_SRR"),
 ]
 for result,state_expected,reason in delivered_cases:
-    h,ctx,state,_=run_scenario(reconcile=[result]); assert state==state_expected and not ctx.formal.exists(); workflow,rows=manifests(ctx.candidate); assert reason in workflow["reason_codes"] and any(row["delivery_state"]==reason for row in rows); h.cleanup()
+    h,ctx,state,_=run_scenario(reconcile=[result]); assert state==state_expected and not ctx.formal.exists(); workflow,rows=manifests(ctx.candidate); assert reason in workflow["reason_codes"]
+    if reason=="DELIVERED_MISSING_SRR": assert any(row["delivery_state"]=="FAILED" and "FASTQ_MISSING" in row["delivery_reason_codes"] for row in rows)
+    else: assert any(row["delivery_state"]==reason for row in rows)
+    h.cleanup()
 for reason in ("MD5_MISMATCH","BYTE_SIZE_MISMATCH","GZIP_INTEGRITY_FAILURE"):
     result=([{"srr":"SRR1","basename":"SRR1.fastq.gz","expected_bytes":40,"actual_bytes":40,"state":"FAILED","reasons":reason}],[],"STOPPED_FOR_REVIEW")
     h,ctx,state,_=run_scenario(reconcile=[result]); assert state==deliver.FAILURE and not ctx.formal.exists(); workflow,rows=manifests(ctx.candidate); assert reason in workflow["reason_codes"]
@@ -114,8 +118,11 @@ for reason in ("MD5_MISMATCH","BYTE_SIZE_MISMATCH","GZIP_INTEGRITY_FAILURE"):
 
 # Unique SRR token parsing and negative-object provenance use independent fields.
 assert extract_unique_srr_token("SRX9999999_SRR9999999.fastq.gz")=="SRR9999999"
+assert extract_unique_srr_token("SRR9999999.fastq.gz")=="SRR9999999"
 assert extract_unique_srr_token("no_run.fastq.gz")==""
 assert extract_unique_srr_token("SRR1_and_SRR2.fastq.gz")==""
+for basename in ("xSRR123y.fastq.gz","xSRR123.fastq.gz","SRR123y.fastq.gz","srr123.fastq.gz","SRR123_SRR123.fastq.gz","SRR123_SRR456.fastq.gz"):
+    assert extract_unique_srr_token(basename)==""
 with tempfile.TemporaryDirectory() as tmp:
     root=pathlib.Path(tmp)
     for basename in ("SRX9999999_SRR9999999.fastq.gz","no_run.fastq.gz","SRR1_and_SRR2.fastq.gz"): gzip_file(root/basename)
@@ -129,6 +136,36 @@ for basename,expected in (("SRX9999999_SRR9999999.fastq.gz","SRR9999999"),("no_r
     h,ctx,state,_=run_scenario(reconcile=[result]); assert state==deliver.STOPPED
     _,rows=manifests(ctx.candidate); row=next(row for row in rows if row["negative_object_basename"]==basename)
     assert row["srr_accession"]==expected and row["negative_object_relative_path"]=="extras/"+basename and row["approval_state"]=="WITHHELD"; h.cleanup()
+
+# Production reconciliation preserves every physical path and controller manifests one negative row per object.
+def duplicate_basename(ctx,fact):
+    original=ctx.work/"full-out/fastq/SRR1.fastq.gz"; blob=original.read_bytes(); original.unlink()
+    fact["basename"]="SRX1_SRR1.fastq.gz"
+    for directory in ("fastq_a","fastq_b"):
+        path=ctx.work/"full-out"/directory/fact["basename"]; path.parent.mkdir(); path.write_bytes(blob)
+h,ctx,state,_=run_scenario(setup=duplicate_basename); assert state==deliver.STOPPED and not ctx.formal.exists()
+workflow,rows=manifests(ctx.candidate); negatives=[row for row in rows if row["approval_state"]=="WITHHELD" and row["negative_object_basename"]=="SRX1_SRR1.fastq.gz"]
+assert workflow["top_level_result"]==deliver.STOPPED and "AMBIGUOUS_FASTQ_BASENAME" in workflow["reason_codes"]
+assert {row["negative_object_relative_path"] for row in negatives}=={"fastq_a/SRX1_SRR1.fastq.gz","fastq_b/SRX1_SRR1.fastq.gz"}
+assert all("AMBIGUOUS_FASTQ_BASENAME" in row["delivery_reason_codes"] for row in negatives)
+canonical=next(row for row in rows if row["approval_state"]=="APPROVED"); assert canonical["delivery_state"]=="FAILED" and canonical["delivered_file_count"]=="0"; h.cleanup()
+
+def approved_extras(ctx,fact):
+    for relative in ("extras/SRX999_SRR1.fastq.gz","other/ALT_SRR1.fastq.gz"):
+        path=ctx.work/"full-out"/relative; path.parent.mkdir(parents=True,exist_ok=True); gzip_file(path)
+h,ctx,state,_=run_scenario(setup=approved_extras); assert state==deliver.STOPPED and not ctx.formal.exists()
+workflow,rows=manifests(ctx.candidate); canonical=next(row for row in rows if row["approval_state"]=="APPROVED")
+negatives=[row for row in rows if row["approval_state"]=="WITHHELD" and row["srr_accession"]=="SRR1"]
+assert canonical["expected_file_count"]==canonical["delivered_file_count"]=="1" and canonical["delivery_state"]=="DELIVERED" and canonical["checksum_verification_state"]=="PASS"
+assert len(negatives)==2 and {row["negative_object_relative_path"] for row in negatives}=={"extras/SRX999_SRR1.fastq.gz","other/ALT_SRR1.fastq.gz"}
+assert workflow["top_level_result"]==deliver.STOPPED; h.cleanup()
+
+def unparseable_extras(ctx,fact):
+    for index,basename in enumerate(("no_run.fastq.gz","xSRR123y.fastq.gz","SRR123_SRR456.fastq.gz")):
+        path=ctx.work/"full-out"/f"extra_{index}"/basename; path.parent.mkdir(parents=True); gzip_file(path)
+h,ctx,state,_=run_scenario(setup=unparseable_extras); assert state==deliver.STOPPED
+_,rows=manifests(ctx.candidate); negatives=[row for row in rows if row["approval_state"]=="WITHHELD"]
+assert len(negatives)==3 and all(row["srr_accession"]=="" and row["negative_object_basename"] and row["negative_object_relative_path"] for row in negatives); h.cleanup()
 
 # Recovery collisions are no-clobber: the first target survives and a later unique target is used.
 with tempfile.TemporaryDirectory() as tmp:

@@ -22,6 +22,8 @@
 - Publication success is persisted only after atomic no-replace rename, formal boundary verification, and formal-file reconciliation. A post-rename failure uses the same no-clobber primitive to select a unique recovery candidate and is recorded as `FAILURE`.
 - Controller exits are `0 = SUCCESS`, `2 = STOPPED_FOR_REVIEW`, and `1 = FAILURE`. Review stops preserve extra/missing objects without inventing upstream scientific identity; technical failures use stable reason codes.
 - Runtime facts are observed from the exact executables used for execution and exact-matched before preflight. fetchngs tag/commit are parsed from the loaded Nextflow asset. Existing samplesheets or FASTQs are never command-success markers.
+- A physical FASTQ is identified by its normalized path relative to the controlled reconciliation root. Basenames are matching keys only, never physical-object identifiers; duplicate expected basenames or multiple physical matches stop for review without selecting a file.
+- Expected delivery objects and negative physical objects remain separate. An approved SRR may therefore have one canonical approved row and multiple independently retained WITHHELD physical-object rows.
 
 ## Validated toolchain
 

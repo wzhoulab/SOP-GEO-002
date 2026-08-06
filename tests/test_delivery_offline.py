@@ -78,6 +78,12 @@ with tempfile.TemporaryDirectory() as tmp:
         w.writerow({"run_accession":"SRR1","fastq_ftp":"x/SRR1_1.fastq.gz;x/SRR1_2.fastq.gz","fastq_md5":"a"*32+";"+"b"*32,"fastq_bytes":"1;2"})
         w.writerow({"run_accession":"SRR2","fastq_ftp":"x/SRR2.fastq.gz","fastq_md5":"c"*32,"fastq_bytes":"3"})
     facts=expected_file_facts(samples); assert [f["basename"] for f in facts]==["SRR1_1.fastq.gz","SRR1_2.fastq.gz","SRR2.fastq.gz"]
+    duplicate_facts=root/"duplicate-facts.csv"
+    with duplicate_facts.open("w",newline="") as handle:
+        w=csv.DictWriter(handle,["run_accession","fastq_ftp","fastq_md5","fastq_bytes"]); w.writeheader()
+        for _ in range(2): w.writerow({"run_accession":"SRR1","fastq_ftp":"x/shared.fastq.gz","fastq_md5":"a"*32,"fastq_bytes":"1"})
+    try: expected_file_facts(duplicate_facts); raise AssertionError("duplicate expected basename accepted")
+    except GateError: pass
 
     fastq=root/"fastq"; fastq.mkdir()
     payload=b"reads\n"

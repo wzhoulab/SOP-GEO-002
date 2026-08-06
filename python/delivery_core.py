@@ -10,7 +10,7 @@ import re
 
 SCHEMA = "0.1.0-dev"
 SRR_RE = re.compile(r"^SRR[0-9]+$")
-SRR_TOKEN_RE = re.compile(r"(?<![A-Z0-9])SRR[0-9]+(?![A-Z0-9])")
+SRR_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])SRR[0-9]+(?![A-Za-z0-9])")
 
 
 class GateError(RuntimeError):
@@ -138,8 +138,8 @@ def expected_file_facts(samplesheet):
                 basename = local_names[index] if local_names else pathlib.PurePosixPath(url).name
                 if not basename or not re.fullmatch(r"[0-9a-fA-F]{32}", md5) or not size_text.isdigit():
                     raise GateError(f"invalid file facts for {srr}")
-                if basename in owners and owners[basename] != srr:
-                    raise GateError("FASTQ basename maps to multiple SRRs")
+                if basename in owners:
+                    raise GateError("FASTQ basename is not globally unique in expected file facts")
                 owners[basename] = srr
                 rows.append({"srr": srr, "basename": basename, "remote_md5": md5.lower(), "expected_bytes": int(size_text), "url": url})
     return sorted(rows, key=lambda row: (row["srr"], row["basename"]))
@@ -147,14 +147,37 @@ def expected_file_facts(samplesheet):
 
 def reconcile_files(approved, facts, fastq_root):
     root = pathlib.Path(fastq_root).resolve()
-    files = {path.name: path for path in root.rglob("*.fastq.gz") if path.is_file()}
+    physical_files = []
+    for path in sorted(root.rglob("*.fastq.gz"), key=lambda item: item.relative_to(root).as_posix()):
+        if path.is_file():
+            physical_files.append({"basename": path.name,
+                                   "relative_path": path.relative_to(root).as_posix(),
+                                   "path": path})
+    files_by_basename = {}
+    for item in physical_files:
+        files_by_basename.setdefault(item["basename"], []).append(item)
     rows, delivered = [], set()
     for fact in facts:
-        path = files.pop(fact["basename"], None)
+        matches = files_by_basename.pop(fact["basename"], [])
         reason = []
-        if path is None:
-            rows.append(dict(fact, path="", actual_bytes=0, local_md5="", sha256="", gzip="NOT_RUN", state="MISSING", reasons="FASTQ_MISSING"))
+        if not matches:
+            rows.append(dict(fact, object_role="EXPECTED_OBJECT", path="", relative_path="",
+                             actual_bytes=0, local_md5="", sha256="", gzip="NOT_RUN",
+                             state="MISSING", reasons="FASTQ_MISSING"))
             continue
+        if len(matches) > 1:
+            rows.append(dict(fact, object_role="EXPECTED_OBJECT", path="", relative_path="",
+                             actual_bytes=0, local_md5="", sha256="", gzip="NOT_RUN",
+                             state="MISSING", reasons="AMBIGUOUS_FASTQ_BASENAME"))
+            for item in matches:
+                rows.append({"object_role":"NEGATIVE_OBJECT",
+                             "srr":extract_unique_srr_token(item["basename"]),
+                             "basename":item["basename"], "path":item["relative_path"],
+                             "relative_path":item["relative_path"],
+                             "actual_bytes":item["path"].stat().st_size, "state":"EXTRA",
+                             "reasons":"AMBIGUOUS_FASTQ_BASENAME"})
+            continue
+        item = matches[0]; path = item["path"]
         resolved = path.resolve()
         if root not in resolved.parents or path.stat().st_size == 0:
             raise GateError("FASTQ is outside controlled root or empty")
@@ -174,10 +197,22 @@ def reconcile_files(approved, facts, fastq_root):
         if md5.hexdigest() != fact["remote_md5"]: reason.append("MD5_MISMATCH")
         state = "DELIVERED" if not reason else "FAILED"
         if state == "DELIVERED": delivered.add(fact["srr"])
-        rows.append(dict(fact, path=str(path), actual_bytes=data_size, local_md5=md5.hexdigest(), sha256=sha.hexdigest(), gzip=gzip_state, state=state, reasons=";".join(reason)))
-    for basename, path in sorted(files.items()):
-        rows.append({"srr": extract_unique_srr_token(basename), "basename": basename,
-                     "path": str(path.relative_to(root)), "actual_bytes": path.stat().st_size,
-                     "state": "EXTRA", "reasons": "UNAPPROVED_FASTQ"})
-    success = not files and all(row["state"] == "DELIVERED" for row in rows) and sorted(delivered) == approved
+        rows.append(dict(fact, object_role="EXPECTED_OBJECT", path=str(path),
+                         relative_path=item["relative_path"], actual_bytes=data_size,
+                         local_md5=md5.hexdigest(), sha256=sha.hexdigest(), gzip=gzip_state,
+                         state=state, reasons=";".join(reason)))
+    for items in files_by_basename.values():
+        for item in items:
+            rows.append({"object_role":"NEGATIVE_OBJECT",
+                         "srr":extract_unique_srr_token(item["basename"]),
+                         "basename":item["basename"], "path":item["relative_path"],
+                         "relative_path":item["relative_path"],
+                         "actual_bytes":item["path"].stat().st_size, "state":"EXTRA",
+                         "reasons":"UNAPPROVED_FASTQ"})
+    rows.sort(key=lambda row:(row.get("object_role",""),row.get("relative_path",""),row.get("srr",""),row.get("basename","")))
+    expected_rows=[row for row in rows if row.get("object_role")=="EXPECTED_OBJECT"]
+    negative_rows=[row for row in rows if row.get("object_role")=="NEGATIVE_OBJECT"]
+    success = (len(physical_files)==len(facts)==len(expected_rows) and not negative_rows and
+               all(row["state"]=="DELIVERED" for row in expected_rows) and
+               sorted(delivered)==approved)
     return rows, sorted(delivered), "SUCCESS" if success else "STOPPED_FOR_REVIEW"
