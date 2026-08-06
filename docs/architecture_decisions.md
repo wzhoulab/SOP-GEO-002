@@ -25,6 +25,7 @@
 - A physical FASTQ is identified by its normalized path relative to the controlled reconciliation root. Basenames are matching keys only, never physical-object identifiers; duplicate expected basenames or multiple physical matches stop for review without selecting a file.
 - Expected delivery objects and negative physical objects remain separate. An approved SRR may therefore have one canonical approved row and multiple independently retained WITHHELD physical-object rows.
 - Phase II metadata validation independently verifies saved ENA response hashes and reconciles ENA run/file facts with fetchngs metadata-only facts. Its topology audit joins identity references to those facts without changing identity authority. The maintainer boundary reuses the Issue #4 observed runtime and fetchngs-asset gate, requires a newly created validation root, and never authorizes download or publication.
+- Phase II treats normalized remote path/basename as remote file identity and fetchngs local basename as a separate delivery-matching fact. Local renaming therefore does not create a remote identity conflict. Saved ENA response paths are strictly resolved and must remain within the resolved identity evidence root, including across symlinks.
 
 ## Validated toolchain
 

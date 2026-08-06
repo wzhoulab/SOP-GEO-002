@@ -149,7 +149,8 @@ class MetadataValidationController:
         resolution_fields = ["schema_version","srr_accession","approval_state","resolution_state","reason_code"]
         write_tsv(root / "metadata_resolution.tsv", resolution_fields,
                   [dict(row,schema_version=SCHEMA) for row in resolution_rows])
-        comparison_fields = ["schema_version","srr_accession","canonical_path","basename","source_layout",
+        comparison_fields = ["schema_version","srr_accession","source_remote_path","source_remote_basename",
+                             "fetchngs_remote_path","fetchngs_remote_basename","fetchngs_local_basename","source_layout",
                              "fetchngs_layout","source_md5","fetchngs_md5","source_bytes","fetchngs_bytes",
                              "comparison_state","reason_codes"]
         write_tsv(root / "file_fact_comparison.tsv", comparison_fields,
@@ -157,7 +158,9 @@ class MetadataValidationController:
         audit_fields = ["schema_version","gse_accession","gsm_accession","srx_accession","srr_accession",
                         "identity_state","approval_state","source_layout","fetchngs_layout",
                         "source_fastq_count","fetchngs_fastq_count","source_expected_bytes",
-                        "fetchngs_expected_bytes","file_fact_comparison_state","reason_codes"]
+                        "fetchngs_expected_bytes","source_remote_paths","fetchngs_remote_paths",
+                        "source_remote_basenames","fetchngs_remote_basenames",
+                        "fetchngs_local_basenames","file_fact_comparison_state","reason_codes"]
         write_tsv(root / "topology_audit.tsv", audit_fields,
                   [dict(row, schema_version=SCHEMA) for row in audit_rows])
         evidence_fields = ["schema_version","raw_response_path","response_sha256"]

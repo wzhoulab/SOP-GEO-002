@@ -41,7 +41,7 @@ def _split_fact_values(record, field):
 
 def parse_ena_source_facts(identity_dir):
     """Locate, hash-check, and parse saved ENA read_run responses."""
-    root = pathlib.Path(identity_dir)
+    root = pathlib.Path(identity_dir).resolve(strict=True)
     selected = []
     for evidence_name in ("metadata_evidence.tsv", "identity_evidence.tsv"):
         evidence_path = root / evidence_name
@@ -58,7 +58,12 @@ def parse_ena_source_facts(identity_dir):
         relative = pathlib.PurePosixPath(row["raw_response_path"])
         if relative.is_absolute() or ".." in relative.parts:
             raise GateError("ENA evidence path is outside the identity root")
-        path = root / relative
+        try:
+            path = (root / relative).resolve(strict=True)
+        except (FileNotFoundError, RuntimeError) as error:
+            raise GateError("ENA evidence file cannot be resolved") from error
+        if not path.is_relative_to(root):
+            raise GateError("ENA evidence resolved path is outside the identity root")
         expected_hash = row.get("response_sha256", "").lower()
         if not path.is_file() or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
             raise GateError("ENA evidence file or SHA-256 is invalid")
@@ -93,6 +98,8 @@ def parse_ena_source_facts(identity_dir):
                         raise GateError("ENA response contains invalid physical file facts")
                     facts.append({"source_system": "ENA", "srr": srr, "srx": srx,
                                   "library_layout": layout, "url": url,
+                                  "source_remote_path": canonical,
+                                  "source_remote_basename": basename,
                                   "canonical_path": canonical, "basename": basename,
                                   "remote_md5": md5.lower(), "expected_bytes": int(size),
                                   "evidence_path": path.relative_to(root).as_posix(),
@@ -109,19 +116,24 @@ def parse_ena_source_facts(identity_dir):
 def compare_file_facts(source_facts, fetchngs_facts):
     """Compare independent physical facts without changing identity authority."""
     def normalize(row, source):
-        canonical = canonical_remote_path(row.get("canonical_path") or row.get("url", ""))
+        remote_value = (row.get("source_remote_path") if source == "ENA" else row.get("remote_path")) or row.get("canonical_path") or row.get("url", "")
+        canonical = canonical_remote_path(remote_value)
+        remote_basename = (row.get("source_remote_basename") if source == "ENA" else row.get("remote_basename")) or pathlib.PurePosixPath(canonical).name
         return {"side": source, "srr": row.get("srr", ""),
                 "layout": row.get("library_layout", "").upper(),
-                "canonical_path": canonical, "basename": row.get("basename") or pathlib.PurePosixPath(canonical).name,
+                "remote_path": canonical, "remote_basename": remote_basename,
+                "local_basename": row.get("local_basename", "") if source == "FETCHNGS" else "",
                 "md5": row.get("remote_md5", "").lower(), "bytes": row.get("expected_bytes")}
     source = [normalize(row, "ENA") for row in source_facts]
     fetched = [normalize(row, "FETCHNGS") for row in fetchngs_facts]
     source_by = defaultdict(list); fetched_by = defaultdict(list)
-    for row in source: source_by[(row["srr"], row["canonical_path"])].append(row)
-    for row in fetched: fetched_by[(row["srr"], row["canonical_path"])].append(row)
+    for row in source: source_by[(row["srr"], row["remote_path"])].append(row)
+    for row in fetched: fetched_by[(row["srr"], row["remote_path"])].append(row)
     source_counts = defaultdict(int); fetched_counts = defaultdict(int)
     for row in source: source_counts[row["srr"]] += 1
     for row in fetched: fetched_counts[row["srr"]] += 1
+    local_names = [row["local_basename"] for row in fetched if row["local_basename"]]
+    duplicate_local_names = {name for name in local_names if local_names.count(name) > 1}
     rows = []
     for key in sorted(set(source_by) | set(fetched_by)):
         left, right = source_by[key], fetched_by[key]
@@ -133,11 +145,18 @@ def compare_file_facts(source_facts, fetchngs_facts):
         lrow = left[0] if left else {}; rrow = right[0] if right else {}
         if left and right:
             if lrow["layout"] != rrow["layout"]: reasons.append("FILE_FACT_LAYOUT_MISMATCH")
-            if lrow["basename"] != rrow["basename"]: reasons.append("FILE_FACT_BASENAME_MISMATCH")
+            if lrow["remote_basename"] != rrow["remote_basename"]: reasons.append("REMOTE_FILE_BASENAME_MISMATCH")
             if lrow["md5"] != rrow["md5"]: reasons.append("FILE_FACT_MD5_MISMATCH")
             if lrow["bytes"] != rrow["bytes"]: reasons.append("FILE_FACT_BYTE_MISMATCH")
-        rows.append({"srr_accession": key[0], "canonical_path": key[1],
-                     "basename": lrow.get("basename", rrow.get("basename", "")),
+        local_basename = rrow.get("local_basename", "")
+        if right and not local_basename: reasons.append("FETCHNGS_LOCAL_BASENAME_MISSING")
+        if local_basename in duplicate_local_names: reasons.append("FETCHNGS_LOCAL_BASENAME_DUPLICATE")
+        rows.append({"srr_accession": key[0],
+                     "source_remote_path": lrow.get("remote_path", ""),
+                     "source_remote_basename": lrow.get("remote_basename", ""),
+                     "fetchngs_remote_path": rrow.get("remote_path", ""),
+                     "fetchngs_remote_basename": rrow.get("remote_basename", ""),
+                     "fetchngs_local_basename": local_basename,
                      "source_layout": lrow.get("layout", ""), "fetchngs_layout": rrow.get("layout", ""),
                      "source_md5": lrow.get("md5", ""), "fetchngs_md5": rrow.get("md5", ""),
                      "source_bytes": lrow.get("bytes", ""), "fetchngs_bytes": rrow.get("bytes", ""),
@@ -173,6 +192,11 @@ def topology_audit_join(identity_manifest, source_facts, fetchngs_facts, compari
                        "source_fastq_count": len(source_rows), "fetchngs_fastq_count": len(fetched_rows),
                        "source_expected_bytes": sum(row["expected_bytes"] for row in source_rows),
                        "fetchngs_expected_bytes": sum(row["expected_bytes"] for row in fetched_rows),
+                       "source_remote_paths": ";".join(row["source_remote_path"] for row in source_rows),
+                       "fetchngs_remote_paths": ";".join(canonical_remote_path(row.get("remote_path", "")) for row in fetched_rows),
+                       "source_remote_basenames": ";".join(row["source_remote_basename"] for row in source_rows),
+                       "fetchngs_remote_basenames": ";".join(row.get("remote_basename", "") for row in fetched_rows),
+                       "fetchngs_local_basenames": ";".join(row.get("local_basename", "") for row in fetched_rows),
                        "file_fact_comparison_state": "MATCH" if compared and not reasons else "MISMATCH",
                        "reason_codes": ";".join(reasons)})
     return result

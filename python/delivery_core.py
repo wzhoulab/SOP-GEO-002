@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import pathlib
 import re
+import urllib.parse
 
 SCHEMA = "0.1.0-dev"
 SRR_RE = re.compile(r"^SRR[0-9]+$")
@@ -133,9 +134,11 @@ def expected_file_facts(samplesheet):
             if not urls or not (len(urls) == len(md5s) == len(sizes)):
                 raise GateError(f"ambiguous file facts for {srr}")
             local_values = [record.get(name, "").strip() for name in ("fastq_1", "fastq_2") if record.get(name, "").strip()]
-            local_names = [pathlib.Path(value).name for value in local_values] if len(local_values) == len(urls) and all(not value.startswith(("ftp.", "http://", "https://")) for value in local_values) else []
+            local_names = [pathlib.Path(value).name for value in local_values] if len(local_values) == len(urls) and all(not value.startswith(("ftp.", "ftp://", "http://", "https://")) for value in local_values) else []
             for index, (url, md5, size_text) in enumerate(zip(urls, md5s, sizes)):
-                basename = local_names[index] if local_names else pathlib.PurePosixPath(url).name
+                remote_basename = pathlib.PurePosixPath(urllib.parse.urlsplit(url).path).name
+                local_basename = local_names[index] if local_names else ""
+                basename = local_basename or remote_basename
                 if not basename or not re.fullmatch(r"[0-9a-fA-F]{32}", md5) or not size_text.isdigit():
                     raise GateError(f"invalid file facts for {srr}")
                 if basename in owners:
@@ -143,6 +146,8 @@ def expected_file_facts(samplesheet):
                 owners[basename] = srr
                 rows.append({"srr": srr, "basename": basename, "remote_md5": md5.lower(),
                              "expected_bytes": int(size_text), "url": url,
+                             "remote_path": url, "remote_basename": remote_basename,
+                             "local_basename": local_basename,
                              "library_layout": record.get("library_layout", "").strip().upper()})
     return sorted(rows, key=lambda row: (row["srr"], row["basename"]))
 

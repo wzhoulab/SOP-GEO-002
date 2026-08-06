@@ -6,7 +6,8 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 from deliver import TechnicalFailure
-from delivery_core import SCHEMA
+from delivery_core import SCHEMA, expected_file_facts
+from phase_ii_provenance import compare_file_facts
 from validate_phase_ii_metadata import MetadataValidationController, NextflowMetadataRunner, EXIT_CODES
 
 
@@ -49,7 +50,8 @@ def fetchngs_outputs(root, runs=(1,2), mutation=None):
     for number in runs:
         sheet.append({"run_accession":f"SRR{number}","library_layout":"SINGLE",
                       "fastq_ftp":f"ftp://ftp.sra.ebi.ac.uk/vol1/SRR{number}.fastq.gz",
-                      "fastq_md5":str(number)*32,"fastq_bytes":str(number*100)})
+                      "fastq_md5":str(number)*32,"fastq_bytes":str(number*100),
+                      "fastq_1":f"SRX1_SRR{number}.fastq.gz","fastq_2":""})
     if mutation: mutation(sheet)
     write_tsv(root / "samplesheet/samplesheet.csv", list(sheet[0]), sheet)
     # Rewrite comma-delimited files required by fetchngs parsers.
@@ -99,7 +101,11 @@ def read_one(path): return list(csv.DictReader(path.open(),delimiter="\t"))[0]
 h,root,state,pre,download=run_case(); assert state=="PASS" and EXIT_CODES[state]==0 and pre.calls==1 and download.calls==0
 summary=read_one(root/"metadata_validation_summary.tsv"); assert summary["download_authorized"]=="FALSE" and "top_level_result" not in summary and "delivery_state" not in summary
 comparisons=list(csv.DictReader((root/"file_fact_comparison.tsv").open(),delimiter="\t")); assert len(comparisons)==2 and all(row["comparison_state"]=="MATCH" for row in comparisons)
+assert comparisons[0]["source_remote_basename"]==comparisons[0]["fetchngs_remote_basename"]=="SRR1.fastq.gz"
+assert comparisons[0]["fetchngs_local_basename"]=="SRX1_SRR1.fastq.gz"
 audit=list(csv.DictReader((root/"topology_audit.tsv").open(),delimiter="\t")); assert len(audit)==2 and all(row["file_fact_comparison_state"]=="MATCH" for row in audit)
+assert audit[0]["source_remote_basenames"]==audit[0]["fetchngs_remote_basenames"]=="SRR1.fastq.gz"
+assert audit[0]["fetchngs_local_basenames"]=="SRX1_SRR1.fastq.gz"
 assert not (root/"formal").exists(); h.cleanup()
 
 # Existing identity retrieval outputs use identity_evidence.tsv; the GEO field ledger is not rewritten.
@@ -121,13 +127,46 @@ mutations = {
  "extra": lambda rows: rows[0].update(fastq_ftp=rows[0]["fastq_ftp"]+";ftp://ftp.sra.ebi.ac.uk/vol1/extra.fastq.gz",fastq_md5=rows[0]["fastq_md5"]+";"+"a"*32,fastq_bytes=rows[0]["fastq_bytes"]+";12"),
  "md5": lambda rows: rows[0].update(fastq_md5="f"*32),
  "bytes": lambda rows: rows[0].update(fastq_bytes="999"),
+ "local_missing": lambda rows: rows[0].update(fastq_1=""),
+ "local_duplicate": lambda rows: rows[1].update(fastq_1="SRX1_SRR1.fastq.gz"),
  "count": lambda rows: rows[0].update(fastq_ftp=rows[0]["fastq_ftp"]+";ftp://ftp.sra.ebi.ac.uk/vol1/SRR1_2.fastq.gz",fastq_md5=rows[0]["fastq_md5"]+";"+"a"*32,fastq_bytes=rows[0]["fastq_bytes"]+";12")}
 for label,mutation in mutations.items():
-    h,root,state,pre,download=run_case(mutation=mutation); assert state=="STOPPED_FOR_REVIEW",label
-    assert any(row["comparison_state"]=="MISMATCH" for row in csv.DictReader((root/"file_fact_comparison.tsv").open(),delimiter="\t")); assert download.calls==0; h.cleanup()
+    h,root,state,pre,download=run_case(mutation=mutation)
+    if label=="local_duplicate": assert state=="FAILURE",label
+    else:
+        assert state=="STOPPED_FOR_REVIEW",label
+        assert any(row["comparison_state"]=="MISMATCH" for row in csv.DictReader((root/"file_fact_comparison.tsv").open(),delimiter="\t"))
+    assert download.calls==0; h.cleanup()
+
+# A true remote-basename disagreement stops, while PE local mate names remain independent facts.
+source=[{"srr":"SRR1","library_layout":"SINGLE","source_remote_path":"ftp.sra.ebi.ac.uk/vol1/SRR1.fastq.gz","source_remote_basename":"wrong.fastq.gz","remote_md5":"a"*32,"expected_bytes":1}]
+fetched=[{"srr":"SRR1","library_layout":"SINGLE","remote_path":"ftp://ftp.sra.ebi.ac.uk/vol1/SRR1.fastq.gz","remote_basename":"SRR1.fastq.gz","local_basename":"SRX1_SRR1.fastq.gz","remote_md5":"a"*32,"expected_bytes":1}]
+row=compare_file_facts(source,fetched)[0]; assert row["comparison_state"]=="MISMATCH" and "REMOTE_FILE_BASENAME_MISMATCH" in row["reason_codes"]
+with tempfile.TemporaryDirectory() as tmp:
+    sheet=pathlib.Path(tmp)/"paired.csv"
+    fields=["run_accession","library_layout","fastq_ftp","fastq_md5","fastq_bytes","fastq_1","fastq_2"]
+    with sheet.open("w",newline="") as handle:
+        writer=csv.DictWriter(handle,fields); writer.writeheader(); writer.writerow({"run_accession":"SRR1","library_layout":"PAIRED","fastq_ftp":"ftp://host/SRR1_1.fastq.gz;ftp://host/SRR1_2.fastq.gz","fastq_md5":"".join(["a"*32,";","b"*32]),"fastq_bytes":"10;20","fastq_1":"SRX1_SRR1_1.fastq.gz","fastq_2":"SRX1_SRR1_2.fastq.gz"})
+    paired=expected_file_facts(sheet)
+    assert [row["remote_basename"] for row in paired]==["SRR1_1.fastq.gz","SRR1_2.fastq.gz"]
+    assert [row["local_basename"] for row in paired]==["SRX1_SRR1_1.fastq.gz","SRX1_SRR1_2.fastq.gz"]
 
 # Source hash, runtime, and asset commit mismatches are technical failures before command execution.
 h,root,state,pre,download=run_case(corrupt_source=True); assert state=="FAILURE" and pre.probes==pre.calls==download.calls==0; h.cleanup()
+
+# Evidence candidates are resolved strictly and cannot escape through symlinks or lexical paths.
+with tempfile.TemporaryDirectory() as tmp:
+    base=pathlib.Path(tmp); ident=base/"identity"; ena=identity(ident); outside=base/"outside.tsv"; outside.write_bytes(ena.read_bytes())
+    ena.unlink(); ena.symlink_to(outside)
+    pre=PreflightRunner(); download=DownloadRunner(); state=MetadataValidationController(pre,download).run(ident,base/"validation")
+    assert state=="FAILURE" and pre.probes==pre.calls==download.calls==0
+for invalid_path in ("../outside.tsv","/tmp/outside.tsv"):
+    with tempfile.TemporaryDirectory() as tmp:
+        base=pathlib.Path(tmp); ident=base/"identity"; ena=identity(ident)
+        digest=hashlib.sha256(ena.read_bytes()).hexdigest()
+        write_tsv(ident/"metadata_evidence.tsv",["source_system","raw_response_path","response_sha256"],[{"source_system":"ENA","raw_response_path":invalid_path,"response_sha256":digest}])
+        pre=PreflightRunner(); download=DownloadRunner(); state=MetadataValidationController(pre,download).run(ident,base/"validation")
+        assert state=="FAILURE" and pre.probes==pre.calls==download.calls==0
 for reason in ("RUNTIME_VERSION_MISMATCH","FETCHNGS_REVISION_MISMATCH"):
     h,root,state,pre,download=run_case(failure=reason); assert state=="FAILURE" and pre.probes==1 and pre.calls==download.calls==0
     assert reason in read_one(root/"metadata_validation_summary.tsv")["reason_codes"]; h.cleanup()
