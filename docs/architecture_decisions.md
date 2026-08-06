@@ -26,6 +26,7 @@
 - Expected delivery objects and negative physical objects remain separate. An approved SRR may therefore have one canonical approved row and multiple independently retained WITHHELD physical-object rows.
 - Phase II metadata validation independently verifies saved ENA response hashes and reconciles ENA run/file facts with fetchngs metadata-only facts. Its topology audit joins identity references to those facts without changing identity authority. The maintainer boundary reuses the Issue #4 observed runtime and fetchngs-asset gate, requires a newly created validation root, and never authorizes download or publication.
 - Phase II treats normalized remote path/basename as remote file identity and fetchngs local basename as a separate delivery-matching fact. Local renaming therefore does not create a remote identity conflict. Saved ENA response paths are strictly resolved and must remain within the resolved identity evidence root, including across symlinks.
+- Phase II topology cardinality is evaluated per complete approved GSM→SRX branch. Multiple valid branches in one complete GSE are accepted when each GSM has one SRX, each SRX has 2–4 approved SRRs, the total is at most eight SRRs, layouts are uniform, and no valid branch is omitted. This validation policy does not alter identity authority.
 
 ## Validated toolchain
 

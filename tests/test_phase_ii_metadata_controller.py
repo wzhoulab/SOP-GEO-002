@@ -18,12 +18,13 @@ def write_tsv(path, fields, rows):
         writer.writeheader(); writer.writerows(rows)
 
 
-def identity(root):
+def identity(root, branches=None):
     root.mkdir(); source = root / "source"; source.mkdir()
+    branches = branches or [(1,"GSM1","SRX1"),(2,"GSM1","SRX1")]
     ena = source / "ena.tsv"
     records = []
-    for number in (1, 2):
-        records.append({"run_accession":f"SRR{number}","experiment_accession":"SRX1","library_layout":"SINGLE",
+    for number,gsm,srx in branches:
+        records.append({"run_accession":f"SRR{number}","experiment_accession":srx,"library_layout":"SINGLE",
                         "fastq_ftp":f"ftp.sra.ebi.ac.uk/vol1/SRR{number}.fastq.gz","fastq_md5":str(number)*32,
                         "fastq_bytes":str(number*100)})
     write_tsv(ena, list(records[0]), records)
@@ -31,17 +32,17 @@ def identity(root):
     write_tsv(root / "metadata_evidence.tsv",
               ["source_system","raw_response_path","response_sha256"],
               [{"source_system":"ENA","raw_response_path":"source/ena.tsv","response_sha256":digest}])
-    approved = b"SRR1\nSRR2\n"; approved_hash = hashlib.sha256(approved).hexdigest()
+    approved = ("".join(f"SRR{number}\n" for number,_,_ in sorted(branches))).encode(); approved_hash = hashlib.sha256(approved).hexdigest()
     (root / "approved_srrs.txt").write_bytes(approved)
     (root / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n")
     write_tsv(root / "identity_summary.tsv",
               ["schema_version","gse_accession","top_level_result","approved_set_sha256","approved_srr_count"],
               [{"schema_version":SCHEMA,"gse_accession":"GSE1","top_level_result":"SUCCESS",
-                "approved_set_sha256":approved_hash,"approved_srr_count":2}])
+                "approved_set_sha256":approved_hash,"approved_srr_count":len(branches)}])
     fields = ["gse_accession","gsm_accession","srx_accession","srr_accession","assay_eligibility","identity_state","approval_state"]
     write_tsv(root / "accession_manifest.tsv", fields,
-              [{"gse_accession":"GSE1","gsm_accession":"GSM1","srx_accession":"SRX1","srr_accession":f"SRR{number}",
-                "assay_eligibility":"ELIGIBLE","identity_state":"CONFIRMED","approval_state":"APPROVED"} for number in (1,2)])
+              [{"gse_accession":"GSE1","gsm_accession":gsm,"srx_accession":srx,"srr_accession":f"SRR{number}",
+                "assay_eligibility":"ELIGIBLE","identity_state":"CONFIRMED","approval_state":"APPROVED"} for number,gsm,srx in branches])
     return ena
 
 
@@ -68,28 +69,29 @@ class DownloadRunner:
 
 
 class PreflightRunner:
-    def __init__(self, runs=(1,2), mutation=None, failure=None):
-        self.runs=runs; self.mutation=mutation; self.failure=failure; self.probes=0; self.calls=0
+    def __init__(self, runs=(1,2), mutation=None, failure=None, expected_runs=(1,2)):
+        self.runs=runs; self.expected_runs=expected_runs; self.mutation=mutation; self.failure=failure; self.probes=0; self.calls=0
     def probe(self, root):
         self.probes += 1
         if self.failure: raise TechnicalFailure([self.failure], [{"schema_version":SCHEMA,"component":"probe","expected":"x","observed":"y","executable_path":"/exact","probe_exit_code":0,"sanitized_raw_evidence":"y"}])
         return []
     def run(self, execution, outdir, root):
         self.calls += 1
-        assert execution.read_bytes() == b"SRR1\nSRR2\n" and not outdir.exists()
+        assert execution.read_bytes() == "".join(f"SRR{x}\n" for x in sorted(self.expected_runs)).encode() and not outdir.exists()
         fetchngs_outputs(outdir, self.runs, self.mutation)
         return {"exit_code":0,"start_utc":"s","end_utc":"e","command":["nextflow","--skip_fastq_download"],"observations":[]}
 
 
-def run_case(runs=(1,2), mutation=None, failure=None, corrupt_source=False, existing_root=False):
-    holder=tempfile.TemporaryDirectory(); base=pathlib.Path(holder.name); ident=base/"identity"; ena=identity(ident)
+def run_case(runs=(1,2), mutation=None, failure=None, corrupt_source=False, existing_root=False, branches=None):
+    holder=tempfile.TemporaryDirectory(); base=pathlib.Path(holder.name); ident=base/"identity"; ena=identity(ident,branches)
     if corrupt_source: ena.write_text(ena.read_text()+"corrupt")
     validation=base/"validation"
     if existing_root:
         validation.mkdir()
         for relative in ("samplesheet/samplesheet.csv","samplesheet/id_mappings.csv","metadata/stale.runinfo.tsv"):
             path=validation/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("stale")
-    preflight=PreflightRunner(runs,mutation,failure); download=DownloadRunner()
+    expected_runs=tuple(number for number,_,_ in (branches or [(1,"GSM1","SRX1"),(2,"GSM1","SRX1")]))
+    preflight=PreflightRunner(runs,mutation,failure,expected_runs); download=DownloadRunner()
     state=MetadataValidationController(preflight,download).run(ident,validation)
     return holder,validation,state,preflight,download
 
@@ -100,6 +102,10 @@ def read_one(path): return list(csv.DictReader(path.open(),delimiter="\t"))[0]
 # Exact independent ENA/fetchngs physical facts pass despite ftp:// spelling variance.
 h,root,state,pre,download=run_case(); assert state=="PASS" and EXIT_CODES[state]==0 and pre.calls==1 and download.calls==0
 summary=read_one(root/"metadata_validation_summary.tsv"); assert summary["download_authorized"]=="FALSE" and "top_level_result" not in summary and "delivery_state" not in summary
+assert summary["validated_gsm_count"]==summary["validated_srx_count"]==summary["validated_branch_count"]=="1"
+branch=read_one(root/"phase_ii_branch_validation.tsv")
+assert branch["gsm_accession"]=="GSM1" and branch["srx_accession"]=="SRX1"
+assert branch["approved_srrs"]=="SRR1;SRR2" and branch["branch_validation_state"]=="PASS"
 comparisons=list(csv.DictReader((root/"file_fact_comparison.tsv").open(),delimiter="\t")); assert len(comparisons)==2 and all(row["comparison_state"]=="MATCH" for row in comparisons)
 assert comparisons[0]["source_remote_basename"]==comparisons[0]["fetchngs_remote_basename"]=="SRR1.fastq.gz"
 assert comparisons[0]["fetchngs_local_basename"]=="SRX1_SRR1.fastq.gz"
@@ -107,6 +113,17 @@ audit=list(csv.DictReader((root/"topology_audit.tsv").open(),delimiter="\t")); a
 assert audit[0]["source_remote_basenames"]==audit[0]["fetchngs_remote_basenames"]=="SRR1.fastq.gz"
 assert audit[0]["fetchngs_local_basenames"]=="SRX1_SRR1.fastq.gz"
 assert not (root/"formal").exists(); h.cleanup()
+
+# The controller persists two complete approved branches without crossing the download boundary.
+gse18156_shape=[(1,"GSM453868","SRX013340"),(2,"GSM453868","SRX013340"),
+                (3,"GSM453869","SRX013341"),(4,"GSM453869","SRX013341")]
+h,root,state,pre,download=run_case(runs=(1,2,3,4),branches=gse18156_shape)
+assert state=="PASS" and download.calls==0 and not (root/"formal").exists()
+branch_rows=list(csv.DictReader((root/"phase_ii_branch_validation.tsv").open(),delimiter="\t"))
+assert [(row["gsm_accession"],row["srx_accession"],row["approved_srr_count"]) for row in branch_rows]==[("GSM453868","SRX013340","2"),("GSM453869","SRX013341","2")]
+summary=read_one(root/"metadata_validation_summary.tsv")
+assert summary["validated_gsm_count"]==summary["validated_srx_count"]==summary["validated_branch_count"]=="2"
+h.cleanup()
 
 # Existing identity retrieval outputs use identity_evidence.tsv; the GEO field ledger is not rewritten.
 with tempfile.TemporaryDirectory() as tmp:
@@ -118,7 +135,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # Exact-set subset/superset are review stops, never downloads.
 for runs in ((1,), (1,2,3)):
-    h,root,state,pre,download=run_case(runs=runs); assert state=="STOPPED_FOR_REVIEW" and EXIT_CODES[state]==2 and download.calls==0 and not (root/"formal").exists(); h.cleanup()
+    h,root,state,pre,download=run_case(runs=runs); assert state=="STOPPED_FOR_REVIEW" and EXIT_CODES[state]==2 and download.calls==0 and not (root/"formal").exists(),(runs,state); h.cleanup()
 
 # Independent file-fact disagreements are explicit review stops.
 mutations = {

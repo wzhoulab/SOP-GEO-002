@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from deliver import CommandRunner, EXPECTED, TechnicalFailure, probe_runtime
 from delivery_core import expected_file_facts, parse_resolved_sets, validate_approved, write_execution_input
 from phase_ii_provenance import compare_file_facts, parse_ena_source_facts, topology_audit_join
-from run_topology import evaluate_phase_ii_slice, summarize_run_file_facts
+from run_topology import evaluate_phase_ii_branches, summarize_run_file_facts
 
 SCHEMA = "0.1.0-dev"
 PASS, STOPPED, FAILURE = "PASS", "STOPPED_FOR_REVIEW", "FAILURE"
@@ -88,7 +88,7 @@ class MetadataValidationController:
         except (FileExistsError, OSError):
             return FAILURE
         state, reasons, approved = FAILURE, [], None
-        summaries, resolution_rows, comparison_rows, audit_rows = [], [], [], []
+        summaries, resolution_rows, comparison_rows, audit_rows, branch_rows = [], [], [], [], []
         evidence_rows, observations = [], []
         preflight_exit, start, end, command, input_hash = "NOT_STARTED", "", "", [], ""
         try:
@@ -104,7 +104,7 @@ class MetadataValidationController:
             if preflight_exit != 0:
                 reasons = ["FETCHNGS_METADATA_EXIT_NONZERO"]
                 return self._persist(root, FAILURE, reasons, approved, summaries, resolution_rows,
-                                     comparison_rows, audit_rows, evidence_rows, observations,
+                                     comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
                                      preflight_exit, start, end, command, input_hash)
             resolved, _ = parse_resolved_sets(preflight)
             extra = sorted(set(resolved) - set(approved["srrs"]))
@@ -116,7 +116,7 @@ class MetadataValidationController:
             if extra or missing:
                 reasons = (["METADATA_EXTRA_SRR"] if extra else []) + (["METADATA_MISSING_SRR"] if missing else [])
                 return self._persist(root, STOPPED, reasons, approved, summaries, resolution_rows,
-                                     comparison_rows, audit_rows, evidence_rows, observations,
+                                     comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
                                      preflight_exit, start, end, command, input_hash)
             fetchngs_facts = expected_file_facts(preflight / "samplesheet" / "samplesheet.csv")
             summaries = summarize_run_file_facts(fetchngs_facts)
@@ -124,11 +124,11 @@ class MetadataValidationController:
             audit_rows = topology_audit_join(approved["manifest"], source_facts, fetchngs_facts, comparison_rows)
             mismatches = sorted({reason for row in comparison_rows + audit_rows
                                  for reason in row["reason_codes"].split(";") if reason})
-            state, slice_reasons = evaluate_phase_ii_slice(approved["manifest"], summaries)
+            state, slice_reasons, branch_rows = evaluate_phase_ii_branches(approved["manifest"], summaries)
             reasons = sorted(set(mismatches + slice_reasons))
             if mismatches: state = STOPPED
             return self._persist(root, state, reasons, approved, summaries, resolution_rows,
-                                 comparison_rows, audit_rows, evidence_rows, observations,
+                                 comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
                                  preflight_exit, start, end, command, input_hash)
         except TechnicalFailure as error:
             observations = error.observations or observations
@@ -136,11 +136,11 @@ class MetadataValidationController:
         except Exception as error:
             reasons = ["METADATA_VALIDATION_TECHNICAL_FAILURE", type(error).__name__]
         return self._persist(root, FAILURE, reasons, approved, summaries, resolution_rows,
-                             comparison_rows, audit_rows, evidence_rows, observations,
+                             comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
                              preflight_exit, start, end, command, input_hash)
 
     def _persist(self, root, state, reasons, approved, summaries, resolution_rows,
-                 comparison_rows, audit_rows, evidence_rows, observations,
+                 comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
                  preflight_exit, start, end, command, input_hash):
         topology_fields = ["schema_version", "srr_accession", "observed_layouts", "expected_fastq_count",
                            "expected_bytes", "expected_basenames", "remote_md5s", "file_facts_complete"]
@@ -163,6 +163,11 @@ class MetadataValidationController:
                         "fetchngs_local_basenames","file_fact_comparison_state","reason_codes"]
         write_tsv(root / "topology_audit.tsv", audit_fields,
                   [dict(row, schema_version=SCHEMA) for row in audit_rows])
+        branch_fields = ["schema_version","gse_accession","gsm_accession","srx_accession",
+                         "approved_srr_count","approved_srrs","observed_layout","expected_fastq_count",
+                         "expected_bytes","branch_validation_state","reason_codes"]
+        write_tsv(root / "phase_ii_branch_validation.tsv", branch_fields,
+                  [dict(row, schema_version=SCHEMA) for row in branch_rows])
         evidence_fields = ["schema_version","raw_response_path","response_sha256"]
         write_tsv(root / "source_file_fact_evidence.tsv", evidence_fields,
                   [dict(row, schema_version=SCHEMA) for row in evidence_rows])
@@ -181,6 +186,9 @@ class MetadataValidationController:
         summary = {"schema_version":SCHEMA, "validation_state":state, "download_authorized":"FALSE",
                    "preflight_exit_code":preflight_exit, "approved_srr_count":len(approved["srrs"]) if approved else 0,
                    "approved_set_sha256":approved["sha256"] if approved else "", "validated_srr_count":len(summaries),
+                   "validated_gsm_count":len({row["gsm_accession"] for row in branch_rows}),
+                   "validated_srx_count":len({row["srx_accession"] for row in branch_rows}),
+                   "validated_branch_count":len(branch_rows),
                    "expected_file_count":sum(row["expected_fastq_count"] for row in summaries),
                    "expected_bytes":sum(row["expected_bytes"] for row in summaries),
                    "reason_codes":";".join(sorted(set(reasons)))}

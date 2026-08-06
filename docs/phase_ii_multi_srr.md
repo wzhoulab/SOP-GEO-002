@@ -9,13 +9,13 @@ The validation slice is:
 ```text
 one GSE
 → complete GSM roster
-→ one eligible GSM
-→ one confirmed SRX
-→ 2–4 confirmed SRRs
+→ one or more approved GSM branches
+→ exactly one confirmed SRX per approved GSM
+→ 2–4 confirmed SRRs per approved SRX
 → one independent approved and file-fact record per SRR
 ```
 
-This is a bounded validation-case selection rule, not a global identity or assay rule. A GSM with multiple SRXs, an SRX with more than four SRRs, or another otherwise valid topology remains valid production identity. Such a topology is merely outside this Issue's acceptance slice and must not be rewritten as an identity conflict.
+This is a bounded validation-case selection rule, not a global identity or assay rule. Branch cardinality is evaluated per approved GSM/SRX rather than across the complete approved set. A GSM with multiple SRXs, an SRX with more than four SRRs, or another otherwise valid topology remains valid production identity. Such a topology is merely outside this Issue's acceptance slice and must not be rewritten as an identity conflict.
 
 ## Responsibility boundaries
 
@@ -32,13 +32,14 @@ Physical FASTQs remain identified by normalized paths relative to a controlled r
 
 ## Phase II-A acceptance matrix
 
-An accepted offline or metadata-only case has one eligible GSM, exactly one confirmed SRX, 2–4 independently approved SRRs, complete SRA/ENA equality, and one uniform observed layout.
+An accepted offline or metadata-only case has one or more complete approved GSM branches. Each approved GSM has exactly one confirmed SRX, and each such SRX has 2–4 unique approved SRRs. One SRX cannot be shared by multiple GSMs. The complete approved set contains every branch, has at most eight globally unique SRRs, is exact-set equal to the run/file summaries, and uses one uniform observed layout.
 
 - Uniform SE fixture: one expected FASTQ fact per approved SRR.
 - Uniform PE fixture: two expected mate facts per approved SRR.
 - The workflow SRR count, expected physical-file count, expected bytes, delivered-file count, and delivered bytes retain separate meanings.
 - Differing source order must normalize to identical approved bytes and SHA-256.
 - Missing sibling, unexpected expansion, duplicate run metadata, missing PE mate, mixed layout, ambiguous basename, extra physical file, checksum mismatch, byte mismatch, or gzip failure cannot produce validation PASS.
+- Mixed-assay GSEs, non-approved GSE branches, generalized partial delivery, and hand omission of a legitimate branch are outside this bounded validation slice.
 
 SE=1 and PE=2 are acceptance conditions for this validation matrix only. A different valid public-data representation is outside this slice and is not globally declared unsupported.
 
@@ -66,7 +67,7 @@ Before preflight, the driver uses saved evidence records to locate every ENA raw
 
 After preflight, each ENA physical fact is compared with the corresponding fetchngs fact by SRR, layout, canonical remote path, remote basename, MD5, bytes, and per-SRR cardinality. URL schemes are ignored for comparison, the host is lower-cased, and repeated path separators are normalized; the host and complete path remain significant. `source_remote_path`, `source_remote_basename`, `fetchngs_remote_path`, and `fetchngs_remote_basename` describe remote identity. `fetchngs_local_basename` separately preserves the deterministic name used by later delivery reconciliation. A legitimate local name such as `SRX1_SRR1.fastq.gz` need not equal remote `SRR1.fastq.gz`; it must instead be non-empty and globally unique. Extra, missing, cardinality, remote identity, layout, MD5, byte, or invalid local-name evidence stops validation.
 
-`metadata_validation_summary.tsv` stores the validation state and authorization boundary; `metadata_resolution.tsv` retains one explicit MATCHED/MISSING/EXTRA run row; `source_file_fact_evidence.tsv` records checked ENA response paths and hashes; `file_fact_comparison.tsv` records each physical comparison with separate remote/local names; `run_topology_validation.tsv` stores independent per-SRR summaries; and `topology_audit.tsv` joins canonical GSE/GSM/SRX/SRR identity references to aggregate remote paths, remote basenames, and fetchngs local basenames from both fact sources. The join is an audit view, not an identity summary or delivery manifest.
+`metadata_validation_summary.tsv` stores the validation state, authorization boundary, and validated GSM/SRX/branch counts; `metadata_resolution.tsv` retains one explicit MATCHED/MISSING/EXTRA run row; `source_file_fact_evidence.tsv` records checked ENA response paths and hashes; `file_fact_comparison.tsv` records each physical comparison with separate remote/local names; `run_topology_validation.tsv` stores independent per-SRR summaries; `phase_ii_branch_validation.tsv` records each approved GSM/SRX branch, its sorted SRRs, layout, file count, bytes, state, and reasons; and `topology_audit.tsv` joins canonical identity references to both fact sources. These are validation and audit views, not identity summaries or delivery manifests.
 
 Production probing reuses the accepted Issue #4 observed-versus-expected runtime contract, including exact executable paths, the R stack supplied by the unified entry, fetchngs tag `1.12.0`, and asset commit `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`. The command manifest preserves the byte-identical input hash, validation-root identity, timestamps, exit code, and explicit isolated work, trace, report, timeline, and DAG paths.
 

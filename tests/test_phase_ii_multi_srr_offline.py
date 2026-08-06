@@ -5,7 +5,7 @@ import csv, gzip, hashlib, json, pathlib, sys, tempfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT/"python"))
 from identity_core import approved_bytes, approved_sha256, reconcile_identity
 from delivery_core import GateError, expected_file_facts, parse_resolved_sets, reconcile_files
-from run_topology import evaluate_phase_ii_slice, summarize_run_file_facts
+from run_topology import evaluate_phase_ii_branches, evaluate_phase_ii_slice, summarize_run_file_facts
 
 cases=json.loads((ROOT/"tests/fixtures/phase_ii_multi_srr.json").read_text())
 
@@ -39,7 +39,57 @@ for name in ("out_of_slice_many_runs","out_of_slice_multi_srx"):
     assert all(row["identity_state"]=="CONFIRMED" for row in result["manifest"])
     summaries=summarize_run_file_facts(facts_for(case["approved"],"SINGLE"))
     state,reasons=evaluate_phase_ii_slice(result["manifest"],summaries)
-    assert state=="STOPPED_FOR_REVIEW" and any(reason.startswith("OUTSIDE_SLICE_") for reason in reasons)
+    assert state=="STOPPED_FOR_REVIEW"
+    assert ("BRANCH_SRR_CARDINALITY_OUT_OF_RANGE" in reasons if name=="out_of_slice_many_runs" else "APPROVED_GSM_MULTIPLE_SRX" in reasons)
+
+def branch_manifest(specification):
+    rows=[]
+    for gsm,srx,srrs in specification:
+        rows += [{"gse_accession":"GSE1","gsm_accession":gsm,"srx_accession":srx,
+                  "srr_accession":srr,"assay_eligibility":"ELIGIBLE",
+                  "identity_state":"CONFIRMED","approval_state":"APPROVED"} for srr in srrs]
+    return rows
+
+def policy_case(specification,layout="SINGLE",summary_srrs=None):
+    manifest=branch_manifest(specification); approved=[row["srr_accession"] for row in manifest]
+    summaries=summarize_run_file_facts(facts_for(summary_srrs if summary_srrs is not None else approved,layout))
+    return evaluate_phase_ii_branches(manifest,summaries)
+
+# Branch-wise cardinality matrix, including the GSE18156-shaped two-branch case.
+for specification in (
+    [("GSM1","SRX1",["SRR1","SRR2"])],
+    [("GSM1","SRX1",["SRR1","SRR2","SRR3","SRR4"])],
+    [("GSM1","SRX1",["SRR1","SRR2"]),("GSM2","SRX2",["SRR3","SRR4"])],
+    [("GSM1","SRX1",["SRR1","SRR2","SRR3","SRR4"]),("GSM2","SRX2",["SRR5","SRR6","SRR7","SRR8"])],
+    [("GSM453868","SRX013340",["SRR030769","SRR030770"]),("GSM453869","SRX013341",["SRR030771","SRR030772"])],
+):
+    state,reasons,branches=policy_case(specification)
+    assert state=="PASS" and reasons==[] and len(branches)==len(specification)
+    assert all(row["branch_validation_state"]=="PASS" for row in branches)
+
+negative_policy_cases=[
+    ([("GSM1","SRX1",["SRR1","SRR2"]),("GSM1","SRX2",["SRR3","SRR4"])],"APPROVED_GSM_MULTIPLE_SRX"),
+    ([("GSM1","SRX1",["SRR1"])],"BRANCH_SRR_CARDINALITY_OUT_OF_RANGE"),
+    ([("GSM1","SRX1",["SRR1","SRR2","SRR3","SRR4","SRR5"])],"BRANCH_SRR_CARDINALITY_OUT_OF_RANGE"),
+    ([("GSM1","SRX1",["SRR1","SRR2"]),("GSM2","SRX1",["SRR3","SRR4"])],"APPROVED_SRX_MULTIPLE_GSM"),
+    ([("GSM1","SRX1",["SRR1","SRR2","SRR3"]),("GSM2","SRX2",["SRR4","SRR5","SRR6"]),("GSM3","SRX3",["SRR7","SRR8","SRR9"])],"TOTAL_APPROVED_SRR_LIMIT_EXCEEDED"),
+]
+for specification,reason in negative_policy_cases:
+    state,reasons,branches=policy_case(specification)
+    assert state=="STOPPED_FOR_REVIEW" and reason in reasons
+    assert all(row["branch_validation_state"]=="STOPPED_FOR_REVIEW" for row in branches)
+
+# Cross-branch layouts must be uniform and every approved SRR must have one summary.
+manifest=branch_manifest([("GSM1","SRX1",["SRR1","SRR2"]),("GSM2","SRX2",["SRR3","SRR4"])])
+mixed=summarize_run_file_facts(facts_for(["SRR1","SRR2"],"SINGLE")+facts_for(["SRR3","SRR4"],"PAIRED"))
+assert "MIXED_OR_UNSUPPORTED_LAYOUT_FOR_SLICE" in evaluate_phase_ii_branches(manifest,mixed)[1]
+assert "RUN_FILE_FACT_SET_MISMATCH" in policy_case([("GSM1","SRX1",["SRR1","SRR2"])],summary_srrs=["SRR1"])[1]
+
+# Duplicate canonical rows are never hidden by set normalization.
+duplicate=branch_manifest([("GSM1","SRX1",["SRR1","SRR2"])])
+duplicate.append(dict(duplicate[0]))
+duplicate_summaries=summarize_run_file_facts(facts_for(["SRR1","SRR2"],"SINGLE"))
+assert "DUPLICATE_CANONICAL_APPROVED_SRR" in evaluate_phase_ii_branches(duplicate,duplicate_summaries)[1]
 
 with tempfile.TemporaryDirectory() as tmp:
     root=pathlib.Path(tmp)
