@@ -24,6 +24,7 @@
 - Runtime facts are observed from the exact executables used for execution and exact-matched before preflight. fetchngs tag/commit are parsed from the loaded Nextflow asset. Existing samplesheets or FASTQs are never command-success markers.
 - A physical FASTQ is identified by its normalized path relative to the controlled reconciliation root. Basenames are matching keys only, never physical-object identifiers; duplicate expected basenames or multiple physical matches stop for review without selecting a file.
 - Expected delivery objects and negative physical objects remain separate. An approved SRR may therefore have one canonical approved row and multiple independently retained WITHHELD physical-object rows.
+- Phase II metadata validation independently verifies saved ENA response hashes and reconciles ENA run/file facts with fetchngs metadata-only facts. Its topology audit joins identity references to those facts without changing identity authority. The maintainer boundary reuses the Issue #4 observed runtime and fetchngs-asset gate, requires a newly created validation root, and never authorizes download or publication.
 
 ## Validated toolchain
 

@@ -60,9 +60,15 @@ These are validation states, not delivery top-level results. Metadata-only recor
 
 ## Maintainer-only metadata boundary
 
-The maintainer-only driver accepts frozen identity outputs and invokes only a pinned fetchngs preflight containing `--skip_fastq_download`. It writes validation evidence to an explicit temporary validation root. The download runner is structurally separate and must remain at zero calls for every PASS, review-stop, and failure path.
+The maintainer-only driver accepts frozen identity outputs and invokes only a pinned fetchngs preflight containing `--skip_fastq_download`. The validation root must not exist and is atomically created before any probe or command; an existing root is a technical failure and stale outputs are never reused. The download runner is structurally separate and must remain at zero calls for every PASS, review-stop, and failure path.
 
-`metadata_validation_summary.tsv` stores the validation state and authorization boundary, `metadata_resolution.tsv` retains one explicit MATCHED/MISSING/EXTRA row per resolved or expected SRR, and `run_topology_validation.tsv` stores the independent per-SRR run/file summaries. None of these records is an identity summary or delivery manifest.
+Before preflight, the driver uses saved evidence records to locate every ENA raw response, confines its relative path to the identity root, and verifies the recorded response SHA-256. It reads compatible records from `metadata_evidence.tsv` and the existing identity-retrieval ledger `identity_evidence.tsv`; the latter is necessary because the accepted GEO `metadata_evidence.tsv` schema remains a lossless GSM field ledger and must not be rewritten. The driver parses `run_accession`, `experiment_accession`, `library_layout`, `fastq_ftp`, `fastq_md5`, and `fastq_bytes` into an independent source-fact collection. These fields are not written back into identity summaries and do not become identity authority.
+
+After preflight, each ENA physical fact is compared with the corresponding fetchngs fact by SRR, layout, canonical remote path/basename, MD5, and bytes. URL schemes are ignored for comparison, the host is lower-cased, and repeated path separators are normalized; the host and complete path remain significant. Extra, missing, cardinality, layout, basename, MD5, or byte disagreement stops for review.
+
+`metadata_validation_summary.tsv` stores the validation state and authorization boundary; `metadata_resolution.tsv` retains one explicit MATCHED/MISSING/EXTRA run row; `source_file_fact_evidence.tsv` records checked ENA response paths and hashes; `file_fact_comparison.tsv` records each physical comparison; `run_topology_validation.tsv` stores independent per-SRR summaries; and `topology_audit.tsv` joins canonical GSE/GSM/SRX/SRR identity references to both fact sources. The join is an audit view, not an identity summary or delivery manifest.
+
+Production probing reuses the accepted Issue #4 observed-versus-expected runtime contract, including exact executable paths, the R stack supplied by the unified entry, fetchngs tag `1.12.0`, and asset commit `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`. The command manifest preserves the byte-identical input hash, validation-root identity, timestamps, exit code, and explicit isolated work, trace, report, timeline, and DAG paths.
 
 The boundary ends after exact-set reconciliation and run/file-fact validation. It cannot publish, copy FASTQs, invoke the full-run controller, or create a formal delivery tree.
 

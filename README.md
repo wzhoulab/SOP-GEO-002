@@ -8,7 +8,7 @@ The first vertical implementation is complete and validated with `GSE148465`: GE
 
 The accepted Issue #4 controller enforces observed runtime/revision gates, typed `SUCCESS`/`STOPPED_FOR_REVIEW`/`FAILURE` exits, candidate and post-rename formal byte reconciliation, Linux atomic no-clobber publication/recovery, lossless root-relative physical-object evidence, and non-reusable stale outputs.
 
-Phase II-A now has an offline one-SRX-to-multiple-SRR topology contract, policy-neutral run/file-fact summaries, SE/PE acceptance fixtures, and a maintainer-only metadata validation boundary. No real GSE has been selected and live download remains unauthorized.
+Phase II-A now has an offline one-SRX-to-multiple-SRR topology contract, policy-neutral run/file-fact summaries, independent hash-verified ENA/fetchngs file-fact reconciliation, SE/PE acceptance fixtures, and a provenance-gated maintainer-only metadata validation boundary. No real GSE has been selected and live download remains unauthorized.
 
 ## Input and intended output
 
