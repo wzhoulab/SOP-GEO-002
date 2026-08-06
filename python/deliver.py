@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-import argparse, csv, hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys
+import argparse, csv, ctypes, errno, hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -15,11 +15,32 @@ EXPECTED = {"nextflow":"25.10.7","java":"21.0.10","conda":"26.5.3","python":"3.1
 
 
 class ReviewStop(Exception):
-    def __init__(self, reasons, negative=None): super().__init__(";".join(reasons)); self.reasons=reasons; self.negative=negative or []
+    def __init__(self, reasons, negative=None, file_rows=None): super().__init__(";".join(reasons)); self.reasons=reasons; self.negative=negative or []; self.file_rows=file_rows or []
 
 
 class TechnicalFailure(Exception):
-    def __init__(self, reasons, observations=None): super().__init__(";".join(reasons)); self.reasons=reasons; self.observations=observations or []
+    def __init__(self, reasons, observations=None, file_rows=None): super().__init__(";".join(reasons)); self.reasons=reasons; self.observations=observations or []; self.file_rows=file_rows or []
+
+
+class AtomicRenameError(OSError):
+    def __init__(self, reason, source, target, error_number):
+        super().__init__(error_number, f"{reason}: {source} -> {target}")
+        self.reason=reason
+
+
+def atomic_rename_noreplace(source, target):
+    """Atomically move source to an absent target using Linux renameat2(2)."""
+    source=pathlib.Path(source); target=pathlib.Path(target)
+    try:
+        libc=ctypes.CDLL(None,use_errno=True); renameat2=libc.renameat2
+    except (AttributeError, OSError) as error:
+        raise AtomicRenameError("ATOMIC_NOREPLACE_UNAVAILABLE",source,target,errno.ENOSYS) from error
+    renameat2.argtypes=(ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint)
+    renameat2.restype=ctypes.c_int
+    if renameat2(-100,os.fsencode(source),-100,os.fsencode(target),1)==0: return
+    error_number=ctypes.get_errno()
+    reason={errno.EEXIST:"PUBLICATION_TARGET_EXISTS",errno.EXDEV:"PUBLICATION_CROSS_FILESYSTEM",errno.ENOSYS:"ATOMIC_NOREPLACE_UNAVAILABLE",errno.EINVAL:"ATOMIC_NOREPLACE_UNAVAILABLE"}.get(error_number,"PUBLICATION_RENAME_FAILED")
+    raise AtomicRenameError(reason,source,target,error_number)
 
 
 @dataclass
@@ -110,13 +131,17 @@ def accession_rows(approved, stages, negative=None, file_rows=None):
     negative=negative or []; file_rows=file_rows or []; rows=[]; negative_by_srr={item["srr_accession"]:item["object_kind"] for item in negative}
     for source in approved["manifest"]:
         row=dict(source); srr=row.get("srr_accession",""); own=[item for item in file_rows if item.get("srr")==srr]; approved_srr=srr in approved["srrs"]
-        row.update(schema_version=SCHEMA,submitted_for_execution=str(approved_srr).upper(),preflight_resolution_state=stages.get("preflight_state","NOT_STARTED"),full_run_resolution_state=stages.get("download_state","NOT_STARTED"),expected_file_count=len(own),expected_bytes=sum(item.get("expected_bytes",0) for item in own),delivered_file_count=sum(item.get("state")=="DELIVERED" for item in own),delivered_bytes=sum(item.get("actual_bytes",0) for item in own if item.get("state")=="DELIVERED"),delivery_state="DELIVERED" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_STARTED",checksum_verification_state="PASS" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_RUN",delivery_reason_codes=";".join(sorted({reason for item in own for reason in item.get("reasons","").split(";") if reason})))
+        failed=any(item.get("state") in {"FAILED","MISSING"} for item in own)
+        row.update(schema_version=SCHEMA,submitted_for_execution=str(approved_srr).upper(),preflight_resolution_state=stages.get("preflight_state","NOT_STARTED"),full_run_resolution_state=stages.get("download_state","NOT_STARTED"),expected_file_count=len(own),expected_bytes=sum(item.get("expected_bytes",0) for item in own),delivered_file_count=sum(item.get("state")=="DELIVERED" for item in own),delivered_bytes=sum(item.get("actual_bytes",0) for item in own if item.get("state")=="DELIVERED"),delivery_state="FAILED" if failed else "DELIVERED" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_STARTED",checksum_verification_state="FAIL" if failed else "PASS" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_RUN",delivery_reason_codes=";".join(sorted({reason for item in own for reason in item.get("reasons","").split(";") if reason})),negative_object_basename="",negative_object_relative_path="")
         if srr in negative_by_srr:
             row["delivery_state"]=negative_by_srr[srr]; row["delivery_reason_codes"]=negative_by_srr[srr]
         rows.append(row)
     for item in negative:
         if item["srr_accession"] in approved["srrs"]: continue
-        rows.append({"schema_version":SCHEMA,"gse_accession":approved["summary"].get("gse_accession",""),"gsm_accession":"","srx_accession":"","srr_accession":item["srr_accession"],"assay_eligibility":"","gsm_srx_equality":"","sra_ena_srr_equality":"","identity_state":"","availability_state":"UNKNOWN","approval_state":"WITHHELD","reason_codes":item["object_kind"],"submitted_for_execution":"FALSE","preflight_resolution_state":stages.get("preflight_state","NOT_STARTED"),"full_run_resolution_state":stages.get("download_state","NOT_STARTED"),"expected_file_count":0,"expected_bytes":0,"delivered_file_count":0,"delivered_bytes":0,"delivery_state":item["object_kind"],"checksum_verification_state":"NOT_RUN","delivery_reason_codes":item["object_kind"]})
+        rows.append({"schema_version":SCHEMA,"gse_accession":approved["summary"].get("gse_accession",""),"gsm_accession":"","srx_accession":"","srr_accession":item.get("srr_accession",""),"assay_eligibility":"","gsm_srx_equality":"","sra_ena_srr_equality":"","identity_state":"","availability_state":"UNKNOWN","approval_state":"WITHHELD","reason_codes":item["object_kind"],"submitted_for_execution":"FALSE","preflight_resolution_state":stages.get("preflight_state","NOT_STARTED"),"full_run_resolution_state":stages.get("download_state","NOT_STARTED"),"expected_file_count":0,"expected_bytes":0,"delivered_file_count":0,"delivered_bytes":0,"delivery_state":item["object_kind"],"checksum_verification_state":"NOT_RUN","delivery_reason_codes":item["object_kind"],"negative_object_basename":item.get("negative_object_basename",""),"negative_object_relative_path":item.get("negative_object_relative_path","")})
+    fields=sorted({key for row in rows for key in row})
+    for row in rows:
+        for key in fields: row.setdefault(key,"")
     return sorted(rows,key=lambda row:(row.get("srr_accession",""),row.get("gsm_accession","")))
 
 
@@ -135,11 +160,11 @@ def verify_boundary(root):
 
 
 class DeliveryController:
-    def __init__(self, runner=None, copier=shutil.copy2, renamer=None, boundary=verify_boundary): self.runner=runner or CommandRunner(); self.copier=copier; self.renamer=renamer or (lambda source,target:source.rename(target)); self.boundary=boundary
+    def __init__(self, runner=None, copier=shutil.copy2, renamer=None, boundary=verify_boundary): self.runner=runner or CommandRunner(); self.copier=copier; self.renamer=renamer or atomic_rename_noreplace; self.boundary=boundary
     def run(self, ctx):
         ctx.start=utc(); ctx.candidate.mkdir(parents=True,exist_ok=True); ctx.work.mkdir(parents=True,exist_ok=True)
         try:
-            if ctx.formal.exists(): raise TechnicalFailure(["PUBLICATION_RENAME_FAILED"])
+            if ctx.formal.exists(): raise TechnicalFailure(["PUBLICATION_TARGET_EXISTS"])
             ctx.approved=validate_approved(ctx.identity); input_path=ctx.work/"execution_input.csv"; ctx.input_hash=write_execution_input(input_path,ctx.approved)
             runtime_bin=ctx.tool_root/"java-env/bin"; env=os.environ.copy(); env["PATH"]=str(runtime_bin)+os.pathsep+env["PATH"]; env["NXF_HOME"]=str(ctx.work/"nxf-home"); env["NXF_CONDA_CACHEDIR"]=str(ctx.work/"conda-cache"); env["NXF_VER"]="25.10.7"; env.pop("NXF_SYNTAX_PARSER",None)
             condarc=ctx.work/"condarc"; condarc.write_text("channels:\n  - conda-forge\n  - bioconda\n  - defaults\nchannel_priority: flexible\n"); env["CONDARC"]=str(condarc)
@@ -184,7 +209,9 @@ class DeliveryController:
             ctx.stages["reconciliation_state"]=SUCCESS
             persist_status(ctx,STOPPED,["PUBLICATION_NOT_COMPLETED"],file_rows=candidate_rows)
             try: self.renamer(ctx.candidate,ctx.formal)
-            except Exception as error: ctx.stages["publication_state"]=FAILURE; persist_status(ctx,FAILURE,["PUBLICATION_RENAME_FAILED"],file_rows=candidate_rows); raise TechnicalFailure(["PUBLICATION_RENAME_FAILED"]) from error
+            except Exception as error:
+                reason=getattr(error,"reason","PUBLICATION_RENAME_FAILED"); ctx.stages["publication_state"]=FAILURE
+                persist_status(ctx,FAILURE,[reason],file_rows=candidate_rows); raise TechnicalFailure([reason],file_rows=candidate_rows) from error
             try:
                 self.boundary(ctx.formal)
                 formal_rows,formal_delivered,formal_state=reconcile_files(ctx.approved["srrs"],full_facts,ctx.formal/"02_fastq")
@@ -194,27 +221,34 @@ class DeliveryController:
                 (ctx.formal/"README.md").write_text(f"# {ctx.gse} raw sequencing delivery\n\nValidated {SCHEMA} delivery. Checks are technical integrity checks, not scientific QC.\n")
                 self._inventory(ctx,formal_rows)
             except Exception as error:
+                reasons=["POST_PUBLICATION_VERIFICATION_FAILED"]
                 if ctx.formal.exists():
-                    recovery=ctx.work.parent/("."+ctx.gse+".recovery."+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
-                    ctx.formal.rename(recovery); ctx.candidate=recovery
-                ctx.stages["publication_state"]=FAILURE; persist_status(ctx,FAILURE,["POST_PUBLICATION_VERIFICATION_FAILED"],file_rows=[])
-                raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"]) from error
+                    recovered=False
+                    for attempt in range(3):
+                        recovery=ctx.work.parent/("."+ctx.gse+".recovery."+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")+f".{attempt}")
+                        try: self.renamer(ctx.formal,recovery); ctx.candidate=recovery; recovered=True; break
+                        except AtomicRenameError as recovery_error:
+                            if recovery_error.errno!=errno.EEXIST: break
+                    if not recovered: reasons.append("RECOVERY_RENAME_FAILED")
+                ctx.stages["publication_state"]=FAILURE
+                if ctx.candidate.exists(): persist_status(ctx,FAILURE,reasons,file_rows=formal_rows if "formal_rows" in locals() else [])
+                raise TechnicalFailure(reasons,file_rows=formal_rows if "formal_rows" in locals() else []) from error
             return SUCCESS
         except ReviewStop as error:
-            stage="preflight_state" if any(code.startswith("PREFLIGHT") for code in error.reasons) else "download_state" if any(code.startswith("FULL_RUN") for code in error.reasons) else "reconciliation_state"; ctx.stages[stage]=STOPPED; persist_status(ctx,STOPPED,error.reasons,error.negative); return STOPPED
+            stage="preflight_state" if any(code.startswith("PREFLIGHT") for code in error.reasons) else "download_state" if any(code.startswith("FULL_RUN") for code in error.reasons) else "reconciliation_state"; ctx.stages[stage]=STOPPED; persist_status(ctx,STOPPED,error.reasons,error.negative,error.file_rows); return STOPPED
         except TechnicalFailure as error:
             if error.observations: ctx.observations=error.observations
-            if ctx.approved: persist_status(ctx,FAILURE,error.reasons); return FAILURE
+            if ctx.approved: persist_status(ctx,FAILURE,error.reasons,file_rows=error.file_rows); return FAILURE
             return FAILURE
         except Exception:
             if ctx.approved: persist_status(ctx,FAILURE,["UNEXPECTED_TECHNICAL_FAILURE"])
             return FAILURE
     def _delivery_failure(self, rows):
         reasons=sorted({reason for row in rows for reason in row.get("reasons","").split(";") if reason})
-        identity_reasons={"UNAPPROVED_FASTQ","FASTQ_MISSING"}; extras=[{"srr_accession":row.get("srr","") or row.get("basename",""),"object_kind":"DELIVERED_EXTRA_SRR"} for row in rows if row.get("state")=="EXTRA"]
+        extras=[{"srr_accession":row.get("srr",""),"object_kind":"DELIVERED_EXTRA_SRR","negative_object_basename":row.get("basename",""),"negative_object_relative_path":row.get("path","")} for row in rows if row.get("state")=="EXTRA"]
         missing=[{"srr_accession":row.get("srr","") or "","object_kind":"DELIVERED_MISSING_SRR"} for row in rows if row.get("state")=="MISSING"]
-        if extras or missing: raise ReviewStop(sorted(set((["DELIVERED_EXTRA_SRR","UNAPPROVED_FASTQ"] if extras else [])+(["DELIVERED_MISSING_SRR","FASTQ_MISSING"] if missing else []))),extras+missing)
-        raise TechnicalFailure(reasons or ["DELIVERY_TECHNICAL_FAILURE"])
+        if extras or missing: raise ReviewStop(sorted(set((["DELIVERED_EXTRA_SRR","UNAPPROVED_FASTQ"] if extras else [])+(["DELIVERED_MISSING_SRR","FASTQ_MISSING"] if missing else []))),extras+missing,rows)
+        raise TechnicalFailure(reasons or ["DELIVERY_TECHNICAL_FAILURE"],file_rows=rows)
     def _inventory(self,ctx,fastq_rows):
         inventory=ctx.formal/"09_manifest/artifact_inventory.tsv"; known={"02_fastq/"+row["basename"]:row for row in fastq_rows}; rows=[]
         for path in sorted(ctx.formal.rglob("*")):

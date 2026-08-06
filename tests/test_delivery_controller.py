@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 
-import csv, gzip, hashlib, os, pathlib, shutil, sys, tempfile, types
+import csv, errno, gzip, hashlib, os, pathlib, shutil, sys, tempfile, types
 from unittest import mock
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT/"python"))
 import deliver
-from delivery_core import SCHEMA
+from delivery_core import SCHEMA, extract_unique_srr_token, reconcile_files
 
 
 def write_tsv(path,fields,rows):
@@ -55,19 +55,44 @@ def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer
 h,ctx,state,runner=run_scenario(); assert state==deliver.SUCCESS and ctx.formal.exists() and len(runner.calls)==2
 workflow,_=manifests(ctx.formal); assert workflow["publication_state"]==workflow["top_level_result"]=="SUCCESS"; h.cleanup()
 
+# The production Linux primitive moves only to an absent target and never clobbers.
+with tempfile.TemporaryDirectory() as tmp:
+    root=pathlib.Path(tmp); source=root/"source"; source.mkdir(); (source/"payload").write_text("source")
+    target=root/"target"; deliver.atomic_rename_noreplace(source,target)
+    assert not source.exists() and (target/"payload").read_text()=="source"
+for target_kind in ("empty_dir","nonempty_dir","file"):
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp); source=root/"source"; source.mkdir(); (source/"payload").write_text("source")
+        target=root/"target"
+        if target_kind=="file": target.write_text("external")
+        else:
+            target.mkdir()
+            if target_kind=="nonempty_dir": (target/"external").write_text("external")
+        before_inode=target.lstat().st_ino; before={str(p.relative_to(target)):p.read_bytes() for p in target.rglob("*") if p.is_file()} if target.is_dir() else target.read_bytes()
+        try: deliver.atomic_rename_noreplace(source,target); raise AssertionError("no-replace accepted existing target")
+        except deliver.AtomicRenameError as error: assert error.reason=="PUBLICATION_TARGET_EXISTS" and error.errno==errno.EEXIST
+        after={str(p.relative_to(target)):p.read_bytes() for p in target.rglob("*") if p.is_file()} if target.is_dir() else target.read_bytes()
+        assert target.lstat().st_ino==before_inode and after==before and (source/"payload").read_text()=="source"
+
 # Candidate same-size gzip-valid header tampering changes MD5 and blocks publication.
 def tamper(source,target):
     shutil.copy2(source,target); original_size=target.stat().st_size; data=bytearray(target.read_bytes()); data[4]^=1; target.write_bytes(data); assert target.stat().st_size==original_size
     with gzip.open(target,"rb") as handle: handle.read()
 h,ctx,state,_=run_scenario(copier=tamper); assert state==deliver.FAILURE and not ctx.formal.exists(); workflow,_=manifests(ctx.candidate); assert workflow["top_level_result"]=="FAILURE"; h.cleanup()
 
-# Rename failure, target race, boundary failure, and inventory failure never retain SUCCESS.
+# Rename failure, actual-primitive target race, boundary failure, and inventory failure never retain SUCCESS.
 for mode in ("rename","race","boundary","manifest","inventory"):
     def rename(source,target,m=mode):
-        if m=="race": target.mkdir()
+        if m=="race":
+            target.mkdir(); (target/"external").write_text("external")
+            return deliver.atomic_rename_noreplace(source,target)
         raise OSError(m)
     kwargs={"renamer":rename} if mode in {"rename","race"} else {"boundary":lambda root:(_ for _ in ()).throw(OSError("boundary"))} if mode=="boundary" else {"manifest_fail":True} if mode=="manifest" else {"inventory_fail":True}
     h,ctx,state,_=run_scenario(**kwargs); assert state==deliver.FAILURE
+    if mode=="race":
+        assert (ctx.candidate/"02_fastq/SRR1.fastq.gz").exists() and (ctx.formal/"external").read_text()=="external"
+        candidate_workflow,_=manifests(ctx.candidate); assert candidate_workflow["top_level_result"]=="FAILURE"
+        assert not (ctx.formal/"09_manifest/workflow_manifest.tsv").exists()
     retained=ctx.candidate if ctx.candidate.exists() else pathlib.Path(h.name)/".GSE1.recovery"
     workflow,_=manifests(retained); assert workflow["top_level_result"]!="SUCCESS" and workflow["publication_state"]!="SUCCESS"; h.cleanup()
 
@@ -83,8 +108,39 @@ delivered_cases=[
 for result,state_expected,reason in delivered_cases:
     h,ctx,state,_=run_scenario(reconcile=[result]); assert state==state_expected and not ctx.formal.exists(); workflow,rows=manifests(ctx.candidate); assert reason in workflow["reason_codes"] and any(row["delivery_state"]==reason for row in rows); h.cleanup()
 for reason in ("MD5_MISMATCH","BYTE_SIZE_MISMATCH","GZIP_INTEGRITY_FAILURE"):
-    result=([{"srr":"SRR1","basename":"SRR1.fastq.gz","state":"FAILED","reasons":reason}],[],"STOPPED_FOR_REVIEW")
-    h,ctx,state,_=run_scenario(reconcile=[result]); assert state==deliver.FAILURE and not ctx.formal.exists(); workflow,_=manifests(ctx.candidate); assert reason in workflow["reason_codes"]; h.cleanup()
+    result=([{"srr":"SRR1","basename":"SRR1.fastq.gz","expected_bytes":40,"actual_bytes":40,"state":"FAILED","reasons":reason}],[],"STOPPED_FOR_REVIEW")
+    h,ctx,state,_=run_scenario(reconcile=[result]); assert state==deliver.FAILURE and not ctx.formal.exists(); workflow,rows=manifests(ctx.candidate); assert reason in workflow["reason_codes"]
+    row=next(row for row in rows if row["srr_accession"]=="SRR1"); assert row["delivery_state"]=="FAILED" and row["checksum_verification_state"]=="FAIL" and reason in row["delivery_reason_codes"]; h.cleanup()
+
+# Unique SRR token parsing and negative-object provenance use independent fields.
+assert extract_unique_srr_token("SRX9999999_SRR9999999.fastq.gz")=="SRR9999999"
+assert extract_unique_srr_token("no_run.fastq.gz")==""
+assert extract_unique_srr_token("SRR1_and_SRR2.fastq.gz")==""
+with tempfile.TemporaryDirectory() as tmp:
+    root=pathlib.Path(tmp)
+    for basename in ("SRX9999999_SRR9999999.fastq.gz","no_run.fastq.gz","SRR1_and_SRR2.fastq.gz"): gzip_file(root/basename)
+    actual_rows,_,actual_state=reconcile_files([],[],root)
+    actual={row["basename"]:row for row in actual_rows}; assert actual_state=="STOPPED_FOR_REVIEW"
+    assert actual["SRX9999999_SRR9999999.fastq.gz"]["srr"]=="SRR9999999"
+    assert actual["no_run.fastq.gz"]["srr"]==actual["SRR1_and_SRR2.fastq.gz"]["srr"]==""
+    assert all(not pathlib.Path(row["path"]).is_absolute() for row in actual_rows)
+for basename,expected in (("SRX9999999_SRR9999999.fastq.gz","SRR9999999"),("no_run.fastq.gz",""),("SRR1_and_SRR2.fastq.gz","")):
+    result=([{"srr":expected,"basename":basename,"path":"extras/"+basename,"actual_bytes":10,"state":"EXTRA","reasons":"UNAPPROVED_FASTQ"}],[],"STOPPED_FOR_REVIEW")
+    h,ctx,state,_=run_scenario(reconcile=[result]); assert state==deliver.STOPPED
+    _,rows=manifests(ctx.candidate); row=next(row for row in rows if row["negative_object_basename"]==basename)
+    assert row["srr_accession"]==expected and row["negative_object_relative_path"]=="extras/"+basename and row["approval_state"]=="WITHHELD"; h.cleanup()
+
+# Recovery collisions are no-clobber: the first target survives and a later unique target is used.
+with tempfile.TemporaryDirectory() as tmp:
+    calls=[]; preserved=[]
+    def recovery_race(source,target):
+        calls.append((source,target))
+        if len(calls)==2:
+            target.mkdir(); (target/"external").write_text("external"); preserved.append(target)
+        return deliver.atomic_rename_noreplace(source,target)
+    h,ctx,state,_=run_scenario(renamer=recovery_race,boundary=lambda root:(_ for _ in ()).throw(OSError("boundary")))
+    assert state==deliver.FAILURE and (preserved[0]/"external").read_text()=="external" and ctx.candidate!=preserved[0]
+    workflow,_=manifests(ctx.candidate); assert workflow["top_level_result"]=="FAILURE" and not ctx.formal.exists(); h.cleanup()
 
 # Technical command exit, runtime mismatch, and revision mismatch fail before publication.
 h,ctx,state,runner=run_scenario(codes=(1,)); assert state==deliver.FAILURE and len(runner.calls)==1 and not ctx.formal.exists(); h.cleanup()

@@ -10,10 +10,17 @@ import re
 
 SCHEMA = "0.1.0-dev"
 SRR_RE = re.compile(r"^SRR[0-9]+$")
+SRR_TOKEN_RE = re.compile(r"(?<![A-Z0-9])SRR[0-9]+(?![A-Z0-9])")
 
 
 class GateError(RuntimeError):
     pass
+
+
+def extract_unique_srr_token(basename):
+    """Return the sole canonical SRR token in a basename, or blank if ambiguous."""
+    tokens = SRR_TOKEN_RE.findall(pathlib.Path(basename).name)
+    return tokens[0] if len(tokens) == 1 else ""
 
 
 def sha256_bytes(data):
@@ -169,7 +176,8 @@ def reconcile_files(approved, facts, fastq_root):
         if state == "DELIVERED": delivered.add(fact["srr"])
         rows.append(dict(fact, path=str(path), actual_bytes=data_size, local_md5=md5.hexdigest(), sha256=sha.hexdigest(), gzip=gzip_state, state=state, reasons=";".join(reason)))
     for basename, path in sorted(files.items()):
-        match = re.match(r"(SRR[0-9]+)", basename)
-        rows.append({"srr": match.group(1) if match else "", "basename": basename, "path": str(path), "actual_bytes": path.stat().st_size, "state": "EXTRA", "reasons": "UNAPPROVED_FASTQ"})
+        rows.append({"srr": extract_unique_srr_token(basename), "basename": basename,
+                     "path": str(path.relative_to(root)), "actual_bytes": path.stat().st_size,
+                     "state": "EXTRA", "reasons": "UNAPPROVED_FASTQ"})
     success = not files and all(row["state"] == "DELIVERED" for row in rows) and sorted(delivered) == approved
     return rows, sorted(delivered), "SUCCESS" if success else "STOPPED_FOR_REVIEW"
