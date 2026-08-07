@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-import csv, hashlib, pathlib, sys, tempfile
+import csv, hashlib, os, pathlib, shutil, sys, tempfile
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -8,7 +8,8 @@ sys.path.insert(0, str(ROOT / "python"))
 from deliver import TechnicalFailure
 from delivery_core import SCHEMA, expected_file_facts
 from phase_ii_provenance import compare_file_facts
-from validate_phase_ii_metadata import MetadataValidationController, NextflowMetadataRunner, EXIT_CODES
+from validate_phase_ii_metadata import (MetadataValidationController, NextflowMetadataRunner, EXIT_CODES,
+                                        override_config_text, validate_no_task_retries)
 
 
 def write_tsv(path, fields, rows):
@@ -69,8 +70,8 @@ class DownloadRunner:
 
 
 class PreflightRunner:
-    def __init__(self, runs=(1,2), mutation=None, failure=None, expected_runs=(1,2)):
-        self.runs=runs; self.expected_runs=expected_runs; self.mutation=mutation; self.failure=failure; self.probes=0; self.calls=0
+    def __init__(self, runs=(1,2), mutation=None, failure=None, expected_runs=(1,2), trace_mode="single"):
+        self.runs=runs; self.expected_runs=expected_runs; self.mutation=mutation; self.failure=failure; self.trace_mode=trace_mode; self.probes=0; self.calls=0
     def probe(self, root):
         self.probes += 1
         if self.failure: raise TechnicalFailure([self.failure], [{"schema_version":SCHEMA,"component":"probe","expected":"x","observed":"y","executable_path":"/exact","probe_exit_code":0,"sanitized_raw_evidence":"y"}])
@@ -79,10 +80,17 @@ class PreflightRunner:
         self.calls += 1
         assert execution.read_bytes() == "".join(f"SRR{x}\n" for x in sorted(self.expected_runs)).encode() and not outdir.exists()
         fetchngs_outputs(outdir, self.runs, self.mutation)
-        return {"exit_code":0,"start_utc":"s","end_utc":"e","command":["nextflow","--skip_fastq_download"],"observations":[]}
+        trace=root/"logs/preflight.trace.txt"
+        if self.trace_mode != "missing":
+            trace_rows=[{"name":f"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR{x})","status":"COMPLETED","attempt":"1"} for x in self.expected_runs]
+            if self.trace_mode=="duplicate": trace_rows.append(dict(trace_rows[0]))
+            if self.trace_mode=="attempt": trace_rows[0]["attempt"]="2"
+            if self.trace_mode=="malformed": trace_rows[0]["name"]="NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (bad)"
+            write_tsv(trace,["name","status","attempt"],trace_rows)
+        return {"exit_code":0,"start_utc":"s","end_utc":"e","command":["nextflow","--skip_fastq_download"],"observations":[],"trace_path":trace}
 
 
-def run_case(runs=(1,2), mutation=None, failure=None, corrupt_source=False, existing_root=False, branches=None):
+def run_case(runs=(1,2), mutation=None, failure=None, corrupt_source=False, existing_root=False, branches=None, trace_mode="single"):
     holder=tempfile.TemporaryDirectory(); base=pathlib.Path(holder.name); ident=base/"identity"; ena=identity(ident,branches)
     if corrupt_source: ena.write_text(ena.read_text()+"corrupt")
     validation=base/"validation"
@@ -91,7 +99,7 @@ def run_case(runs=(1,2), mutation=None, failure=None, corrupt_source=False, exis
         for relative in ("samplesheet/samplesheet.csv","samplesheet/id_mappings.csv","metadata/stale.runinfo.tsv"):
             path=validation/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("stale")
     expected_runs=tuple(number for number,_,_ in (branches or [(1,"GSM1","SRX1"),(2,"GSM1","SRX1")]))
-    preflight=PreflightRunner(runs,mutation,failure,expected_runs); download=DownloadRunner()
+    preflight=PreflightRunner(runs,mutation,failure,expected_runs,trace_mode); download=DownloadRunner()
     state=MetadataValidationController(preflight,download).run(ident,validation)
     return holder,validation,state,preflight,download
 
@@ -192,9 +200,29 @@ for reason in ("RUNTIME_VERSION_MISMATCH","FETCHNGS_REVISION_MISMATCH"):
 h,root,state,pre,download=run_case(existing_root=True); assert state=="FAILURE" and pre.probes==pre.calls==download.calls==0
 assert all((root/path).read_text()=="stale" for path in ("samplesheet/samplesheet.csv","samplesheet/id_mappings.csv","metadata/stale.runinfo.tsv")); h.cleanup()
 
+# Trace cardinality is mandatory and any retry evidence is a technical failure.
+with tempfile.TemporaryDirectory() as tmp:
+    trace=pathlib.Path(tmp)/"trace.tsv"
+    write_tsv(trace,["name","status","attempt"],[
+        {"name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR1)","status":"COMPLETED","attempt":"1"},
+        {"name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR2)","status":"COMPLETED","attempt":"1"}])
+    assert validate_no_task_retries(trace,["SRR1","SRR2"])==[("SRR1",1),("SRR2",1)]
+    legacy_trace=pathlib.Path(tmp)/"legacy-trace.tsv"
+    write_tsv(legacy_trace,["name","status"],[
+        {"name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR1)","status":"COMPLETED"},
+        {"name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR2)","status":"COMPLETED"}])
+    assert validate_no_task_retries(legacy_trace,["SRR1","SRR2"])==[("SRR1",1),("SRR2",1)]
+    for mode,reason in (("duplicate","FETCHNGS_TASK_RETRY_OBSERVED"),("attempt","FETCHNGS_TASK_RETRY_OBSERVED"),
+                        ("malformed","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"),("missing","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID")):
+        h,root,state,pre,download=run_case(trace_mode=mode)
+        actual_reasons=read_one(root/"metadata_validation_summary.tsv")["reason_codes"]
+        assert state=="FAILURE" and reason in actual_reasons,(mode,state,actual_reasons)
+        assert download.calls==0 and not (root/"formal").exists()
+        h.cleanup()
+
 # The production runner constructs the exact metadata-only command and explicit isolated artifacts.
 class FakeCommandRunner:
-    def __init__(self): self.commands=[]
+    def __init__(self): self.commands=[]; self.run_calls=[]
     def probe(self, command, env, cwd):
         text=" ".join(map(str,command)); executable=pathlib.Path(command[0]).name; self.commands.append(list(map(str,command)))
         if "rev-parse" in text: return 0,"8ec2d934f9301c818d961b1e4fdf7fc79610bdc5"
@@ -207,19 +235,90 @@ class FakeCommandRunner:
         if executable.startswith("python"): return 0,"Python 3.14.4"
         return 1,"unknown"
     def run(self, command, env, cwd, stdout_path, stderr_path):
-        self.commands.append(list(map(str,command))); return "start","end",0
+        self.commands.append(list(map(str,command)))
+        self.run_calls.append({"command":list(map(str,command)),"env":env.copy(),"cwd":pathlib.Path(cwd),
+                               "stdout_path":pathlib.Path(stdout_path),"stderr_path":pathlib.Path(stderr_path)})
+        return "start","end",0
 with tempfile.TemporaryDirectory() as tmp:
     base=pathlib.Path(tmp); tool=base/"tools"; runtime=tool/"java-env/bin"; runtime.mkdir(parents=True)
     for path in (tool/"nextflow",runtime/"java",runtime/"date",runtime/"conda"):
         path.write_text(""); path.chmod(0o755)
     root=base/"validation"; root.mkdir(); fake=FakeCommandRunner(); runner=NextflowMetadataRunner(tool,fake)
-    with mock.patch.dict("os.environ",{"SOP_GEO_002_R_VERSION":"4.6.1","SOP_GEO_002_GEOQUERY_VERSION":"2.80.0","SOP_GEO_002_BIOBASE_VERSION":"2.72.0"},clear=False):
+    inherited_prefix="/synthetic/inherited/conda-env"
+    unrelated_bin="/synthetic/unrelated/bin"
+    contaminated_path=os.pathsep.join([inherited_prefix+"/bin",unrelated_bin,os.environ["PATH"]])
+    inherited_state={"CONDA_PREFIX":inherited_prefix,"CONDA_DEFAULT_ENV":"synthetic-inherited",
+                     "CONDA_PROMPT_MODIFIER":"(synthetic-inherited) ","CONDA_SHLVL":"2",
+                     "CONDA_PREFIX_1":"/synthetic/parent/conda-env","CONDA_EXE":"/launcher/conda",
+                     "CONDA_PYTHON_EXE":"/launcher/python","_CE_CONDA":"conda","_CE_M":"module",
+                     "PATH":contaminated_path,"SOP_GEO_002_R_VERSION":"4.6.1",
+                     "SOP_GEO_002_GEOQUERY_VERSION":"2.80.0","SOP_GEO_002_BIOBASE_VERSION":"2.72.0"}
+    with mock.patch.dict("os.environ",inherited_state,clear=False):
         runner.probe(root); execution=root/"execution_input.csv"; execution.write_text("SRR1\n"); result=runner.run(execution,root/"preflight",root)
+    observations,executables,workflow_env,provenance=runner.prepared
+    assert provenance["probe_path"].split(os.pathsep)[0]==str(runtime)
+    workflow_path=workflow_env["PATH"].split(os.pathsep)
+    assert str(runtime) not in workflow_path[1:]
+    assert inherited_prefix+"/bin" not in workflow_path and inherited_prefix+"/condabin" not in workflow_path
+    assert unrelated_bin in workflow_path
+    assert provenance["inherited_conda_prefix"]==inherited_prefix
+    assert provenance["validation_root"]==str(root.resolve())
+    assert provenance["removed_active_conda_state"]=={
+        "CONDA_DEFAULT_ENV":"synthetic-inherited","CONDA_PREFIX":inherited_prefix,
+        "CONDA_PREFIX_1":"/synthetic/parent/conda-env","CONDA_PROMPT_MODIFIER":"(synthetic-inherited) ",
+        "CONDA_SHLVL":"2"}
+    assert not any(key in workflow_env for key in ("CONDA_PREFIX","CONDA_DEFAULT_ENV","CONDA_PROMPT_MODIFIER",
+                                                   "CONDA_SHLVL","CONDA_PREFIX_1"))
+    for key in ("CONDA_EXE","CONDA_PYTHON_EXE","_CE_CONDA","_CE_M","CONDARC","NXF_CONDA_CACHEDIR"):
+        assert workflow_env[key]
+    host=root/"host-runtime-bin"
+    assert workflow_path[0]==str(host)
+    assert sorted(path.name for path in host.iterdir())==["conda","date","java"]
+    assert not any((host/name).exists() for name in ("python","python3","pip"))
+    for name in ("java","conda","date"):
+        assert (host/name).is_symlink() and (host/name).resolve()==(runtime/name).resolve()
+        assert provenance["host_runtime_links"][name]["target_sha256"]==hashlib.sha256((runtime/name).read_bytes()).hexdigest()
+    launcher_bin=root/"conda-launcher-bin"
+    assert workflow_path[1]==str(launcher_bin)
+    assert sorted(path.name for path in launcher_bin.iterdir())==["python"]
+    assert (launcher_bin/"python").is_symlink() and (launcher_bin/"python").resolve()==pathlib.Path(sys.executable).resolve()
+    python_observation=[row for row in observations if row["component"]=="python"][0]
+    assert provenance["conda_launcher_shim"]==str(launcher_bin/"python")
+    assert provenance["conda_launcher_purpose"]=="PINNED_CONDA_CLI_INTERPRETER"
+    assert pathlib.Path(provenance["conda_launcher_python"]).resolve()==pathlib.Path(sys.executable).resolve()
+    assert provenance["conda_launcher_target_source"]=="probe_runtime.executables.python"
+    assert provenance["conda_launcher_probe_component"]=="python"
+    assert pathlib.Path(provenance["conda_launcher_probe_executable_path"]).resolve()==pathlib.Path(python_observation["executable_path"]).resolve()==pathlib.Path(sys.executable).resolve()
+    task_env=base/"task-env/bin"; task_env.mkdir(parents=True); task_python=task_env/"python"
+    task_python.write_text("#!/bin/sh\nexit 0\n"); task_python.chmod(0o755)
+    simulated_path=str(task_env)+os.pathsep+workflow_env["PATH"]
+    assert pathlib.Path(shutil.which("python",path=simulated_path)).resolve()==task_python.resolve()
     command=result["command"]
+    assert command[1]=="-c" and command[3]=="run"
     assert "--skip_fastq_download" in command and command[command.index("-r")+1]=="1.12.0"
+    assert "-resume" not in command and "--execute-download" not in command
     assert pathlib.Path(command[command.index("--input")+1]).is_relative_to(root)
     assert pathlib.Path(command[command.index("--outdir")+1]).is_relative_to(root)
     for flag in ("-work-dir","-with-trace","-with-report","-with-timeline","-with-dag"):
         assert pathlib.Path(command[command.index(flag)+1]).is_relative_to(root)
+    config=pathlib.Path(command[2]); text=config.read_text()
+    assert text==override_config_text(tool) and hashlib.sha256(config.read_bytes()).hexdigest()==result["provenance"]["override_config_sha256"]
+    assert "errorStrategy = 'finish'" in text and "maxRetries = 0" in text
+    assert "withName: 'NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO'" in text
+    assert "beforeScript" not in text and "command -v python" not in text and "import cgi" not in text
+    assert "fields = " in text and "attempt" in text
+    assert result["provenance"]["retry_policy"]=="NO_AUTOMATIC_RETRY" and result["provenance"]["expected_max_retries"]=="0"
+    assert len(fake.run_calls)==1 and fake.run_calls[0]["env"]==workflow_env and fake.run_calls[0]["cwd"]==root
+    assert fake.run_calls[0]["command"]==list(map(str,command))
+    assert not any(key in fake.run_calls[0]["env"] for key in ("CONDA_PREFIX","CONDA_DEFAULT_ENV",
+                                                                "CONDA_PROMPT_MODIFIER","CONDA_SHLVL","CONDA_PREFIX_1"))
+    synthetic_command=[str(executables["nextflow"]),"run","synthetic-runtime-fixture"]
+    runner.execute_nextflow(synthetic_command,root,root/"synthetic.stdout",root/"synthetic.stderr")
+    assert len(fake.run_calls)==2 and fake.run_calls[1]["env"]==workflow_env
+    assert fake.run_calls[1]["cwd"]==root and fake.run_calls[1]["command"]==synthetic_command
+
+smoke_source=(ROOT/"tests/test_phase_ii_task_runtime_smoke.py").read_text()
+assert "runner.probe(root)" in smoke_source and "runner.execute_nextflow(" in smoke_source
+assert "CommandRunner" not in smoke_source and "_prepare_workflow_environment" not in smoke_source
 
 print("PASS: Phase II metadata provenance, independent file facts, runtime, and zero-download boundary")

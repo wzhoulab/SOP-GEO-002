@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import pathlib
+import re
 import sys
 from types import SimpleNamespace
 
@@ -19,6 +21,68 @@ from run_topology import evaluate_phase_ii_branches, summarize_run_file_facts
 SCHEMA = "0.1.0-dev"
 PASS, STOPPED, FAILURE = "PASS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {PASS: 0, STOPPED: 2, FAILURE: 1}
+FETCHNGS_PROCESS = "NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO"
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with pathlib.Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def override_config_text(tool_root, process_name=FETCHNGS_PROCESS):
+    del tool_root
+    return f"""process {{
+    withName: '{process_name}' {{
+        errorStrategy = 'finish'
+        maxRetries = 0
+    }}
+}}
+
+trace {{
+    fields = 'task_id,hash,native_id,name,status,exit,submit,duration,realtime,%cpu,peak_rss,peak_vmem,rchar,wchar,attempt'
+}}
+"""
+
+
+def write_override_config(root, tool_root, process_name=FETCHNGS_PROCESS):
+    path = pathlib.Path(root) / "phase_ii_metadata_override.config"
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(override_config_text(tool_root, process_name), encoding="utf-8", newline="\n")
+    temporary.replace(path)
+    return path, sha256_file(path)
+
+
+def validate_no_task_retries(trace_path, approved_srrs, process_name=FETCHNGS_PROCESS):
+    path = pathlib.Path(trace_path)
+    try:
+        with path.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+    except (OSError, csv.Error):
+        raise TechnicalFailure(["FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"])
+    if not rows or not {"name", "status"}.issubset(rows[0]):
+        raise TechnicalFailure(["FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"])
+    observed = []
+    malformed = False
+    for row in rows:
+        if process_name not in row.get("name", ""):
+            continue
+        match = re.search(r"\((SRR[0-9]+)\)$", row.get("name", ""))
+        if not match:
+            malformed = True
+            continue
+        attempt = row.get("attempt", "1") or "1"
+        if not attempt.isdigit():
+            malformed = True
+            continue
+        observed.append((match.group(1), int(attempt)))
+    if len(observed) != len(set(srr for srr, _ in observed)) or any(attempt > 1 for _, attempt in observed):
+        raise TechnicalFailure(["FETCHNGS_TASK_RETRY_OBSERVED"])
+    if malformed or sorted(srr for srr, _ in observed) != sorted(approved_srrs):
+        raise TechnicalFailure(["FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"])
+    return observed
 
 
 def write_tsv(path, fields, rows):
@@ -37,6 +101,64 @@ class NextflowMetadataRunner:
         self.command_runner = command_runner or CommandRunner()
         self.prepared = None
 
+    def _prepare_workflow_environment(self, root, probe_env, executables):
+        runtime_bin = (self.tool_root / "java-env/bin").resolve()
+        host_bin = pathlib.Path(root) / "host-runtime-bin"
+        host_bin.mkdir()
+        links = {}
+        for name in ("java", "conda", "date"):
+            target = pathlib.Path(executables[name]).resolve(strict=True)
+            temporary = host_bin / (name + ".tmp")
+            temporary.symlink_to(target)
+            temporary.replace(host_bin / name)
+            links[name] = {"resolved_target":target.as_posix(), "target_sha256":sha256_file(target)}
+        if sorted(path.name for path in host_bin.iterdir()) != ["conda", "date", "java"]:
+            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+        if any((host_bin / name).exists() for name in ("python", "python3", "pip")):
+            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+        conda_launcher_bin = pathlib.Path(root) / "conda-launcher-bin"
+        conda_launcher_bin.mkdir()
+        conda_launcher_python = conda_launcher_bin / "python"
+        conda_launcher_python.symlink_to(pathlib.Path(executables["python"]))
+        if sorted(path.name for path in conda_launcher_bin.iterdir()) != ["python"]:
+            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+        inherited_prefix = probe_env.get("CONDA_PREFIX", "")
+        inherited_path_entries = set()
+        if inherited_prefix:
+            inherited_path_entries = {
+                os.path.join(inherited_prefix, "bin"),
+                os.path.join(inherited_prefix, "condabin"),
+            }
+        removed_path_entries = []
+        retained = []
+        for entry in probe_env.get("PATH", "").split(os.pathsep):
+            if entry == str(runtime_bin) or entry in inherited_path_entries:
+                removed_path_entries.append(entry)
+                continue
+            retained.append(entry)
+        workflow_env = probe_env.copy()
+        active_conda_keys = {
+            "CONDA_PREFIX", "CONDA_DEFAULT_ENV", "CONDA_PROMPT_MODIFIER", "CONDA_SHLVL"
+        }
+        active_conda_keys.update(key for key in workflow_env if re.fullmatch(r"CONDA_PREFIX_[0-9]+", key))
+        removed_active_conda_state = {key: workflow_env.pop(key) for key in sorted(active_conda_keys)
+                                      if key in workflow_env}
+        workflow_env["PATH"] = os.pathsep.join([str(host_bin), str(conda_launcher_bin)] + retained)
+        provenance = {"probe_path":probe_env["PATH"], "workflow_path":workflow_env["PATH"],
+                      "workflow_path_sha256":hashlib.sha256(workflow_env["PATH"].encode()).hexdigest(),
+                      "validation_root":str(pathlib.Path(root).resolve()),
+                      "host_runtime_bin":str(host_bin), "host_runtime_links":links,
+                      "conda_launcher_bin":str(conda_launcher_bin),
+                      "conda_launcher_shim":str(conda_launcher_python),
+                      "conda_launcher_purpose":"PINNED_CONDA_CLI_INTERPRETER",
+                      "conda_launcher_python":str(pathlib.Path(executables["python"])),
+                      "conda_launcher_target_source":"probe_runtime.executables.python",
+                      "inherited_conda_prefix":inherited_prefix,
+                      "inherited_conda_state_present":bool(removed_active_conda_state),
+                      "removed_workflow_path_entries":removed_path_entries,
+                      "removed_active_conda_state":removed_active_conda_state}
+        return workflow_env, provenance
+
     def probe(self, validation_root):
         root = pathlib.Path(validation_root)
         runtime_bin = self.tool_root / "java-env/bin"
@@ -51,17 +173,32 @@ class NextflowMetadataRunner:
         env["CONDARC"] = str(condarc)
         context = SimpleNamespace(tool_root=self.tool_root, work=root)
         observations, executables = probe_runtime(context, self.command_runner, env)
-        self.prepared = (observations, executables, env)
+        workflow_env, provenance = self._prepare_workflow_environment(root, env, executables)
+        python_rows = [row for row in observations if row.get("component") == "python"]
+        if len(python_rows) != 1 or pathlib.Path(python_rows[0]["executable_path"]).resolve() != pathlib.Path(executables["python"]).resolve():
+            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+        provenance.update({"conda_launcher_probe_component":"python",
+                           "conda_launcher_probe_executable_path":python_rows[0]["executable_path"]})
+        self.prepared = (observations, executables, workflow_env, provenance)
         return observations
+
+    def execute_nextflow(self, command, validation_root, stdout_path, stderr_path):
+        if self.prepared is None:
+            raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])
+        _, _, workflow_env, _ = self.prepared
+        return self.command_runner.run(command, workflow_env, pathlib.Path(validation_root), stdout_path, stderr_path)
 
     def run(self, execution_input, outdir, validation_root):
         if self.prepared is None:
             raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])
-        observations, executables, env = self.prepared
+        observations, executables, _, provenance = self.prepared
         root = pathlib.Path(validation_root)
         logs = root / "logs"; reports = root / "reports"; work = root / "nextflow-work"
         logs.mkdir(); reports.mkdir()
-        command = [str(executables["nextflow"]), "run", "nf-core/fetchngs", "-r", "1.12.0",
+        override, override_sha256 = write_override_config(root, self.tool_root)
+        provenance.update({"override_config":str(override), "override_config_sha256":override_sha256,
+                           "retry_policy":"NO_AUTOMATIC_RETRY", "expected_max_retries":"0"})
+        command = [str(executables["nextflow"]), "-c", str(override), "run", "nf-core/fetchngs", "-r", "1.12.0",
                    "-profile", "conda", "--input", str(execution_input), "--outdir", str(outdir),
                    "--skip_fastq_download", "--download_method", "ftp", "--max_memory", "12.GB",
                    "-work-dir", str(work), "-with-trace", str(logs / "preflight.trace.txt"),
@@ -69,11 +206,10 @@ class NextflowMetadataRunner:
                    "-with-timeline", str(reports / "preflight.timeline.html"),
                    "-with-dag", str(reports / "preflight.dag.html")]
         (logs / "preflight.command.json").write_text(json.dumps(command, indent=2) + "\n")
-        start, end, code = self.command_runner.run(command, env, root,
-                                                   logs / "preflight.stdout.log",
-                                                   logs / "preflight.stderr.log")
+        start, end, code = self.execute_nextflow(command, root, logs / "preflight.stdout.log",
+                                                 logs / "preflight.stderr.log")
         return {"exit_code": code, "start_utc": start, "end_utc": end,
-                "command": command, "observations": observations}
+                "command": command, "observations": observations, "provenance":provenance}
 
 
 class MetadataValidationController:
@@ -91,6 +227,7 @@ class MetadataValidationController:
         summaries, resolution_rows, comparison_rows, audit_rows, branch_rows = [], [], [], [], []
         evidence_rows, observations = [], []
         preflight_exit, start, end, command, input_hash = "NOT_STARTED", "", "", [], ""
+        provenance = {}
         try:
             approved = validate_approved(identity_dir)
             source_facts, evidence_rows = parse_ena_source_facts(identity_dir)
@@ -101,11 +238,19 @@ class MetadataValidationController:
             result = self.preflight_runner.run(execution_input, preflight, root)
             preflight_exit = result["exit_code"]; start = result.get("start_utc", ""); end = result.get("end_utc", "")
             command = result.get("command", []); observations = result.get("observations", observations)
+            provenance = result.get("provenance", {})
+            try:
+                validate_no_task_retries(result.get("trace_path", root / "logs/preflight.trace.txt"), approved["srrs"])
+            except TechnicalFailure as error:
+                reasons = sorted(set(error.reasons + (["FETCHNGS_METADATA_EXIT_NONZERO"] if preflight_exit else [])))
+                return self._persist(root, FAILURE, reasons, approved, summaries, resolution_rows,
+                                     comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
+                                     preflight_exit, start, end, command, input_hash, provenance)
             if preflight_exit != 0:
                 reasons = ["FETCHNGS_METADATA_EXIT_NONZERO"]
                 return self._persist(root, FAILURE, reasons, approved, summaries, resolution_rows,
                                      comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
-                                     preflight_exit, start, end, command, input_hash)
+                                     preflight_exit, start, end, command, input_hash, provenance)
             resolved, _ = parse_resolved_sets(preflight)
             extra = sorted(set(resolved) - set(approved["srrs"]))
             missing = sorted(set(approved["srrs"]) - set(resolved))
@@ -117,7 +262,7 @@ class MetadataValidationController:
                 reasons = (["METADATA_EXTRA_SRR"] if extra else []) + (["METADATA_MISSING_SRR"] if missing else [])
                 return self._persist(root, STOPPED, reasons, approved, summaries, resolution_rows,
                                      comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
-                                     preflight_exit, start, end, command, input_hash)
+                                     preflight_exit, start, end, command, input_hash, provenance)
             fetchngs_facts = expected_file_facts(preflight / "samplesheet" / "samplesheet.csv")
             summaries = summarize_run_file_facts(fetchngs_facts)
             comparison_rows = compare_file_facts(source_facts, fetchngs_facts)
@@ -129,7 +274,7 @@ class MetadataValidationController:
             if mismatches: state = STOPPED
             return self._persist(root, state, reasons, approved, summaries, resolution_rows,
                                  comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
-                                 preflight_exit, start, end, command, input_hash)
+                                 preflight_exit, start, end, command, input_hash, provenance)
         except TechnicalFailure as error:
             observations = error.observations or observations
             reasons = error.reasons
@@ -137,11 +282,11 @@ class MetadataValidationController:
             reasons = ["METADATA_VALIDATION_TECHNICAL_FAILURE", type(error).__name__]
         return self._persist(root, FAILURE, reasons, approved, summaries, resolution_rows,
                              comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
-                             preflight_exit, start, end, command, input_hash)
+                             preflight_exit, start, end, command, input_hash, provenance)
 
     def _persist(self, root, state, reasons, approved, summaries, resolution_rows,
                  comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
-                 preflight_exit, start, end, command, input_hash):
+                 preflight_exit, start, end, command, input_hash, provenance):
         topology_fields = ["schema_version", "srr_accession", "observed_layouts", "expected_fastq_count",
                            "expected_bytes", "expected_basenames", "remote_md5s", "file_facts_complete"]
         write_tsv(root / "run_topology_validation.tsv", topology_fields,
@@ -181,6 +326,26 @@ class MetadataValidationController:
                           "observed_fetchngs_tag":observed.get("fetchngs", ""),
                           "observed_fetchngs_commit":observed.get("fetchngs_commit", ""),
                           "start_utc":start,"end_utc":end,"exit_code":preflight_exit,
+                          "override_config_relative_path":pathlib.Path(provenance["override_config"]).relative_to(root).as_posix() if provenance.get("override_config") else "",
+                          "override_config_sha256":provenance.get("override_config_sha256", ""),
+                          "host_runtime_bin_relative_path":pathlib.Path(provenance["host_runtime_bin"]).relative_to(root).as_posix() if provenance.get("host_runtime_bin") else "",
+                          "conda_launcher_bin_relative_path":pathlib.Path(provenance["conda_launcher_bin"]).relative_to(root).as_posix() if provenance.get("conda_launcher_bin") else "",
+                          "conda_launcher_shim_relative_path":pathlib.Path(provenance["conda_launcher_shim"]).relative_to(root).as_posix() if provenance.get("conda_launcher_shim") else "",
+                          "conda_launcher_purpose":provenance.get("conda_launcher_purpose", ""),
+                          "conda_launcher_python":provenance.get("conda_launcher_python", ""),
+                          "conda_launcher_target_source":provenance.get("conda_launcher_target_source", ""),
+                          "conda_launcher_probe_component":provenance.get("conda_launcher_probe_component", ""),
+                          "conda_launcher_probe_executable_path":provenance.get("conda_launcher_probe_executable_path", ""),
+                          "probe_env_path":provenance.get("probe_path", ""),
+                          "workflow_env_path":provenance.get("workflow_path", ""),
+                          "workflow_path_sha256":provenance.get("workflow_path_sha256", ""),
+                          "host_runtime_links_json":json.dumps(provenance.get("host_runtime_links", {}),sort_keys=True,separators=(",",":")),
+                          "inherited_conda_prefix":provenance.get("inherited_conda_prefix", ""),
+                          "inherited_conda_state_present":str(provenance.get("inherited_conda_state_present", False)).upper(),
+                          "removed_workflow_path_entries_json":json.dumps(provenance.get("removed_workflow_path_entries", []),separators=(",",":")),
+                          "removed_active_conda_state_json":json.dumps(provenance.get("removed_active_conda_state", {}),sort_keys=True,separators=(",",":")),
+                          "retry_policy":provenance.get("retry_policy", ""),
+                          "expected_max_retries":provenance.get("expected_max_retries", ""),
                           "command_json":json.dumps(command, separators=(",",":"))}
         write_tsv(root / "command_manifest.tsv", list(command_record), [command_record])
         summary = {"schema_version":SCHEMA, "validation_state":state, "download_authorized":"FALSE",
