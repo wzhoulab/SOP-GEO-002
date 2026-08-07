@@ -14,7 +14,7 @@ Pinned fetchngs `1.12.0` first runs with `--skip_fastq_download`. `samplesheet.c
 
 The live expansion regression submitted `SRR13055517` and resolved `SRR13055517` through `SRR13055520`; the guard returned `STOPPED_FOR_REVIEW` and no download command was called.
 
-File facts require aligned FTP, MD5, and byte entries. The development limit is 100 GiB and required free space is three times expected compressed bytes plus 20 GiB. These are operational protections, not scientific exclusions.
+File facts require aligned FTP, MD5, and byte entries. Expected compressed reads have a hard 10 GiB bound, and required free space remains three times expected compressed bytes plus 20 GiB. These are operational safety and validation bounds, not scientific exclusions.
 
 ## Pinned execution
 
