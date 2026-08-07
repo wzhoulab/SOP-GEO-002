@@ -14,8 +14,9 @@ def write_tsv(path,fields,rows):
         writer=csv.DictWriter(handle,fields,delimiter="\t",lineterminator="\n"); writer.writeheader(); writer.writerows(rows)
 def identity(root):
     root.mkdir(); (root/"source").mkdir(); (root/"source/evidence.txt").write_text("fixture\n"); data=b"SRR1\n"; digest=hashlib.sha256(data).hexdigest(); (root/"approved_srrs.txt").write_bytes(data); (root/"approved_srrs.sha256").write_text(f"{digest}  approved_srrs.txt\n")
-    write_tsv(root/"identity_summary.tsv",["schema_version","gse_accession","top_level_result","approved_set_sha256","approved_srr_count"],[{"schema_version":SCHEMA,"gse_accession":"GSE1","top_level_result":"SUCCESS","approved_set_sha256":digest,"approved_srr_count":1}])
-    write_tsv(root/"accession_manifest.tsv",["gse_accession","gsm_accession","srx_accession","srr_accession","assay_eligibility","identity_state","approval_state"],[{"gse_accession":"GSE1","gsm_accession":"GSM1","srx_accession":"SRX1","srr_accession":"SRR1","assay_eligibility":"ELIGIBLE","identity_state":"CONFIRMED","approval_state":"APPROVED"}])
+    write_tsv(root/"sample_metadata.tsv",["schema_version","gse_accession","gsm_accession","eligibility_state","eligibility_reason_code","eligibility_explanation"],[{"schema_version":SCHEMA,"gse_accession":"GSE1","gsm_accession":"GSM1","eligibility_state":"ELIGIBLE","eligibility_reason_code":"TARGET_ASSAY_CONFIRMED","eligibility_explanation":"All target dimensions are supported."}])
+    write_tsv(root/"identity_summary.tsv",["schema_version","gse_accession","gsm_count","eligible_count","excluded_count","review_count","top_level_result","approved_set_sha256","approved_srr_count","expected_fastq_count","reason_codes"],[{"schema_version":SCHEMA,"gse_accession":"GSE1","gsm_count":1,"eligible_count":1,"excluded_count":0,"review_count":0,"top_level_result":"SUCCESS","approved_set_sha256":digest,"approved_srr_count":1,"expected_fastq_count":1,"reason_codes":""}])
+    write_tsv(root/"accession_manifest.tsv",["gse_accession","gsm_accession","srx_accession","srr_accession","assay_eligibility","scope_disposition","identity_state","library_layout","approval_state"],[{"gse_accession":"GSE1","gsm_accession":"GSM1","srx_accession":"SRX1","srr_accession":"SRR1","assay_eligibility":"ELIGIBLE","scope_disposition":"IN_SCOPE","identity_state":"CONFIRMED","library_layout":"SINGLE","approval_state":"APPROVED"}])
 def gzip_file(path):
     path.parent.mkdir(parents=True,exist_ok=True)
     with path.open("wb") as raw,gzip.GzipFile(filename="",mode="wb",fileobj=raw,mtime=0) as handle: handle.write(b"@r\nAC\n+\n!!\n")
@@ -78,11 +79,20 @@ def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer
 h,ctx,state,runner=run_scenario(codes=(0,)); assert state==deliver.SUCCESS and ctx.formal.exists() and len(runner.calls)==1
 workflow,_=manifests(ctx.formal); assert workflow["publication_state"]==workflow["top_level_result"]=="SUCCESS" and workflow["download_authorized"]=="TRUE"
 branch=list(csv.DictReader((ctx.formal/"09_manifest/branch_delivery.tsv").open(),delimiter="\t"))[0]
-assert branch["branch_delivery_state"]=="PASS" and branch["approved_srrs"]==branch["delivered_srrs"]=="SRR1"; h.cleanup()
+assert branch["branch_delivery_state"]=="PASS" and branch["approved_srrs"]==branch["delivered_srrs"]=="SRR1"
+run_summary=list(csv.DictReader((ctx.formal/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
+assert run_summary["final_data_ready"]==run_summary["formal_project_published"]=="YES"
+assert run_summary["approved_srr_count"]==run_summary["delivered_srr_count"]=="1"
+assert "Final data ready: YES" in (ctx.formal/"README.md").read_text()
+h.cleanup()
 
 # Delivery remains fail-closed without the explicit, single-run authorization.
 h,ctx,state,runner=run_scenario(authorized=False); assert state==deliver.FAILURE and not runner.calls and not ctx.formal.exists()
-workflow,_=manifests(ctx.candidate); assert "DOWNLOAD_NOT_AUTHORIZED" in workflow["reason_codes"] and workflow["download_authorized"]=="FALSE"; h.cleanup()
+workflow,_=manifests(ctx.candidate); assert "DOWNLOAD_NOT_AUTHORIZED" in workflow["reason_codes"] and workflow["download_authorized"]=="FALSE"
+run_summary=list(csv.DictReader((ctx.candidate/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
+assert run_summary["final_data_ready"]=="NO" and run_summary["primary_reason_code"]=="DOWNLOAD_NOT_AUTHORIZED"
+assert "Formal project published: NO" in (ctx.candidate/"README.md").read_text()
+h.cleanup()
 
 # The production Linux primitive moves only to an absent target and never clobbers.
 with tempfile.TemporaryDirectory() as tmp:

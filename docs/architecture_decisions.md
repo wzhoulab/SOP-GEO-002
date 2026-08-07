@@ -21,6 +21,10 @@
 - Source-side, copied-candidate, and post-rename formal FASTQ bytes are separate reconciliation stages. No checksum or delivery PASS is inherited across a copy or rename boundary.
 - Publication success is persisted only after atomic no-replace rename, formal boundary verification, and formal-file reconciliation. A post-rename failure uses the same no-clobber primitive to select a unique recovery candidate and is recorded as `FAILURE`.
 - Controller exits are `0 = SUCCESS`, `2 = STOPPED_FOR_REVIEW`, and `1 = FAILURE`. Review stops preserve extra/missing objects without inventing upstream scientific identity; technical failures use stable reason codes.
+- R1 freezes eligibility per complete GSM roster. Explicit `NOT_ELIGIBLE` objects remain auditable but are excluded before approval; any `REVIEW_REQUIRED` GSM prevents the entire approved scientific population from freezing; zero eligible GSMs is a review stop rather than technical failure.
+- Scope exclusion and partial delivery are different dimensions. Only an eligible, approved, expected object that is not completely delivered is partial, and v0.1 cannot publish such a result as `SUCCESS`.
+- `SINGLE`/`PAIRED` layout is an SRR delivery fact carried separately from assay eligibility. Mixed layouts do not create assay conflict; full paired-end delivery/accounting hardening is deferred to R2.
+- The user `README.md` and `run_summary.tsv` are deterministic projections of controller/manifests. They do not reclassify eligibility or form a second approved-set authority. Only complete delivery, integrity, reconciliation, and publication facts can produce `Final data ready: YES`.
 - Runtime facts are observed from the exact executables used for execution and exact-matched before preflight. fetchngs tag/commit are parsed from the loaded Nextflow asset. Existing samplesheets or FASTQs are never command-success markers.
 - A physical FASTQ is identified by its normalized path relative to the controlled reconciliation root. Basenames are matching keys only, never physical-object identifiers; duplicate expected basenames or multiple physical matches stop for review without selecting a file.
 - Expected delivery objects and negative physical objects remain separate. An approved SRR may therefore have one canonical approved row and multiple independently retained WITHHELD physical-object rows.
@@ -36,4 +40,4 @@ Nextflow `25.10.7` and nf-core/fetchngs `1.12.0` at commit `8ec2d934f9301c818d96
 
 ## Deferred decisions
 
-The complete cross-host runtime environment, complete schemas, generalized partial-delivery behavior, and full reason-code dictionary have not been frozen.
+The complete cross-host runtime environment, final schemas, generalized partial-delivery behavior, full reason-code dictionary, and full paired-end delivery/accounting validation remain deferred. The current reference platform is WSL2/Linux x86_64. Doctor and Methods generation are outside v0.1; polished installation/interaction UX is deferred to a later pre-v1.0 minor. R1 is not v0.1 release readiness; R2 and R3 remain required.

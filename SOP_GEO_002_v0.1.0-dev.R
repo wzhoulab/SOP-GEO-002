@@ -56,10 +56,21 @@ main <- function() {
     identity_out <- file.path(work, "identity")
   }
 
-  discover_geo(gse, identity_out)
-
   python <- Sys.which("python3")
   if (!nzchar(python)) stop("Missing required runtime: python3. Install it explicitly before running; this script does not install dependencies.", call. = FALSE)
+  summary_writer <- file.path(project_root, "python", "run_summary.py")
+  write_summary <- function(root) {
+    summary_status <- system2(python, args = c(shQuote(summary_writer), "--root", shQuote(root)))
+    if (!identical(summary_status, 0L)) stop("Run Summary generation failed; machine-readable controller facts were retained", call. = FALSE)
+  }
+
+  discovery <- discover_geo(gse, identity_out)
+  write_summary(identity_out)
+  if (!identical(discovery$summary$run_result[[1L]], "SUCCESS")) {
+    message("Scientific/product review stop; see discovery_summary.tsv and README.md in ", identity_out)
+    return(2L)
+  }
+
   resolver <- file.path(project_root, "python", "resolve_identity.py")
   resolver_env <- c(
     paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())),
@@ -71,6 +82,11 @@ main <- function() {
     args = c(shQuote(resolver), "--gse", gse, "--outdir", shQuote(identity_out)),
     env = resolver_env
   )
+  if (file.exists(file.path(identity_out, "identity_summary.tsv"))) write_summary(identity_out)
+  if (identical(status, 2L)) {
+    message("Identity resolution stopped for review; see identity_summary.tsv and README.md in ", identity_out)
+    return(2L)
+  }
   if (!identical(status, 0L)) stop("Identity resolution failed; acquired source evidence has been retained in --outdir", call. = FALSE)
   if (args$execute_download) {
     tool_root <- Sys.getenv("SOP_GEO_002_TOOL_ROOT", unset = "")
@@ -94,7 +110,10 @@ main <- function() {
     }
     if (!identical(delivery_status, 0L)) stop("Delivery failed; candidate and work evidence were retained", call. = FALSE)
   }
-  invisible(requested)
+  invisible(0L)
 }
 
-if (sys.nframe() == 0L) main()
+if (sys.nframe() == 0L) {
+  exit_status <- main()
+  if (!identical(exit_status, 0L)) quit(save = "no", status = exit_status, runLast = FALSE)
+}

@@ -68,10 +68,11 @@ Every TSV has `schema_version = 0.1.0-dev`. This is a minimum identity schema, n
 - `identity_evidence.tsv`: query/URL, retrieval UTC, raw path, HTTP status, response bytes, SHA-256, parsed record/field occurrence, and raw value.
 - `identity_edges.tsv`: includes evidence-backed `GSE -> GSM` `HAS_SAMPLE`, `GSM -> SRX`, and `SRX -> SRR` assertions. Each GEO, SRA, or ENA assertion remains a separate row; duplicate evidence is retained even when logical nodes are unique.
 - `identity_nodes.tsv`: unique GSE/GSM/SRX/SRR nodes with `CONFIRMED`, `CONFLICT`, or `MISSING` resolution. Supporting sources are derived only from actual evidence-bearing edges, and every conflict/missing node carries a reason code.
-- `accession_manifest.tsv`: every resolved or withheld path with separate assay, identity, availability, approval, and reason-code dimensions.
-- `identity_summary.tsv`: counts, equality gates, runtime versions, approved-set hash, and top-level result.
+- `accession_manifest.tsv`: every resolved, excluded, or withheld path with separate assay, scope disposition, identity, availability, SRR layout, approval, and reason-code dimensions.
+- `identity_summary.tsv`: eligibility/identity counts, approved GSM/SRX/SRR counts, layout summary, expected FASTQ count when known, equality gates, runtime versions, approved-set hash, freeze state, top-level result, and reason codes.
+- `run_summary.tsv` and `README.md`: deterministic user views of the sample, identity-summary, and accession-manifest facts. Metadata `SUCCESS` still reports `Final data ready: NO`.
 
-Implemented reason codes include `GSM_SRX_EVIDENCE_MISSING`, `GEO_SRA_SRX_SET_MISMATCH`, `INVALID_SRX_ACCESSION`, `SRX_SRR_EVIDENCE_MISSING`, `SRA_ENA_SRR_SET_MISMATCH`, `INVALID_SRR_ACCESSION`, `SRX_MULTIPLE_GSM_PARENTS`, `SRR_MULTIPLE_SRX_PARENTS`, `ASSAY_NOT_ELIGIBLE`, and `ASSAY_REVIEW_REQUIRED`. This is not the final complete reason-code dictionary.
+Implemented reason codes include the bounded eligibility codes `TARGET_ASSAY_CONFIRMED`, `OUTSIDE_SUPPORTED_ASSAY_SCOPE`, `ELIGIBILITY_EVIDENCE_INCOMPLETE`, `ELIGIBILITY_EVIDENCE_CONFLICT`, `ELIGIBILITY_REVIEW_REQUIRED`, and `NO_ELIGIBLE_GSM`, plus existing identity codes such as `GSM_SRX_EVIDENCE_MISSING`, `GEO_SRA_SRX_SET_MISMATCH`, `SRA_ENA_SRR_SET_MISMATCH`, `ASSAY_NOT_ELIGIBLE`, and `ASSAY_REVIEW_REQUIRED`. This deliberately small set is not an exhaustive assay taxonomy or final reason dictionary.
 
 ## Reconciliation
 
@@ -81,15 +82,19 @@ Implemented reason codes include `GSM_SRX_EVIDENCE_MISSING`, `GEO_SRA_SRX_SET_MI
 4. Multiple SRXs per GSM and multiple SRRs per SRX are valid.
 5. A mismatched GSM or SRX branch is isolated without union/intersection guessing.
 6. SRRs with multiple SRX parents, or SRXs with unexplained multiple GSM parents, are conflicts.
-7. An SRR is approved only when its GSM assay is `ELIGIBLE`, GSM–SRX is confirmed, SRA–ENA SRR sets are confirmed, and no parent/accession conflict exists.
+7. The approved population can freeze only after the complete roster contains at least one `ELIGIBLE` GSM and no `REVIEW_REQUIRED` GSM. Within that population, an SRR is approved only when its GSM assay is `ELIGIBLE`, GSM–SRX is confirmed, SRA–ENA SRR sets are confirmed, and no parent/accession conflict exists. Explicitly `NOT_ELIGIBLE` branches remain `SCOPE_EXCLUDED` and auditable.
 
 Source-set comparison (`EQUAL`, `NOT_EQUAL`, or `MISSING`) is stored separately from overall identity resolution. Parent conflicts change identity, approval, and reason codes but do not rewrite an independently established GEO/SRA or SRA/ENA equality fact. Invalid accessions can never produce `EQUAL`.
 
 Availability remains independent. `FILE_FACTS_PRESENT`, `FILE_FACTS_ABSENT`, `UNKNOWN`, or `CONFLICT` never rewrites assay eligibility. Delivery remains an Issue #4 concern.
 
+ENA `library_layout` is propagated as a per-SRR fact. `SINGLE`, `PAIRED`, or a mixed layout roster does not alter GSM assay eligibility; physical FASTQ expectations remain separate from SRR count. Full paired-end delivery/accounting hardening remains R2 work.
+
 ## Frozen approved set
 
 `approved_srrs.txt` is ASCII, sorted, unique, headerless, one SRR per line, with an LF after every line. `approved_srrs.sha256` records the SHA-256 of those exact bytes. `identity_summary.tsv` records the same hash, count, GSE, schema version, and generation UTC.
+
+If eligibility aggregation stops for unresolved or zero-eligible scope, no approved population is frozen and no approved-set files are emitted. This state cannot authorize reads.
 
 This is a deterministic evidence-backed freeze, not operating-system immutability. Issue #4 must revalidate both checksum and exact set before fetchngs execution.
 
@@ -116,4 +121,4 @@ The top-level result was `SUCCESS`. No fetchngs/Nextflow process ran, no sequenc
 
 Offline tests cover one-to-one, multi-run, multi-experiment, duplicate evidence, both set-mismatch levels, localized isolation, assay exclusion/review, successful empty query versus network failure, independent availability, empty approved set, both parent-conflict directions, source-derived node provenance, mandatory conflict/missing reason codes, equality/identity separation, complete ESearch pagination, and deterministic approved bytes/hash. Live validation also requires all four evidence-backed GSE–GSM edges.
 
-The live test covers one small positive GSE. The resolver records public file facts but does not validate delivery. Final manifest schemas, download execution, checksum revalidation before execution, and delivered-file reconciliation remain unimplemented.
+The identity live test covers one small all-eligible GSE; the R1 mixed-assay aggregation evidence is deterministic/offline rather than broad real-world validation. Delivery and bounded multiple-SRR evidence are documented separately. Final release schemas and broad paired-end delivery remain incomplete; R2/R3 remain required.

@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from delivery_core import SCHEMA, GateError, expected_file_facts, expansion_gate, parse_resolved_sets, reconcile_files, validate_approved, write_execution_input
+from run_summary import write_run_summary
 
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
@@ -362,6 +363,7 @@ def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     if branches: write_tsv(manifests/"branch_delivery.tsv",list(branches[0]),branches)
     observations=ctx.observations or [{"schema_version":SCHEMA,"component":"runtime_probe","expected":"COMPLETE","observed":"NOT_COMPLETED","executable_path":"","probe_exit_code":"","sanitized_raw_evidence":""}]
     write_tsv(manifests/"configuration_snapshot.tsv",list(observations[0]),observations)
+    write_run_summary(ctx.candidate, ctx.identity)
 
 
 def verify_boundary(root):
@@ -442,7 +444,6 @@ class DeliveryController:
                 if formal_state!=SUCCESS or formal_delivered!=ctx.approved["srrs"]: raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
                 ctx.candidate=ctx.formal; ctx.stages["publication_state"]=SUCCESS
                 persist_status(ctx,SUCCESS,[],file_rows=formal_rows)
-                (ctx.formal/"README.md").write_text(f"# {ctx.gse} raw sequencing delivery\n\nValidated {SCHEMA} delivery. Checks are technical integrity checks, not scientific QC.\n")
                 self._inventory(ctx,formal_rows)
             except Exception as error:
                 reasons=["POST_PUBLICATION_VERIFICATION_FAILED"]

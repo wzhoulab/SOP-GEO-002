@@ -113,6 +113,8 @@ make_sample_metadata <- function(evidence, gse_accession, roster, series_summary
       sra_relation = paste(sra_relations, collapse = " | "),
       assessment_scope = "GEO_METADATA_ONLY",
       eligibility_state = assessment$eligibility_state,
+      eligibility_reason_code = assessment$eligibility_reason_code,
+      eligibility_explanation = assessment$eligibility_explanation,
       bulk_assessment = assessment$bulk_assessment,
       rnaseq_assessment = assessment$rnaseq_assessment,
       coverage_assessment = assessment$coverage_assessment,
@@ -128,6 +130,22 @@ make_sample_metadata <- function(evidence, gse_accession, roster, series_summary
 
 write_tsv <- function(data, path) {
   utils::write.table(data, file = path, sep = "\t", quote = TRUE, row.names = FALSE, col.names = TRUE, na = "", fileEncoding = "UTF-8")
+}
+
+aggregate_gse_eligibility <- function(states, roster_reasons = character()) {
+  allowed <- c("ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED")
+  if (any(!states %in% allowed)) stop("Invalid GSM eligibility state", call. = FALSE)
+  counts <- c(ELIGIBLE = 0L, NOT_ELIGIBLE = 0L, REVIEW_REQUIRED = 0L)
+  if (length(states)) counts[] <- as.integer(table(factor(states, levels = names(counts))))
+  reasons <- roster_reasons
+  if (!length(roster_reasons) && counts[["REVIEW_REQUIRED"]] > 0L) {
+    reasons <- c(reasons, "ELIGIBILITY_REVIEW_REQUIRED")
+  }
+  if (!length(roster_reasons) && counts[["ELIGIBLE"]] == 0L && counts[["REVIEW_REQUIRED"]] == 0L) {
+    reasons <- c(reasons, "NO_ELIGIBLE_GSM", "OUTSIDE_SUPPORTED_ASSAY_SCOPE")
+  }
+  reasons <- sort(unique(reasons))
+  list(counts = counts, run_result = if (length(reasons)) "STOPPED_FOR_REVIEW" else "SUCCESS", reason_codes = reasons)
 }
 
 discover_geo <- function(gse_accession, outdir) {
@@ -163,12 +181,14 @@ discover_geo <- function(gse_accession, outdir) {
     data.frame()
   }
 
-  counts <- c(ELIGIBLE = 0L, NOT_ELIGIBLE = 0L, REVIEW_REQUIRED = 0L)
-  if (nrow(sample_metadata)) {
-    observed <- table(factor(sample_metadata$eligibility_state, levels = names(counts)))
-    counts[] <- as.integer(observed)
-  }
-  run_result <- if (!sets_equal || !valid_accessions || !no_duplicates) "STOPPED_FOR_REVIEW" else "SUCCESS"
+  roster_reasons <- character()
+  if (!sets_equal) roster_reasons <- c(roster_reasons, "GSM_ROSTER_SET_MISMATCH")
+  if (!valid_accessions) roster_reasons <- c(roster_reasons, "INVALID_GSM_ACCESSION")
+  if (!no_duplicates) roster_reasons <- c(roster_reasons, "DUPLICATE_GSM_ROSTER_ENTRY")
+  aggregation <- aggregate_gse_eligibility(sample_metadata$eligibility_state, roster_reasons)
+  counts <- aggregation$counts
+  reasons <- aggregation$reason_codes
+  run_result <- aggregation$run_result
   source_url <- sprintf("https://ftp.ncbi.nlm.nih.gov/geo/series/%snnn/%s/soft/%s_family.soft.gz", substr(gse_accession, 1L, nchar(gse_accession) - 3L), gse_accession, gse_accession)
 
   summary <- data.frame(
@@ -189,6 +209,7 @@ discover_geo <- function(gse_accession, outdir) {
     not_eligible_count = counts[["NOT_ELIGIBLE"]],
     review_required_count = counts[["REVIEW_REQUIRED"]],
     run_result = run_result,
+    reason_codes = paste(reasons, collapse = ";"),
     r_version = as.character(getRversion()),
     geoquery_version = as.character(utils::packageVersion("GEOquery")),
     biobase_version = as.character(utils::packageVersion("Biobase")),
@@ -199,6 +220,5 @@ discover_geo <- function(gse_accession, outdir) {
   if (nrow(sample_metadata)) write_tsv(sample_metadata, file.path(outdir, "sample_metadata.tsv"))
   write_tsv(summary, file.path(outdir, "discovery_summary.tsv"))
 
-  if (run_result != "SUCCESS") stop("GSM roster completeness checks failed; see discovery_summary.tsv", call. = FALSE)
   invisible(list(summary = summary, sample_metadata = sample_metadata, evidence = parsed$evidence))
 }

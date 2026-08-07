@@ -151,4 +151,4 @@ The delivery controller now observes and exact-matches the selected versions and
 - The `conda` profile was tested because no container runtime was present. No container profile was tested.
 - The committed fixtures are reviewable accession lists, not a user-facing input contract or a control-layer implementation.
 - The selected versions do not waive the requirement to use `-r 1.12.0` on every fetchngs invocation.
-- The execution-time expansion behavior is an architecture blocker until the future control layer enforces exact set reconciliation. No such control-layer code is part of this change.
+- At probe time, execution-time expansion was an architecture blocker because this historical probe change did not yet contain the control layer. The current implementation now enforces approved/resolved exact-set equality before download; the historical probe evidence itself is unchanged.

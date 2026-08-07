@@ -10,6 +10,10 @@ The accepted Issue #4 controller enforces observed runtime/revision gates, typed
 
 Phase II-A now has a branch-wise one-SRX-to-multiple-SRR topology contract, policy-neutral run/file-fact summaries, independent hash-verified ENA/fetchngs file-fact reconciliation, SE/PE acceptance fixtures, and a provenance-gated maintainer-only metadata validation boundary. Multiple complete approved GSM branches may coexist in one GSE; live download remains separately authorized.
 
+Stage R1 consolidates the active v0.1 scientific/product contract. Eligibility is decided per GSM for conventional, fragmented, short-read bulk RNA-seq. A complete roster containing `ELIGIBLE` and explicitly `NOT_ELIGIBLE` GSMs may proceed with only eligible objects in the approved population; excluded GSMs remain auditable and are not partial delivery. Any `REVIEW_REQUIRED` GSM stops before approved-set freeze, and a roster with no eligible GSM stops as outside the supported assay scope. `SINGLE` and `PAIRED` are layout facts, not assay eligibility states, and may coexist without creating an assay conflict.
+
+Every discovery, identity, stopped, failed, or delivery result has a machine-derived `run_summary.tsv` and concise `README.md`. Only a complete reconciled delivery with successful publication says `Final data ready: YES`; metadata success never does. Generalized formal partial delivery is deferred beyond v0.1.
+
 ## Input and intended output
 
 The only user input is a single GSE accession. The intended output is the in-scope raw short-read bulk RNA-seq files together with identity, provenance, parameters, versions, status, limitations, and machine-readable records.
@@ -21,13 +25,17 @@ This SOP does not perform trimming, quality control, alignment, quantification, 
 ```text
 single GSE
 → complete GSM roster
-→ minimal object-level eligibility
+→ per-GSM eligibility and complete-roster aggregation
 → GSE–GSM–SRX–SRR identity graph
 → frozen approved accession set
 → fetchngs execution
 → delivered files
 → minimal manifests
 ```
+
+## v0.1 boundary
+
+The current validated/reference platform is the accepted WSL2/Linux x86_64 Conda environment. macOS, native Windows, and broad cross-host support are not established. A standalone Doctor, Methods generator, and polished installation/interaction UX are not part of v0.1; polished UX is deferred to a later pre-v1.0 minor. R1 does not establish v0.1 release readiness: R2 paired-end delivery/accounting hardening and R3 final release consolidation remain required.
 
 ## Documentation
 

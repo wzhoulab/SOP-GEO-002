@@ -37,6 +37,8 @@ repeated_strategy <- assess_eligibility(strategy_fields)
 stopifnot(
   identical(repeated_strategy$rnaseq_assessment, "POSITIVE"),
   identical(repeated_strategy$eligibility_state, "ELIGIBLE"),
+  identical(repeated_strategy$eligibility_reason_code, "TARGET_ASSAY_CONFIRMED"),
+  nzchar(repeated_strategy$eligibility_explanation),
   grepl("RNA-Seq \\| RNA-Seq", repeated_strategy$supporting_evidence)
 )
 
@@ -45,8 +47,24 @@ conflicting_strategy <- assess_eligibility(strategy_fields)
 stopifnot(
   identical(conflicting_strategy$rnaseq_assessment, "CONFLICT"),
   identical(conflicting_strategy$eligibility_state, "REVIEW_REQUIRED"),
+  identical(conflicting_strategy$eligibility_reason_code, "ELIGIBILITY_EVIDENCE_CONFLICT"),
   "library_strategy" %in% strsplit(conflicting_strategy$conflicting_evidence_fields, ";", fixed = TRUE)[[1L]],
   grepl("RNA-Seq \\| ChIP-Seq", conflicting_strategy$supporting_evidence)
+)
+
+all_eligible <- aggregate_gse_eligibility(c("ELIGIBLE", "ELIGIBLE"))
+mixed_explicit <- aggregate_gse_eligibility(c("ELIGIBLE", "NOT_ELIGIBLE"))
+unresolved <- aggregate_gse_eligibility(c("ELIGIBLE", "REVIEW_REQUIRED"))
+zero_eligible <- aggregate_gse_eligibility(c("NOT_ELIGIBLE", "NOT_ELIGIBLE"))
+stopifnot(
+  identical(all_eligible$run_result, "SUCCESS"),
+  all_eligible$counts[["ELIGIBLE"]] == 2L,
+  identical(mixed_explicit$run_result, "SUCCESS"),
+  mixed_explicit$counts[["NOT_ELIGIBLE"]] == 1L,
+  identical(unresolved$run_result, "STOPPED_FOR_REVIEW"),
+  identical(unresolved$reason_codes, "ELIGIBILITY_REVIEW_REQUIRED"),
+  identical(zero_eligible$run_result, "STOPPED_FOR_REVIEW"),
+  all(c("NO_ELIGIBLE_GSM", "OUTSIDE_SUPPORTED_ASSAY_SCOPE") %in% zero_eligible$reason_codes)
 )
 
 fixture <- utils::read.delim(file.path(root, "tests", "fixtures", "eligibility_cases.tsv"), sep = "\t", quote = "", check.names = FALSE, stringsAsFactors = FALSE)
@@ -74,3 +92,4 @@ if (!identical(observed, fixture$expected_state)) {
 
 cat(sprintf("PASS: %d offline eligibility cases\n", nrow(fixture)))
 cat("PASS: 2 repeated library strategy cases\n")
+cat("PASS: 4 GSE-level eligibility aggregation cases\n")

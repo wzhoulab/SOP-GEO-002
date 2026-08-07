@@ -50,11 +50,11 @@ The implementation also rejects malformed GSM accessions or duplicates in any so
 
 ## Output
 
-`sample_metadata.tsv` contains one row per GSM with `schema_version`, GSE/GSM identity, title, source, organism, sample type, extracted molecule, library fields, instrument, GPL, the unparsed GEO SRA relation, assessment scope, dimension results, eligibility, supporting evidence, missing evidence, and conflicting evidence.
+`sample_metadata.tsv` contains one row per GSM with `schema_version`, GSE/GSM identity, title, source, organism, sample type, extracted molecule, library fields, instrument, GPL, the unparsed GEO SRA relation, assessment scope, dimension results, eligibility, stable eligibility reason code, concise explanation, supporting evidence, missing evidence, and conflicting evidence.
 
 `metadata_evidence.tsv` is the lossless long-form sample evidence table. Each raw `!Sample_*` line is a separate row with its GSM, exact field name, within-field occurrence, global record order, and original value. Repeated characteristics and relations are not collapsed in this table.
 
-`discovery_summary.tsv` records retrieval UTC, source URL/file, all three roster counts and pairwise equality checks, duplicate/format checks, eligibility counts, top-level result, and actual R/GEOquery/Biobase versions.
+`discovery_summary.tsv` records retrieval UTC, source URL/file, all three roster counts and pairwise equality checks, duplicate/format checks, eligibility counts, top-level result, reason codes, and actual R/GEOquery/Biobase versions. `run_summary.tsv` and `README.md` project those machine facts for a routine user and never reclassify a GSM.
 
 ## Minimum eligibility rules
 
@@ -72,6 +72,14 @@ Overall results are limited to:
 - `REVIEW_REQUIRED`: any missing or conflicting necessary evidence.
 
 Conflicts take precedence over a negative classification. `strandedness = UNKNOWN` and FFPE status are not exclusion rules. Series text is stored as context but is never used by the eligibility function; consequently incidental Series discussion of single-cell work cannot override GSM assay facts. Public download availability is not assessed.
+
+## Complete-roster aggregation
+
+- One or more `ELIGIBLE` GSMs with zero `REVIEW_REQUIRED` GSMs may proceed. Any explicit `NOT_ELIGIBLE` GSM remains in metadata and audit output but does not enter the approved population.
+- Any `REVIEW_REQUIRED` GSM produces `STOPPED_FOR_REVIEW` before identity resolution or approved-set freeze. It is never silently skipped or converted to another state.
+- Zero eligible and zero unresolved GSMs produces `STOPPED_FOR_REVIEW` with `NO_ELIGIBLE_GSM` and `OUTSIDE_SUPPORTED_ASSAY_SCOPE`; this is a scientific/product stop, not technical `FAILURE`.
+
+An explicit scope exclusion occurs before approval and therefore is not partial delivery. Layout is resolved later as an SRR fact and does not participate in this assay classifier.
 
 ## Validation evidence
 
@@ -104,3 +112,4 @@ The Series summary says the study results will be integrated with single-cell RN
 - GEO SRA relation strings are preserved but not parsed.
 - The GEO discovery module does not parse SRX–SRR identity; the separate identity resolver consumes its evidence only after the GSM exact-set gate succeeds.
 - No sequencing availability or delivery claim is made.
+- Current runtime validation is limited to the accepted WSL2/Linux reference environment. R1 is not release readiness; R2/R3 remain required.

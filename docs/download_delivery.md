@@ -30,6 +30,8 @@ Candidate manifests cannot claim publication or top-level success. After candida
 
 Top-level states remain `SUCCESS`, `STOPPED_FOR_REVIEW`, and `FAILURE`, with process exits 0, 2, and 1 respectively. Set expansion/subset and delivered-set extra/missing are review stops. Runtime, command, parsing, disk, MD5, byte, gzip, and publication failures are technical failures. Before any non-success exit, the controller writes workflow, accession, and configuration evidence when possible. MD5, byte-size, and gzip failures remain attached to the approved SRR row as `delivery_state=FAILED`, `checksum_verification_state=FAIL`, and an exact reason code; a physically observed failed file is not counted as successfully delivered.
 
+Scope exclusions are not delivery deficits: a `NOT_ELIGIBLE` GSM is excluded before the approved population freezes and was never expected. Partial delivery begins only after an eligible GSM/SRX/SRR is approved and expected but is not delivered completely. v0.1 has complete-delivery-only `SUCCESS`; generalized formal partial delivery is deferred.
+
 Every physical FASTQ is enumerated in deterministic root-relative path order. The root-relative path is its audit identity; basename is used only to match an expected file fact. Expected basenames must be globally unique. If one expected basename matches multiple physical paths, reconciliation records `AMBIGUOUS_FASTQ_BASENAME`, retains every candidate path as a separate negative object, and stops for review without selecting a delivery.
 
 Extra objects receive one explicit WITHHELD row per physical path with blank GSM/SRX/eligibility fields rather than fabricated identity. This remains true when the parsed SRR is approved or when several extras parse to the same SRR: the canonical approved row counts only `EXPECTED_OBJECT` records, while every `NEGATIVE_OBJECT` retains its own `negative_object_basename` and `negative_object_relative_path`. A basename contributes `srr_accession` only when exactly one uppercase `SRR[0-9]+` token is present and neither side touches any ASCII letter or digit; underscore, hyphen, and dot are valid separators. Zero, repeated, or multiple tokens keep a blank SRR identity. Approved missing objects retain their accepted identity row.
@@ -38,7 +40,9 @@ Before preflight, the controller probes the absolute Nextflow, Java, Conda, Pyth
 
 ## Minimal schemas
 
-All TSV outputs use `schema_version = 0.1.0-dev`. `workflow_manifest.tsv` records stage states and totals; `accession_manifest.tsv` keeps identity and delivery dimensions separate; `configuration_snapshot.tsv` is allowlisted; and `artifact_inventory.tsv` records formal artifacts in deterministic path order. The inventory intentionally excludes itself to avoid a self-referential hash contract.
+All TSV outputs use `schema_version = 0.1.0-dev`. `workflow_manifest.tsv` records stage states and totals; `accession_manifest.tsv` keeps eligibility, scope, layout, identity, and delivery dimensions separate; `configuration_snapshot.tsv` is allowlisted; and `artifact_inventory.tsv` records formal artifacts in deterministic path order. The inventory intentionally excludes itself to avoid a self-referential hash contract.
+
+`09_manifest/run_summary.tsv` and the top-level `README.md` are generated from the workflow, accession, identity-summary, and sample-metadata facts. They report eligibility counts and affected GSMs, approved GSM/SRX/SRR and layout/FASTQ expectations, authorization, actual delivery, integrity/reconciliation/publication states, and one unambiguous final readiness answer. The summary rejects inconsistent machine `SUCCESS`; it does not independently classify eligibility or recalculate an alternative approved set.
 
 ## First live delivery
 
@@ -49,3 +53,5 @@ The existing formal `GSE148465` project was subsequently re-audited read-only fr
 The bounded Phase II-B2 delivery used fresh `GSE18156` identity and metadata evidence. Four approved SRRs across two legal two-SRR branches produced four independent SINGLE-end FASTQ files totaling `1,314,923,485` bytes. Approved, execution, metadata, full-run, delivered, artifact-inventory, and branch sets were equal; every remote MD5, local MD5, byte count, SHA-256, and gzip check passed; all trace attempts were one and `retriesCount` was zero. Atomic no-clobber publication completed as `GSE18156`. This is a bounded Issue #5 capability result, not Issue closure or a general partial/mixed-assay delivery claim.
 
 Phase II-A adds a separate maintainer-only metadata validation boundary and policy-neutral run/file-fact summaries; see [Phase II validation](phase_ii_multi_srr.md). That boundary never enters this full download/publication controller and cannot record delivery success.
+
+Both target layouts are scientifically in scope, and mixed SINGLE/PAIRED identity facts are representable. Accepted real formal delivery remains SINGLE-end; full paired-end branch/accounting validation belongs to R2. R1 does not establish v0.1 release readiness or cross-host support. Doctor and Methods generation are not part of v0.1; polished installation/interaction UX is deferred to a later pre-v1.0 minor.

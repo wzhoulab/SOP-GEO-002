@@ -38,8 +38,9 @@ SUMMARY_FIELDS = [
     "gsm_count", "srx_count", "srr_count", "eligible_count", "excluded_count", "review_count",
     "confirmed_identity_count", "conflict_identity_count", "missing_identity_count",
     "file_facts_present_count", "file_facts_absent_count", "availability_unknown_count", "availability_conflict_count",
-    "approved_srr_count", "approved_set_sha256", "all_geo_sra_srx_sets_equal", "all_sra_ena_srr_sets_equal",
-    "top_level_result", "failure_reason", "r_runtime", "python_runtime", "geoquery_version", "biobase_version",
+    "approved_gsm_count", "approved_srx_count", "approved_srr_count", "approved_population_frozen", "approved_set_sha256",
+    "layout_summary", "expected_fastq_count", "all_geo_sra_srx_sets_equal", "all_sra_ena_srr_sets_equal",
+    "top_level_result", "reason_codes", "failure_reason", "r_runtime", "python_runtime", "geoquery_version", "biobase_version",
     "http_library", "xml_library", "csv_library",
 ]
 
@@ -276,6 +277,7 @@ def resolve(gse, outdir):
     sra_srr_by_srx = defaultdict(list)
     ena_srr_by_srx = defaultdict(list)
     availability_by_srx = defaultdict(dict)
+    layouts_by_srx = defaultdict(lambda: defaultdict(set))
 
     source_relative = discovery[0]["source_file"]
     source_file = outdir / source_relative
@@ -359,6 +361,9 @@ def resolve(gse, outdir):
             srr = row.get("run_accession", "").strip()
             ena_srr_by_srx[actual_srx].append(srr)
             availability_by_srx[actual_srx][srr] = row_states.get(srr, "UNKNOWN")
+            layout = row.get("library_layout", "").strip().upper()
+            if layout:
+                layouts_by_srx[actual_srx][srr].add(layout)
             edges.append(edge_row("SRX", actual_srx, "HAS_RUN", "SRR", srr, "ENA", ena_rel, f"read_run row {row_index}", row_index, "SUPPORTED"))
             for field_index, field_name in enumerate(ENA_FIELDS, start=1):
                 identity_evidence.append(request_evidence("ENA", requested_srx, ena_url, retrieved, ena_rel, ena_data, status, "SRR", srr, field_name, f"{row_index}.{field_index}", row.get(field_name, "")))
@@ -369,11 +374,16 @@ def resolve(gse, outdir):
         samples.append({"gsm": gsm, "eligibility": row["eligibility_state"], "geo_srx": geo_srx_by_gsm[gsm], "sra_srx": sra_srx_by_gsm[gsm]})
     experiments = {}
     for srx in sorted(set(all_srx) | set(sra_srr_by_srx) | set(ena_srr_by_srx)):
-        experiments[srx] = {"sra_srr": sra_srr_by_srx[srx], "ena_srr": ena_srr_by_srx[srx], "availability": availability_by_srx[srx]}
+        experiments[srx] = {
+            "sra_srr": sra_srr_by_srx[srx],
+            "ena_srr": ena_srr_by_srx[srx],
+            "availability": availability_by_srx[srx],
+            "layouts": {srr: ";".join(sorted(values)) for srr, values in layouts_by_srx[srx].items()},
+        }
 
     result = reconcile_identity(gse, samples, experiments)
     write_outputs(outdir, gse, samples_meta, result, edges, identity_evidence, retrieval_started)
-    return 0
+    return 0 if result["top_level_result"] == "SUCCESS" else 2
 
 
 def edge_row(source_type, source, relation, target_type, target, system, evidence_file, record, occurrence, state):
@@ -415,13 +425,15 @@ def build_node_rows(gse, result, edges):
 
 
 def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_started):
-    approved_content = approved_bytes(result["approved_srrs"])
-    approved_path = outdir / "approved_srrs.txt"
-    approved_path.write_bytes(approved_content)
-    approved_hash = approved_sha256(result["approved_srrs"])
-    (outdir / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n", encoding="ascii", newline="\n")
+    approved_hash = ""
+    if result["approved_population_frozen"]:
+        approved_content = approved_bytes(result["approved_srrs"])
+        approved_path = outdir / "approved_srrs.txt"
+        approved_path.write_bytes(approved_content)
+        approved_hash = approved_sha256(result["approved_srrs"])
+        (outdir / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n", encoding="ascii", newline="\n")
 
-    manifest_fields = ["schema_version", "gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "gsm_srx_equality", "sra_ena_srr_equality", "identity_state", "availability_state", "approval_state", "reason_codes"]
+    manifest_fields = ["schema_version", "gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "scope_disposition", "gsm_srx_equality", "sra_ena_srr_equality", "identity_state", "availability_state", "library_layout", "approval_state", "reason_codes"]
     manifest_rows = [dict(row, schema_version=SCHEMA) for row in result["manifest"]]
     write_tsv(outdir / "accession_manifest.tsv", manifest_fields, manifest_rows)
 
@@ -451,17 +463,28 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
             availability_counts[row["availability_state"]] += 1
     gsm_equal = all(record["equality"] == "EQUAL" for record in result["gsm_results"].values())
     srx_equal = all(record["equality"] == "EQUAL" for record in result["srx_results"].values())
+    approved_rows = [row for row in manifest_rows if row["approval_state"] == "APPROVED"]
+    approved_gsms = sorted({row["gsm_accession"] for row in approved_rows})
+    approved_srxs = sorted({row["srx_accession"] for row in approved_rows})
+    layout_counts = defaultdict(int)
+    for row in approved_rows:
+        layout_counts[row.get("library_layout", "") or "UNKNOWN"] += 1
+    layout_summary = ";".join(f"{layout}={layout_counts[layout]}" for layout in ("SINGLE", "PAIRED", "UNKNOWN") if layout_counts[layout])
+    known_layouts = [row.get("library_layout", "") for row in approved_rows]
+    expected_fastq_count = sum(1 if layout == "SINGLE" else 2 for layout in known_layouts) if all(layout in {"SINGLE", "PAIRED"} for layout in known_layouts) else ""
     summary = [{
         "schema_version": SCHEMA, "identity_schema_version": SCHEMA, "gse_accession": gse,
-        "retrieval_utc": retrieval_started, "approved_set_generated_utc": utc_now(),
+        "retrieval_utc": retrieval_started, "approved_set_generated_utc": utc_now() if result["approved_population_frozen"] else "",
         "gsm_count": len(result["gsm_results"]), "srx_count": len(result["srx_results"]), "srr_count": len(srrs),
         "eligible_count": assay_counts["ELIGIBLE"], "excluded_count": assay_counts["NOT_ELIGIBLE"], "review_count": assay_counts["REVIEW_REQUIRED"],
         "confirmed_identity_count": identity_counts["CONFIRMED"], "conflict_identity_count": identity_counts["CONFLICT"], "missing_identity_count": identity_counts["MISSING"],
         "file_facts_present_count": availability_counts["FILE_FACTS_PRESENT"], "file_facts_absent_count": availability_counts["FILE_FACTS_ABSENT"],
         "availability_unknown_count": availability_counts["UNKNOWN"], "availability_conflict_count": availability_counts["CONFLICT"],
-        "approved_srr_count": len(result["approved_srrs"]), "approved_set_sha256": approved_hash,
+        "approved_gsm_count": len(approved_gsms), "approved_srx_count": len(approved_srxs),
+        "approved_srr_count": len(result["approved_srrs"]), "approved_population_frozen": str(result["approved_population_frozen"]).upper(), "approved_set_sha256": approved_hash,
+        "layout_summary": layout_summary, "expected_fastq_count": expected_fastq_count,
         "all_geo_sra_srx_sets_equal": str(gsm_equal).upper(), "all_sra_ena_srr_sets_equal": str(srx_equal).upper(),
-        "top_level_result": result["top_level_result"], "failure_reason": "", "r_runtime": os.environ.get("SOP_GEO_002_R_VERSION", "UNKNOWN"),
+        "top_level_result": result["top_level_result"], "reason_codes": ";".join(result["reason_codes"]), "failure_reason": "", "r_runtime": os.environ.get("SOP_GEO_002_R_VERSION", "UNKNOWN"),
         "python_runtime": platform.python_version(), "geoquery_version": os.environ.get("SOP_GEO_002_GEOQUERY_VERSION", "UNKNOWN"),
         "biobase_version": os.environ.get("SOP_GEO_002_BIOBASE_VERSION", "UNKNOWN"), "http_library": "Python urllib.request stdlib",
         "xml_library": "Python xml.etree.ElementTree stdlib", "csv_library": "Python csv stdlib",
@@ -478,18 +501,23 @@ if __name__ == "__main__":
             gse = raw_args[raw_args.index("--gse") + 1].strip().upper() if "--gse" in raw_args else ""
             outdir = pathlib.Path(raw_args[raw_args.index("--outdir") + 1]).resolve() if "--outdir" in raw_args else None
             if outdir is not None and outdir.is_dir():
+                retained_samples = read_tsv(outdir / "sample_metadata.tsv") if (outdir / "sample_metadata.tsv").is_file() else []
+                retained_counts = defaultdict(int)
+                for row in retained_samples:
+                    retained_counts[row.get("eligibility_state", "")] += 1
                 write_tsv(
                     outdir / "identity_summary.tsv",
                     SUMMARY_FIELDS,
                     [{
                         "schema_version": SCHEMA, "identity_schema_version": SCHEMA, "gse_accession": gse,
-                        "retrieval_utc": utc_now(), "approved_set_generated_utc": "", "gsm_count": 0, "srx_count": 0,
-                        "srr_count": 0, "eligible_count": 0, "excluded_count": 0, "review_count": 0,
+                        "retrieval_utc": utc_now(), "approved_set_generated_utc": "", "gsm_count": len(retained_samples), "srx_count": 0,
+                        "srr_count": 0, "eligible_count": retained_counts["ELIGIBLE"], "excluded_count": retained_counts["NOT_ELIGIBLE"], "review_count": retained_counts["REVIEW_REQUIRED"],
                         "confirmed_identity_count": 0, "conflict_identity_count": 0, "missing_identity_count": 0,
                         "file_facts_present_count": 0, "file_facts_absent_count": 0, "availability_unknown_count": 0,
-                        "availability_conflict_count": 0, "approved_srr_count": 0,
-                        "approved_set_sha256": hashlib.sha256(b"").hexdigest(), "all_geo_sra_srx_sets_equal": "FALSE",
-                        "all_sra_ena_srr_sets_equal": "FALSE", "top_level_result": "FAILURE", "failure_reason": str(error),
+                        "availability_conflict_count": 0, "approved_gsm_count": 0, "approved_srx_count": 0, "approved_srr_count": 0,
+                        "approved_population_frozen": "FALSE", "approved_set_sha256": "", "layout_summary": "", "expected_fastq_count": "",
+                        "all_geo_sra_srx_sets_equal": "FALSE", "all_sra_ena_srr_sets_equal": "FALSE", "top_level_result": "FAILURE",
+                        "reason_codes": "IDENTITY_RESOLUTION_TECHNICAL_FAILURE", "failure_reason": str(error),
                         "r_runtime": os.environ.get("SOP_GEO_002_R_VERSION", "UNKNOWN"), "python_runtime": platform.python_version(),
                         "geoquery_version": os.environ.get("SOP_GEO_002_GEOQUERY_VERSION", "UNKNOWN"),
                         "biobase_version": os.environ.get("SOP_GEO_002_BIOBASE_VERSION", "UNKNOWN"),

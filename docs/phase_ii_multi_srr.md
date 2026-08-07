@@ -39,7 +39,7 @@ An accepted offline or metadata-only case has one or more complete approved GSM 
 - The workflow SRR count, expected physical-file count, expected bytes, delivered-file count, and delivered bytes retain separate meanings.
 - Differing source order must normalize to identical approved bytes and SHA-256.
 - Missing sibling, unexpected expansion, duplicate run metadata, missing PE mate, mixed layout, ambiguous basename, extra physical file, checksum mismatch, byte mismatch, or gzip failure cannot produce validation PASS.
-- Mixed-assay GSEs, non-approved GSE branches, generalized partial delivery, and hand omission of a legitimate branch are outside this bounded validation slice.
+- Mixed-assay validation, non-approved GSE branches, generalized partial delivery, and hand omission of a legitimate branch are outside this bounded Issue #5 validation slice. Under the later R1 global scientific contract, explicitly `NOT_ELIGIBLE` GSMs may coexist with eligible GSMs and remain auditable without becoming approved or partial delivery; that does not broaden this historical slice.
 
 SE=1 and PE=2 are acceptance conditions for this validation matrix only. A different valid public-data representation is outside this slice and is not globally declared unsupported.
 
@@ -91,4 +91,4 @@ Phase II-B2 exercised that later, explicitly authorized boundary for the bounded
 
 ## Stop conditions
 
-Stop without download when the candidate has mixed assays, an unisolatable multi-SRX sample, mixed layout, GEO/SRA/ENA disagreement, incomplete file facts, an unfrozen approved set, unexpected fetchngs expansion/subset, a missing required mate for this matrix, generalized partial-delivery requirements, or size/cardinality beyond the Issue gate. Any risk of touching the accepted `GSE148465` formal project or retained work also stops the task.
+For the bounded Issue #5 validation selector, stop without download when the candidate does not fit the uniform eligible-assay slice, has an unisolatable multi-SRX sample, has mixed layout, GEO/SRA/ENA disagreement, incomplete file facts, an unfrozen approved set, unexpected fetchngs expansion/subset, a missing required mate for this matrix, generalized partial-delivery requirements, or size/cardinality beyond the Issue gate. These slice stops are not global declarations that explicit scope exclusions or mixed layouts are assay conflicts. Any risk of touching the accepted `GSE148465` formal project or retained work also stops the task.

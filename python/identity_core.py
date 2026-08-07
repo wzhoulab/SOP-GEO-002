@@ -90,6 +90,7 @@ def reconcile_identity(gse, samples, experiments):
             "sra_srr": sra_set,
             "ena_srr": ena_set,
             "availability": dict(record.get("availability", {})),
+            "layouts": dict(record.get("layouts", {})),
         }
 
     conflicting_srrs = {srr for srr, parents in srr_claims.items() if len(parents) > 1}
@@ -98,6 +99,17 @@ def reconcile_identity(gse, samples, experiments):
             srx_results[srx]["state"] = "CONFLICT"
             srx_results[srx]["reasons"] = sorted(set(srx_results[srx]["reasons"] + ["SRR_MULTIPLE_SRX_PARENTS"]))
 
+    eligibility_counts = {state: 0 for state in ASSAY_STATES}
+    for sample in samples:
+        eligibility_counts[sample["eligibility"]] += 1
+    if eligibility_counts["REVIEW_REQUIRED"]:
+        eligibility_reasons = ["ELIGIBILITY_REVIEW_REQUIRED"]
+    elif not eligibility_counts["ELIGIBLE"]:
+        eligibility_reasons = ["NO_ELIGIBLE_GSM", "OUTSIDE_SUPPORTED_ASSAY_SCOPE"]
+    else:
+        eligibility_reasons = []
+    freeze_allowed = not eligibility_reasons
+
     manifest = []
     approved = set()
     for sample in sorted(samples, key=lambda item: item["gsm"]):
@@ -105,17 +117,18 @@ def reconcile_identity(gse, samples, experiments):
         gsm_result = gsm_results[gsm]
         srx_values = sorted(set(gsm_result["geo_srx"] + gsm_result["sra_srx"]))
         if not srx_values:
-            manifest.append(_manifest_row(gse, gsm, "", "", gsm_result, None, "UNKNOWN", "WITHHELD", gsm_result["reasons"]))
+            manifest.append(_manifest_row(gse, gsm, "", "", gsm_result, None, "UNKNOWN", "", "WITHHELD", gsm_result["reasons"] + eligibility_reasons))
             continue
         for srx in srx_values:
             srx_result = srx_results.get(srx)
             srr_values = sorted(set((srx_result or {}).get("sra_srr", []) + (srx_result or {}).get("ena_srr", [])))
             if not srr_values:
                 reasons = gsm_result["reasons"] + ((srx_result or {}).get("reasons", ["SRX_SRR_EVIDENCE_MISSING"]))
-                manifest.append(_manifest_row(gse, gsm, srx, "", gsm_result, srx_result, "UNKNOWN", "WITHHELD", reasons))
+                manifest.append(_manifest_row(gse, gsm, srx, "", gsm_result, srx_result, "UNKNOWN", "", "WITHHELD", reasons + eligibility_reasons))
                 continue
             for srr in srr_values:
                 availability = (srx_result or {}).get("availability", {}).get(srr, "UNKNOWN")
+                layout = (srx_result or {}).get("layouts", {}).get(srr, "").strip().upper()
                 if availability not in AVAILABILITY_STATES:
                     raise ValueError(f"invalid availability state: {availability}")
                 reasons = list(gsm_result["reasons"]) + list((srx_result or {}).get("reasons", []))
@@ -134,15 +147,20 @@ def reconcile_identity(gse, samples, experiments):
                 elif gsm_result["eligibility"] == "REVIEW_REQUIRED":
                     approval = "WITHHELD"
                     reasons.append("ASSAY_REVIEW_REQUIRED")
-                elif identity_confirmed:
+                elif identity_confirmed and freeze_allowed:
                     approval = "APPROVED"
                     approved.add(srr)
                 else:
                     approval = "WITHHELD"
-                manifest.append(_manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, approval, reasons))
+                    if identity_confirmed and not freeze_allowed:
+                        reasons.extend(eligibility_reasons)
+                manifest.append(_manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, layout, approval, reasons))
 
     approved_list = sorted(approved)
-    top_level_result = "SUCCESS" if approved_list else "STOPPED_FOR_REVIEW"
+    top_level_result = "SUCCESS" if freeze_allowed and approved_list else "STOPPED_FOR_REVIEW"
+    top_level_reasons = list(eligibility_reasons)
+    if freeze_allowed and not approved_list:
+        top_level_reasons.append("APPROVED_SET_EMPTY")
     return {
         "gse": gse,
         "gsm_results": gsm_results,
@@ -151,11 +169,13 @@ def reconcile_identity(gse, samples, experiments):
         "conflicting_srrs": sorted(conflicting_srrs),
         "manifest": manifest,
         "approved_srrs": approved_list,
+        "approved_population_frozen": freeze_allowed and bool(approved_list),
         "top_level_result": top_level_result,
+        "reason_codes": sorted(set(top_level_reasons)),
     }
 
 
-def _manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, approval, reasons):
+def _manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, layout, approval, reasons):
     srx_state = (srx_result or {}).get("state", "MISSING")
     if gsm_result["state"] == "CONFLICT" or srx_state == "CONFLICT":
         identity_state = "CONFLICT"
@@ -169,10 +189,12 @@ def _manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, appr
         "srx_accession": srx,
         "srr_accession": srr,
         "assay_eligibility": gsm_result["eligibility"],
+        "scope_disposition": "SCOPE_EXCLUDED" if gsm_result["eligibility"] == "NOT_ELIGIBLE" else "UNRESOLVED" if gsm_result["eligibility"] == "REVIEW_REQUIRED" else "IN_SCOPE",
         "gsm_srx_equality": gsm_result["equality"],
         "sra_ena_srr_equality": (srx_result or {}).get("equality", "MISSING"),
         "identity_state": identity_state,
         "availability_state": availability,
+        "library_layout": layout,
         "approval_state": approval,
         "reason_codes": ";".join(sorted(set(reason for reason in reasons if reason))),
     }

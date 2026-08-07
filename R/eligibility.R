@@ -21,7 +21,7 @@ assess_eligibility <- function(sample_fields, series_context = "") {
   field <- function(name) normalize_text(sample_fields[[name]] %||% character())
 
   single_cell_terms <- c("single[- ]cell", "single[- ]nucleus", "scrna[- ]?seq", "snrna[- ]?seq", "10x[[:space:]]+chromium", "drop[- ]?seq", "spatial transcript")
-  bulk_terms <- c("\bbulk\b", "cell line", "cellular rna", "[0-9]+x10[0-9]+ cells", "cells (were|was) seeded", "tissue homogen", "pooled cells")
+  bulk_terms <- c("\\bbulk\\b", "cell line", "cellular rna", "[0-9]+x10[0-9]+ cells", "cells (were|was) seeded", "tissue homogen", "pooled cells")
   bulk_positive <- has_pattern(object_text, bulk_terms)
   bulk_negative <- has_pattern(object_text, single_cell_terms)
   bulk <- assess_dimension(
@@ -83,12 +83,36 @@ assess_eligibility <- function(sample_fields, series_context = "") {
     "ELIGIBLE"
   }
 
+  eligibility_reason_code <- if (eligibility_state == "ELIGIBLE") {
+    "TARGET_ASSAY_CONFIRMED"
+  } else if (eligibility_state == "NOT_ELIGIBLE") {
+    "OUTSIDE_SUPPORTED_ASSAY_SCOPE"
+  } else if (any(states == "CONFLICT")) {
+    "ELIGIBILITY_EVIDENCE_CONFLICT"
+  } else {
+    "ELIGIBILITY_EVIDENCE_INCOMPLETE"
+  }
+  affected_dimensions <- if (eligibility_state == "NOT_ELIGIBLE") {
+    names(states)[states == "NEGATIVE"]
+  } else {
+    names(states)[states %in% c("MISSING", "CONFLICT")]
+  }
+  eligibility_explanation <- if (eligibility_state == "ELIGIBLE") {
+    "Positive GSM-level evidence supports all four target-assay dimensions."
+  } else if (eligibility_state == "NOT_ELIGIBLE") {
+    paste0("Authoritative GSM evidence places the object outside scope: ", paste(affected_dimensions, collapse = ", "), ".")
+  } else {
+    paste0("GSM eligibility requires review because evidence is unresolved for: ", paste(affected_dimensions, collapse = ", "), ".")
+  }
+
   evidence <- unlist(lapply(dimensions, `[[`, "evidence"), use.names = FALSE)
   missing <- unlist(lapply(dimensions, `[[`, "missing"), use.names = FALSE)
   conflicts <- unlist(lapply(dimensions, `[[`, "conflict"), use.names = FALSE)
 
   list(
     eligibility_state = eligibility_state,
+    eligibility_reason_code = eligibility_reason_code,
+    eligibility_explanation = eligibility_explanation,
     bulk_assessment = bulk$state,
     rnaseq_assessment = rnaseq$state,
     coverage_assessment = coverage$state,
