@@ -8,6 +8,7 @@ import csv
 import pathlib
 
 SCHEMA = "0.1.0-dev"
+PRODUCT_VERSION = "0.1.0"
 ELIGIBILITY_STATES = ("ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED")
 SUMMARY_FIELDS = [
     "schema_version", "gse_accession", "sop_version", "run_identifier", "run_mode",
@@ -266,7 +267,7 @@ def build_summary(root, identity_root=None):
     affected = sorted(set(value for value in affected if value))
     gse = controller.get("gse_accession", "")
     row = {
-        "schema_version": SCHEMA, "gse_accession": gse, "sop_version": SCHEMA,
+        "schema_version": SCHEMA, "gse_accession": gse, "sop_version": PRODUCT_VERSION,
         "run_identifier": run_identifier, "run_mode": mode,
         "total_gsm_count": counts["total"], "eligible_gsm_count": counts["eligible"],
         "not_eligible_gsm_count": counts["excluded"], "review_required_gsm_count": counts["review"],

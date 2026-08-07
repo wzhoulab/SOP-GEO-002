@@ -61,7 +61,7 @@ Requested fields include run, experiment, sample and study accessions; library s
 
 ## Evidence and schemas
 
-Every TSV has `schema_version = 0.1.0-dev`. This is a minimum identity schema, not the final manifest contract.
+Every TSV has the frozen machine-contract identifier `schema_version = 0.1.0-dev`. It is distinct from the `0.1.0` product version and does not report release status.
 
 - `source/sra/*.esearch.pageNNNN.json` and `source/sra/*.efetch.xml`: raw NCBI responses, including every deterministic ESearch page.
 - `source/ena/*.read_run.tsv`: raw ENA responses.
@@ -88,7 +88,7 @@ Source-set comparison (`EQUAL`, `NOT_EQUAL`, or `MISSING`) is stored separately 
 
 Availability remains independent. `FILE_FACTS_PRESENT`, `FILE_FACTS_ABSENT`, `UNKNOWN`, or `CONFLICT` never rewrites assay eligibility. Delivery remains an Issue #4 concern.
 
-ENA `library_layout` is propagated as a per-SRR fact. `SINGLE`, `PAIRED`, or a mixed layout roster does not alter GSM assay eligibility; physical FASTQ expectations remain separate from SRR count. Full paired-end delivery/accounting hardening remains R2 work.
+ENA `library_layout` is propagated as a per-SRR fact. `SINGLE`, `PAIRED`, or a mixed layout roster does not alter GSM assay eligibility; physical FASTQ expectations remain separate from SRR count. Paired-end delivery/accounting hardening is implemented and covered by offline/synthetic R2 evidence; real formal PE qualification remains an exact-candidate release gate.
 
 ## Frozen approved set
 
@@ -121,4 +121,4 @@ The top-level result was `SUCCESS`. No fetchngs/Nextflow process ran, no sequenc
 
 Offline tests cover one-to-one, multi-run, multi-experiment, duplicate evidence, both set-mismatch levels, localized isolation, assay exclusion/review, successful empty query versus network failure, independent availability, empty approved set, both parent-conflict directions, source-derived node provenance, mandatory conflict/missing reason codes, equality/identity separation, complete ESearch pagination, and deterministic approved bytes/hash. Live validation also requires all four evidence-backed GSE–GSM edges.
 
-The identity live test covers one small all-eligible GSE; the R1 mixed-assay aggregation evidence is deterministic/offline rather than broad real-world validation. Delivery and bounded multiple-SRR evidence are documented separately. Final release schemas and broad paired-end delivery remain incomplete; R2/R3 remain required.
+The identity live test covers one small all-eligible GSE; the R1 mixed-assay aggregation evidence is deterministic/offline rather than broad real-world validation. Delivery and bounded multiple-SRR evidence are documented separately. Broad real-world paired-end validation is not claimed; exact-candidate real PE qualification, independent review, and governance acceptance remain release gates.

@@ -13,7 +13,7 @@ parse_cli <- function(args) {
   if (sum(args == "--execute-download") > 1L) stop("--execute-download may be provided only once", call. = FALSE)
   args <- args[args != "--execute-download"]
   allowed <- c("--gse", "--outdir")
-  if (length(args) == 0L || length(args) %% 2L != 0L) stop("Usage: Rscript SOP_GEO_002_v0.1.0-dev.R --gse GSE<number> --outdir <path> [--execute-download]", call. = FALSE)
+  if (length(args) == 0L || length(args) %% 2L != 0L) stop("Usage: Rscript SOP_GEO_002_v0.1.0.R --gse GSE<number> --outdir <path> [--execute-download]", call. = FALSE)
   keys <- args[seq.int(1L, length(args), by = 2L)]
   values <- args[seq.int(2L, length(args), by = 2L)]
   if (any(!keys %in% allowed)) stop("Unknown argument: ", keys[which(!keys %in% allowed)[1L]], call. = FALSE)

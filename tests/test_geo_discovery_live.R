@@ -16,7 +16,7 @@ runs <- file.path(output_root, c("run1", "run2"))
 for (run in runs) {
   status <- system2(
     command = file.path(R.home("bin"), "Rscript"),
-    args = c(shQuote(file.path(root, "SOP_GEO_002_v0.1.0-dev.R")), "--gse", shQuote(" gse148465 "), "--outdir", shQuote(run)),
+    args = c(shQuote(file.path(root, "SOP_GEO_002_v0.1.0.R")), "--gse", shQuote(" gse148465 "), "--outdir", shQuote(run)),
     stdout = TRUE,
     stderr = TRUE
   )

@@ -21,7 +21,7 @@ The script reports missing packages and stops. It never installs R packages auto
 ## Input contract
 
 ```bash
-Rscript SOP_GEO_002_v0.1.0-dev.R \
+Rscript SOP_GEO_002_v0.1.0.R \
   --gse GSE148465 \
   --outdir <explicit-empty-output-directory>
 ```
@@ -112,4 +112,4 @@ The Series summary says the study results will be integrated with single-cell RN
 - GEO SRA relation strings are preserved but not parsed.
 - The GEO discovery module does not parse SRX–SRR identity; the separate identity resolver consumes its evidence only after the GSM exact-set gate succeeds.
 - No sequencing availability or delivery claim is made.
-- Current runtime validation is limited to the accepted WSL2/Linux reference environment. R1 is not release readiness; R2/R3 remain required.
+- Current runtime validation is limited to the accepted WSL2/Linux reference environment. Product version identity alone is not release readiness; exact-candidate qualification, independent review, and governance acceptance remain required.
