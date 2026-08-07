@@ -50,7 +50,7 @@ def identity(root, branches=None):
 def fetchngs_outputs(root, runs=(1,2), mutation=None):
     sheet = []
     for number in runs:
-        sheet.append({"run_accession":f"SRR{number}","library_layout":"SINGLE",
+        sheet.append({"run_accession":f"SRR{number}","experiment_accession":"SRX1","library_layout":"SINGLE",
                       "fastq_ftp":f"ftp://ftp.sra.ebi.ac.uk/vol1/SRR{number}.fastq.gz",
                       "fastq_md5":str(number)*32,"fastq_bytes":str(number*100),
                       "fastq_1":f"SRX1_SRR{number}.fastq.gz","fastq_2":""})
@@ -61,7 +61,9 @@ def fetchngs_outputs(root, runs=(1,2), mutation=None):
                                (root / "samplesheet/id_mappings.csv", ["run_accession"], [{"run_accession":f"SRR{x}"} for x in runs])):
         with path.open("w", newline="") as handle:
             writer=csv.DictWriter(handle, fields, lineterminator="\n"); writer.writeheader(); writer.writerows(rows)
-    write_tsv(root / "metadata/runs.runinfo.tsv", ["run_accession"], [{"run_accession":f"SRR{x}"} for x in runs])
+    runinfo_rows=[{"run_accession":f"SRR{x}"} for x in runs]
+    for number in runs:
+        write_tsv(root / f"metadata/SRR{number}.runinfo.tsv", ["run_accession"], runinfo_rows)
 
 
 class DownloadRunner:
@@ -82,11 +84,17 @@ class PreflightRunner:
         fetchngs_outputs(outdir, self.runs, self.mutation)
         trace=root/"logs/preflight.trace.txt"
         if self.trace_mode != "missing":
-            trace_rows=[{"name":f"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR{x})","status":"COMPLETED","attempt":"1"} for x in self.expected_runs]
+            trace_rows=[{"task_id":str(index),"hash":f"aa/{index}","native_id":str(100+index),"name":f"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR{x})","status":"COMPLETED","exit":"0","attempt":"1"} for index,x in enumerate(self.expected_runs,1)]
             if self.trace_mode=="duplicate": trace_rows.append(dict(trace_rows[0]))
             if self.trace_mode=="attempt": trace_rows[0]["attempt"]="2"
+            if self.trace_mode=="missing_attempt": trace_rows[0]["attempt"]=""
+            if self.trace_mode=="bad_attempt": trace_rows[0]["attempt"]="bad"
+            if self.trace_mode=="status": trace_rows[0]["status"]="FAILED"
+            if self.trace_mode=="missing_exit": trace_rows[0]["exit"]=""
+            if self.trace_mode=="bad_exit": trace_rows[0]["exit"]="NA"
+            if self.trace_mode=="nonzero_exit": trace_rows[0]["exit"]="1"
             if self.trace_mode=="malformed": trace_rows[0]["name"]="NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (bad)"
-            write_tsv(trace,["name","status","attempt"],trace_rows)
+            write_tsv(trace,["task_id","hash","native_id","name","status","exit","attempt"],trace_rows)
         return {"exit_code":0,"start_utc":"s","end_utc":"e","command":["nextflow","--skip_fastq_download"],"observations":[],"trace_path":trace}
 
 
@@ -174,7 +182,7 @@ mutations = {
  "count": lambda rows: rows[0].update(fastq_ftp=rows[0]["fastq_ftp"]+";ftp://ftp.sra.ebi.ac.uk/vol1/SRR1_2.fastq.gz",fastq_md5=rows[0]["fastq_md5"]+";"+"a"*32,fastq_bytes=rows[0]["fastq_bytes"]+";12")}
 for label,mutation in mutations.items():
     h,root,state,pre,download=run_case(mutation=mutation)
-    if label=="local_duplicate": assert state=="FAILURE",label
+    if label in {"layout","extra","local_missing","local_duplicate","count"}: assert state=="FAILURE",label
     else:
         assert state=="STOPPED_FOR_REVIEW",label
         assert any(row["comparison_state"]=="MISMATCH" for row in csv.DictReader((root/"file_fact_comparison.tsv").open(),delimiter="\t"))
@@ -186,9 +194,9 @@ fetched=[{"srr":"SRR1","library_layout":"SINGLE","remote_path":"ftp://ftp.sra.eb
 row=compare_file_facts(source,fetched)[0]; assert row["comparison_state"]=="MISMATCH" and "REMOTE_FILE_BASENAME_MISMATCH" in row["reason_codes"]
 with tempfile.TemporaryDirectory() as tmp:
     sheet=pathlib.Path(tmp)/"paired.csv"
-    fields=["run_accession","library_layout","fastq_ftp","fastq_md5","fastq_bytes","fastq_1","fastq_2"]
+    fields=["run_accession","experiment_accession","library_layout","fastq_ftp","fastq_md5","fastq_bytes","fastq_1","fastq_2"]
     with sheet.open("w",newline="") as handle:
-        writer=csv.DictWriter(handle,fields); writer.writeheader(); writer.writerow({"run_accession":"SRR1","library_layout":"PAIRED","fastq_ftp":"ftp://host/SRR1_1.fastq.gz;ftp://host/SRR1_2.fastq.gz","fastq_md5":"".join(["a"*32,";","b"*32]),"fastq_bytes":"10;20","fastq_1":"SRX1_SRR1_1.fastq.gz","fastq_2":"SRX1_SRR1_2.fastq.gz"})
+        writer=csv.DictWriter(handle,fields); writer.writeheader(); writer.writerow({"run_accession":"SRR1","experiment_accession":"SRX1","library_layout":"PAIRED","fastq_ftp":"ftp://host/SRR1_1.fastq.gz;ftp://host/SRR1_2.fastq.gz","fastq_md5":"".join(["a"*32,";","b"*32]),"fastq_bytes":"10;20","fastq_1":"SRX1_SRR1_1.fastq.gz","fastq_2":"SRX1_SRR1_2.fastq.gz"})
     paired=expected_file_facts(sheet)
     assert [row["remote_basename"] for row in paired]==["SRR1_1.fastq.gz","SRR1_2.fastq.gz"]
     assert [row["local_basename"] for row in paired]==["SRX1_SRR1_1.fastq.gz","SRX1_SRR1_2.fastq.gz"]
@@ -220,16 +228,15 @@ assert all((root/path).read_text()=="stale" for path in ("samplesheet/sampleshee
 # Trace cardinality is mandatory and any retry evidence is a technical failure.
 with tempfile.TemporaryDirectory() as tmp:
     trace=pathlib.Path(tmp)/"trace.tsv"
-    write_tsv(trace,["name","status","attempt"],[
-        {"name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR1)","status":"COMPLETED","attempt":"1"},
-        {"name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR2)","status":"COMPLETED","attempt":"1"}])
+    fields=["task_id","hash","native_id","name","status","exit","attempt"]
+    write_tsv(trace,fields,[
+        {"task_id":"1","hash":"aa/1","native_id":"101","name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR1)","status":"COMPLETED","exit":"0","attempt":"1"},
+        {"task_id":"2","hash":"aa/2","native_id":"102","name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR2)","status":"COMPLETED","exit":"0","attempt":"1"}])
     assert validate_no_task_retries(trace,["SRR1","SRR2"])==[("SRR1",1),("SRR2",1)]
-    legacy_trace=pathlib.Path(tmp)/"legacy-trace.tsv"
-    write_tsv(legacy_trace,["name","status"],[
-        {"name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR1)","status":"COMPLETED"},
-        {"name":"NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR2)","status":"COMPLETED"}])
-    assert validate_no_task_retries(legacy_trace,["SRR1","SRR2"])==[("SRR1",1),("SRR2",1)]
     for mode,reason in (("duplicate","FETCHNGS_TASK_RETRY_OBSERVED"),("attempt","FETCHNGS_TASK_RETRY_OBSERVED"),
+                        ("missing_attempt","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"),("bad_attempt","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"),
+                        ("status","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"),("missing_exit","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"),
+                        ("bad_exit","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"),("nonzero_exit","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"),
                         ("malformed","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"),("missing","FETCHNGS_TASK_TRACE_MISSING_OR_INVALID")):
         h,root,state,pre,download=run_case(trace_mode=mode)
         actual_reasons=read_one(root/"metadata_validation_summary.tsv")["reason_codes"]

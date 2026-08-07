@@ -31,7 +31,8 @@ def identity_fixture(root, values=("SRR1", "SRR2")):
 
 def fetch_outputs(root, sets):
     (root / "samplesheet").mkdir(parents=True); (root / "metadata").mkdir()
-    specs = [(root/"samplesheet/samplesheet.csv", ",", sets[0]), (root/"samplesheet/id_mappings.csv", ",", sets[1]), (root/"metadata/input.runinfo_ftp.tsv", "\t", sets[2])]
+    specs = [(root/"samplesheet/samplesheet.csv", ",", sets[0]), (root/"samplesheet/id_mappings.csv", ",", sets[1])]
+    specs += [(root/f"metadata/{submitted}.runinfo_ftp.tsv", "\t", sets[2]) for submitted in sorted(set(sets[0]))]
     for path, delimiter, values in specs:
         with path.open("w", newline="") as handle:
             writer=csv.DictWriter(handle,["run_accession"],delimiter=delimiter); writer.writeheader(); writer.writerows({"run_accession":v} for v in values)
@@ -74,14 +75,16 @@ with tempfile.TemporaryDirectory() as tmp:
 
     samples=root/"facts.csv"
     with samples.open("w",newline="") as handle:
-        w=csv.DictWriter(handle,["run_accession","fastq_ftp","fastq_md5","fastq_bytes"]); w.writeheader()
-        w.writerow({"run_accession":"SRR1","fastq_ftp":"x/SRR1_1.fastq.gz;x/SRR1_2.fastq.gz","fastq_md5":"a"*32+";"+"b"*32,"fastq_bytes":"1;2"})
-        w.writerow({"run_accession":"SRR2","fastq_ftp":"x/SRR2.fastq.gz","fastq_md5":"c"*32,"fastq_bytes":"3"})
-    facts=expected_file_facts(samples); assert [f["basename"] for f in facts]==["SRR1_1.fastq.gz","SRR1_2.fastq.gz","SRR2.fastq.gz"]
+        fields=["run_accession","experiment_accession","library_layout","fastq_ftp","fastq_md5","fastq_bytes","fastq_1","fastq_2"]
+        w=csv.DictWriter(handle,fields); w.writeheader()
+        w.writerow({"run_accession":"SRR1","experiment_accession":"SRX1","library_layout":"PAIRED","fastq_ftp":"x/SRR1_1.fastq.gz;x/SRR1_2.fastq.gz","fastq_md5":"a"*32+";"+"b"*32,"fastq_bytes":"1;2","fastq_1":"SRX1_SRR1_1.fastq.gz","fastq_2":"SRX1_SRR1_2.fastq.gz"})
+        w.writerow({"run_accession":"SRR2","experiment_accession":"SRX2","library_layout":"SINGLE","fastq_ftp":"x/SRR2.fastq.gz","fastq_md5":"c"*32,"fastq_bytes":"3","fastq_1":"SRX2_SRR2.fastq.gz","fastq_2":""})
+    facts=expected_file_facts(samples); assert [f["basename"] for f in facts]==["SRX1_SRR1_1.fastq.gz","SRX1_SRR1_2.fastq.gz","SRX2_SRR2.fastq.gz"]
     duplicate_facts=root/"duplicate-facts.csv"
     with duplicate_facts.open("w",newline="") as handle:
-        w=csv.DictWriter(handle,["run_accession","fastq_ftp","fastq_md5","fastq_bytes"]); w.writeheader()
-        for _ in range(2): w.writerow({"run_accession":"SRR1","fastq_ftp":"x/shared.fastq.gz","fastq_md5":"a"*32,"fastq_bytes":"1"})
+        fields=["run_accession","experiment_accession","library_layout","fastq_ftp","fastq_md5","fastq_bytes","fastq_1","fastq_2"]
+        w=csv.DictWriter(handle,fields); w.writeheader()
+        for _ in range(2): w.writerow({"run_accession":"SRR1","experiment_accession":"SRX1","library_layout":"SINGLE","fastq_ftp":"x/shared.fastq.gz","fastq_md5":"a"*32,"fastq_bytes":"1","fastq_1":"shared.fastq.gz","fastq_2":""})
     try: expected_file_facts(duplicate_facts); raise AssertionError("duplicate expected basename accepted")
     except GateError: pass
 
@@ -89,7 +92,7 @@ with tempfile.TemporaryDirectory() as tmp:
     payload=b"reads\n"
     path=fastq/"SRR1.fastq.gz"
     with path.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as handle: handle.write(payload)
-    blob=path.read_bytes(); good=[{"srr":"SRR1","basename":path.name,"remote_md5":hashlib.md5(blob).hexdigest(),"expected_bytes":len(blob),"url":"x"}]
+    blob=path.read_bytes(); good=[{"srr":"SRR1","basename":path.name,"remote_md5":hashlib.md5(blob).hexdigest(),"expected_bytes":len(blob),"url":"x","library_layout":"SINGLE","mate":"SINGLE"}]
     rows,delivered,state=reconcile_files(["SRR1"],good,fastq); assert state=="SUCCESS" and delivered==["SRR1"]
     assert rows[0]["gzip"]=="PASS"
     assert reconcile_files(["SRR1","SRR2"],good,fastq)[2]=="STOPPED_FOR_REVIEW"

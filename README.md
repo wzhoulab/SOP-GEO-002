@@ -14,6 +14,8 @@ Stage R1 consolidates the active v0.1 scientific/product contract. Eligibility i
 
 Every discovery, identity, stopped, failed, or delivery result has a machine-derived `run_summary.tsv` and concise `README.md`. Only a complete reconciled delivery with successful publication says `Final data ready: YES`; metadata success never does. Generalized formal partial delivery is deferred beyond v0.1.
 
+Stage R2 hardens release-critical execution evidence and delivery accounting. Relevant trace rows require explicit attempt one and `COMPLETED`; executable tasks require explicit exit zero, while only positively identified `native_id=-`/`exit=-` operator rows may omit a process exit. Every runinfo artifact must independently cover its submitted SRX context before aggregate union. Delivery facts are explicit per SRR and mate: SINGLE requires one FASTQ, PAIRED requires exactly R1 and R2, and incomplete, duplicate, extra, mismatched, or corrupt artifacts fail closed. These contracts are supported offline/synthetically; real paired-end formal delivery remains an R3 qualification task.
+
 ## Input and intended output
 
 The only user input is a single GSE accession. The intended output is the in-scope raw short-read bulk RNA-seq files together with identity, provenance, parameters, versions, status, limitations, and machine-readable records.
@@ -35,7 +37,7 @@ single GSE
 
 ## v0.1 boundary
 
-The current validated/reference platform is the accepted WSL2/Linux x86_64 Conda environment. macOS, native Windows, and broad cross-host support are not established. A standalone Doctor, Methods generator, and polished installation/interaction UX are not part of v0.1; polished UX is deferred to a later pre-v1.0 minor. R1 does not establish v0.1 release readiness: R2 paired-end delivery/accounting hardening and R3 final release consolidation remain required.
+The current validated/reference platform is the accepted WSL2/Linux x86_64 Conda environment. macOS, native Windows, and broad cross-host support are not established. A standalone Doctor, Methods generator, and polished installation/interaction UX are not part of v0.1; polished UX is deferred to a later pre-v1.0 minor. R1/R2 do not establish v0.1 release readiness: real paired-end acceptance and final RC/release consolidation remain R3 work.
 
 ## Documentation
 

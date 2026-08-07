@@ -89,15 +89,19 @@ def parse_ena_source_facts(identity_dir):
                 sizes = _split_fact_values(record, "fastq_bytes")
                 if not SRR_RE.fullmatch(srr) or not SRX_RE.fullmatch(srx):
                     raise GateError("ENA response contains invalid run topology")
-                if not urls or not (len(urls) == len(md5s) == len(sizes)):
+                expected_count = 1 if layout == "SINGLE" else 2 if layout == "PAIRED" else 0
+                if not expected_count or len(urls) != expected_count or not (len(urls) == len(md5s) == len(sizes)):
                     raise GateError("ENA response contains ambiguous file facts")
                 for occurrence, (url, md5, size) in enumerate(zip(urls, md5s, sizes), 1):
                     canonical = canonical_remote_path(url)
                     basename = pathlib.PurePosixPath(urlsplit(canonical).path).name
+                    mate = "SINGLE" if layout == "SINGLE" else f"R{occurrence}"
                     if not basename or not re.fullmatch(r"[0-9a-fA-F]{32}", md5) or not size.isdigit():
                         raise GateError("ENA response contains invalid physical file facts")
+                    if layout == "PAIRED" and not basename.endswith(f"_{occurrence}.fastq.gz"):
+                        raise GateError("ENA response contains inconsistent paired mate naming")
                     facts.append({"source_system": "ENA", "srr": srr, "srx": srx,
-                                  "library_layout": layout, "url": url,
+                                  "library_layout": layout, "mate": mate, "url": url,
                                   "source_remote_path": canonical,
                                   "source_remote_basename": basename,
                                   "canonical_path": canonical, "basename": basename,
@@ -121,6 +125,7 @@ def compare_file_facts(source_facts, fetchngs_facts):
         remote_basename = (row.get("source_remote_basename") if source == "ENA" else row.get("remote_basename")) or pathlib.PurePosixPath(canonical).name
         return {"side": source, "srr": row.get("srr", ""),
                 "layout": row.get("library_layout", "").upper(),
+                "mate": row.get("mate", "").upper(),
                 "remote_path": canonical, "remote_basename": remote_basename,
                 "local_basename": row.get("local_basename", "") if source == "FETCHNGS" else "",
                 "md5": row.get("remote_md5", "").lower(), "bytes": row.get("expected_bytes")}
@@ -145,6 +150,7 @@ def compare_file_facts(source_facts, fetchngs_facts):
         lrow = left[0] if left else {}; rrow = right[0] if right else {}
         if left and right:
             if lrow["layout"] != rrow["layout"]: reasons.append("FILE_FACT_LAYOUT_MISMATCH")
+            if lrow["mate"] != rrow["mate"]: reasons.append("FILE_FACT_MATE_MISMATCH")
             if lrow["remote_basename"] != rrow["remote_basename"]: reasons.append("REMOTE_FILE_BASENAME_MISMATCH")
             if lrow["md5"] != rrow["md5"]: reasons.append("FILE_FACT_MD5_MISMATCH")
             if lrow["bytes"] != rrow["bytes"]: reasons.append("FILE_FACT_BYTE_MISMATCH")
@@ -158,6 +164,7 @@ def compare_file_facts(source_facts, fetchngs_facts):
                      "fetchngs_remote_basename": rrow.get("remote_basename", ""),
                      "fetchngs_local_basename": local_basename,
                      "source_layout": lrow.get("layout", ""), "fetchngs_layout": rrow.get("layout", ""),
+                     "source_mate": lrow.get("mate", ""), "fetchngs_mate": rrow.get("mate", ""),
                      "source_md5": lrow.get("md5", ""), "fetchngs_md5": rrow.get("md5", ""),
                      "source_bytes": lrow.get("bytes", ""), "fetchngs_bytes": rrow.get("bytes", ""),
                      "comparison_state": "MATCH" if not reasons else "MISMATCH",
@@ -189,6 +196,8 @@ def topology_audit_join(identity_manifest, source_facts, fetchngs_facts, compari
                        "approval_state": identity.get("approval_state", ""),
                        "source_layout": ";".join(sorted({row["library_layout"] for row in source_rows})),
                        "fetchngs_layout": ";".join(sorted({row.get("library_layout", "") for row in fetched_rows})),
+                       "source_mates": ";".join(row.get("mate", "") for row in source_rows),
+                       "fetchngs_mates": ";".join(row.get("mate", "") for row in fetched_rows),
                        "source_fastq_count": len(source_rows), "fetchngs_fastq_count": len(fetched_rows),
                        "source_expected_bytes": sum(row["expected_bytes"] for row in source_rows),
                        "fetchngs_expected_bytes": sum(row["expected_bytes"] for row in fetched_rows),

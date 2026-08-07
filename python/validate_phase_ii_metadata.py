@@ -11,10 +11,10 @@ import pathlib
 import re
 import sys
 
-from deliver import FetchngsRuntimeRunner, TechnicalFailure
+from deliver import FetchngsRuntimeRunner, TechnicalFailure, validate_execution_trace
 from delivery_core import expected_file_facts, parse_resolved_sets, validate_approved, write_execution_input
 from phase_ii_provenance import compare_file_facts, parse_ena_source_facts, topology_audit_join
-from run_topology import evaluate_phase_ii_branches, summarize_run_file_facts
+from run_topology import evaluate_delivery_branches, summarize_run_file_facts
 
 SCHEMA = "0.1.0-dev"
 PASS, STOPPED, FAILURE = "PASS", "STOPPED_FOR_REVIEW", "FAILURE"
@@ -54,30 +54,23 @@ def write_override_config(root, tool_root, process_name=FETCHNGS_PROCESS):
 
 
 def validate_no_task_retries(trace_path, approved_srrs, process_name=FETCHNGS_PROCESS):
-    path = pathlib.Path(trace_path)
-    try:
-        with path.open(encoding="utf-8", newline="") as handle:
-            rows = list(csv.DictReader(handle, delimiter="\t"))
-    except (OSError, csv.Error):
-        raise TechnicalFailure(["FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"])
-    if not rows or not {"name", "status"}.issubset(rows[0]):
-        raise TechnicalFailure(["FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"])
+    rows = validate_execution_trace(
+        trace_path,
+        row_filter=lambda row: process_name in row.get("name", ""),
+        allow_operators=False,
+        invalid_reason="FETCHNGS_TASK_TRACE_MISSING_OR_INVALID",
+        retry_reason="FETCHNGS_TASK_RETRY_OBSERVED",
+        duplicate_reason="FETCHNGS_TASK_RETRY_OBSERVED",
+    )
     observed = []
     malformed = False
     for row in rows:
-        if process_name not in row.get("name", ""):
-            continue
         match = re.search(r"\((SRR[0-9]+)\)$", row.get("name", ""))
         if not match:
             malformed = True
             continue
-        attempt = row.get("attempt", "1") or "1"
-        if not attempt.isdigit():
-            malformed = True
-            continue
+        attempt = row["attempt"].strip()
         observed.append((match.group(1), int(attempt)))
-    if len(observed) != len(set(srr for srr, _ in observed)) or any(attempt > 1 for _, attempt in observed):
-        raise TechnicalFailure(["FETCHNGS_TASK_RETRY_OBSERVED"])
     if malformed or sorted(srr for srr, _ in observed) != sorted(approved_srrs):
         raise TechnicalFailure(["FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"])
     return observed
@@ -175,8 +168,8 @@ class MetadataValidationController:
             audit_rows = topology_audit_join(approved["manifest"], source_facts, fetchngs_facts, comparison_rows)
             mismatches = sorted({reason for row in comparison_rows + audit_rows
                                  for reason in row["reason_codes"].split(";") if reason})
-            state, slice_reasons, branch_rows = evaluate_phase_ii_branches(approved["manifest"], summaries)
-            reasons = sorted(set(mismatches + slice_reasons))
+            state, delivery_reasons, branch_rows = evaluate_delivery_branches(approved["manifest"], summaries)
+            reasons = sorted(set(mismatches + delivery_reasons))
             if mismatches: state = STOPPED
             return self._persist(root, state, reasons, approved, summaries, resolution_rows,
                                  comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
@@ -193,7 +186,7 @@ class MetadataValidationController:
     def _persist(self, root, state, reasons, approved, summaries, resolution_rows,
                  comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
                  preflight_exit, start, end, command, input_hash, provenance):
-        topology_fields = ["schema_version", "srr_accession", "observed_layouts", "expected_fastq_count",
+        topology_fields = ["schema_version", "srr_accession", "observed_layouts", "expected_mates", "expected_fastq_count",
                            "expected_bytes", "expected_basenames", "remote_md5s", "file_facts_complete"]
         write_tsv(root / "run_topology_validation.tsv", topology_fields,
                   [dict(row, schema_version=SCHEMA) for row in summaries])
@@ -202,12 +195,13 @@ class MetadataValidationController:
                   [dict(row,schema_version=SCHEMA) for row in resolution_rows])
         comparison_fields = ["schema_version","srr_accession","source_remote_path","source_remote_basename",
                              "fetchngs_remote_path","fetchngs_remote_basename","fetchngs_local_basename","source_layout",
-                             "fetchngs_layout","source_md5","fetchngs_md5","source_bytes","fetchngs_bytes",
+                             "fetchngs_layout","source_mate","fetchngs_mate","source_md5","fetchngs_md5","source_bytes","fetchngs_bytes",
                              "comparison_state","reason_codes"]
         write_tsv(root / "file_fact_comparison.tsv", comparison_fields,
                   [dict(row, schema_version=SCHEMA) for row in comparison_rows])
         audit_fields = ["schema_version","gse_accession","gsm_accession","srx_accession","srr_accession",
                         "identity_state","approval_state","source_layout","fetchngs_layout",
+                        "source_mates","fetchngs_mates",
                         "source_fastq_count","fetchngs_fastq_count","source_expected_bytes",
                         "fetchngs_expected_bytes","source_remote_paths","fetchngs_remote_paths",
                         "source_remote_basenames","fetchngs_remote_basenames",

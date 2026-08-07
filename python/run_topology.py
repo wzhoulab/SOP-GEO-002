@@ -14,7 +14,11 @@ def summarize_run_file_facts(facts):
     for srr in sorted(grouped):
         rows = sorted(grouped[srr], key=lambda row: row.get("basename", ""))
         layouts = sorted({row.get("library_layout", "").strip().upper() for row in rows if row.get("library_layout", "").strip()})
-        complete = bool(srr) and all(
+        mates = [row.get("mate", "").strip().upper() for row in rows]
+        layout_complete = ((layouts == ["SINGLE"] and mates == ["SINGLE"])
+                           or (layouts == ["PAIRED"] and sorted(mates) == ["R1", "R2"]
+                               and len(mates) == len(set(mates))))
+        complete = bool(srr) and layout_complete and all(
             row.get("basename") and row.get("remote_md5") and
             isinstance(row.get("expected_bytes"), int) and row["expected_bytes"] >= 0
             for row in rows
@@ -22,6 +26,7 @@ def summarize_run_file_facts(facts):
         summaries.append({
             "srr_accession": srr,
             "observed_layouts": ";".join(layouts),
+            "expected_mates": ";".join(mates),
             "expected_fastq_count": len(rows),
             "expected_bytes": sum(row.get("expected_bytes", 0) for row in rows),
             "expected_basenames": ";".join(row.get("basename", "") for row in rows),
@@ -29,6 +34,53 @@ def summarize_run_file_facts(facts):
             "file_facts_complete": str(complete).upper(),
         })
     return summaries
+
+
+def evaluate_delivery_branches(accession_manifest, summaries):
+    """Evaluate cardinality-independent v0.1 delivery branches."""
+    approved_rows = [row for row in accession_manifest if row.get("approval_state") == "APPROVED"]
+    approved_srrs = [row.get("srr_accession", "") for row in approved_rows]
+    global_reasons = []
+    if not approved_rows:
+        global_reasons.append("APPROVED_SET_EMPTY")
+    if len(approved_srrs) != len(set(approved_srrs)):
+        global_reasons.append("DUPLICATE_CANONICAL_APPROVED_SRR")
+    if len({row.get("gse_accession", "") for row in approved_rows}) > 1:
+        global_reasons.append("MULTIPLE_APPROVED_GSE_ACCESSIONS")
+    if len(summaries) != len({row.get("srr_accession", "") for row in summaries}):
+        global_reasons.append("DUPLICATE_RUN_FILE_SUMMARY")
+    by_srr = {row.get("srr_accession", ""): row for row in summaries}
+    if sorted(by_srr) != sorted(set(approved_srrs)):
+        global_reasons.append("RUN_FILE_FACT_SET_MISMATCH")
+    if any(row.get("file_facts_complete") != "TRUE" for row in summaries):
+        global_reasons.append("INCOMPLETE_RUN_FILE_FACTS")
+
+    grouped = defaultdict(list)
+    for row in approved_rows:
+        grouped[(row.get("gsm_accession", ""), row.get("srx_accession", ""))].append(row)
+    branches = []
+    for (gsm, srx), rows in sorted(grouped.items()):
+        branch_reasons = []
+        srrs = sorted(row.get("srr_accession", "") for row in rows)
+        if any(row.get("identity_state", "CONFIRMED") != "CONFIRMED" for row in rows):
+            branch_reasons.append("APPROVED_BRANCH_IDENTITY_NOT_CONFIRMED")
+        if any(row.get("assay_eligibility", "ELIGIBLE") != "ELIGIBLE" for row in rows):
+            branch_reasons.append("APPROVED_BRANCH_ASSAY_NOT_ELIGIBLE")
+        branch_summaries = [by_srr[srr] for srr in sorted(set(srrs)) if srr in by_srr]
+        all_reasons = sorted(set(global_reasons + branch_reasons))
+        branches.append({
+            "gse_accession": next((row.get("gse_accession", "") for row in rows), ""),
+            "gsm_accession": gsm, "srx_accession": srx,
+            "approved_srr_count": len(set(srrs)), "approved_srrs": ";".join(sorted(set(srrs))),
+            "observed_layout": ";".join(sorted({row.get("observed_layouts", "") for row in branch_summaries})),
+            "expected_fastq_count": sum(row.get("expected_fastq_count", 0) for row in branch_summaries),
+            "expected_bytes": sum(row.get("expected_bytes", 0) for row in branch_summaries),
+            "branch_validation_state": "PASS" if not all_reasons else "STOPPED_FOR_REVIEW",
+            "reason_codes": ";".join(all_reasons),
+        })
+    reasons = sorted(set(global_reasons + [reason for branch in branches
+                                          for reason in branch["reason_codes"].split(";") if reason]))
+    return ("PASS" if not reasons else "STOPPED_FOR_REVIEW"), reasons, branches
 
 
 def evaluate_phase_ii_branches(accession_manifest, summaries):

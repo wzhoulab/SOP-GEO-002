@@ -20,7 +20,7 @@ def identity(root):
 def gzip_file(path):
     path.parent.mkdir(parents=True,exist_ok=True)
     with path.open("wb") as raw,gzip.GzipFile(filename="",mode="wb",fileobj=raw,mtime=0) as handle: handle.write(b"@r\nAC\n+\n!!\n")
-    return {"srr":"SRR1","basename":path.name,"remote_md5":hashlib.md5(path.read_bytes()).hexdigest(),"expected_bytes":path.stat().st_size,"url":"ftp/x"}
+    return {"srr":"SRR1","basename":path.name,"remote_md5":hashlib.md5(path.read_bytes()).hexdigest(),"expected_bytes":path.stat().st_size,"url":"ftp/x","remote_path":"ftp/x","remote_basename":path.name,"local_basename":path.name,"library_layout":"SINGLE","mate":"SINGLE"}
 def observations(): return [{"schema_version":SCHEMA,"component":"runtime","expected":"ok","observed":"ok","executable_path":"/x","probe_exit_code":0,"sanitized_raw_evidence":"ok"}]
 class Runner:
     def __init__(self,source,codes=(0,),probe=observations): self.source=source; self.codes=list(codes); self.calls=[]; self.probe_result=probe; self.after_full=None
@@ -194,7 +194,8 @@ def approved_extras(ctx,fact):
 h,ctx,state,_=run_scenario(setup=approved_extras); assert state==deliver.STOPPED and not ctx.formal.exists()
 workflow,rows=manifests(ctx.candidate); canonical=next(row for row in rows if row["approval_state"]=="APPROVED")
 negatives=[row for row in rows if row["approval_state"]=="WITHHELD" and row["srr_accession"]=="SRR1"]
-assert canonical["expected_file_count"]==canonical["delivered_file_count"]=="1" and canonical["delivery_state"]=="DELIVERED" and canonical["checksum_verification_state"]=="PASS"
+assert canonical["expected_file_count"]==canonical["delivered_file_count"]=="1" and canonical["delivery_state"]=="FAILED" and canonical["checksum_verification_state"]=="PASS"
+assert "UNAPPROVED_FASTQ" in canonical["delivery_reason_codes"]
 assert len(negatives)==2 and {row["negative_object_relative_path"] for row in negatives}=={"extras/SRX999_SRR1.fastq.gz","other/ALT_SRR1.fastq.gz"}
 assert workflow["top_level_result"]==deliver.STOPPED; h.cleanup()
 

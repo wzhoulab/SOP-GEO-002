@@ -15,7 +15,8 @@ def facts_for(srrs,layout):
         suffixes=("_1","_2") if layout=="PAIRED" else ("",)
         for index,suffix in enumerate(suffixes,1):
             rows.append({"srr":srr,"basename":f"{srr}{suffix}.fastq.gz","remote_md5":f"{index}"*32,
-                         "expected_bytes":100+index,"url":f"ftp/{srr}{suffix}.fastq.gz","library_layout":layout})
+                         "expected_bytes":100+index,"url":f"ftp/{srr}{suffix}.fastq.gz","library_layout":layout,
+                         "mate":"SINGLE" if layout=="SINGLE" else f"R{index}"})
     return rows
 
 for name in ("uniform_se","uniform_pe"):
@@ -98,9 +99,13 @@ with tempfile.TemporaryDirectory() as tmp:
                            ("subset",[["SRR1"],["SRR1"],["SRR1"]]),
                            ("expansion",[["SRR1","SRR2","SRR3"],["SRR1","SRR2","SRR3"],["SRR1","SRR2","SRR3"]])):
         out=root/directory; (out/"samplesheet").mkdir(parents=True); (out/"metadata").mkdir()
-        for path,delimiter,values in ((out/"samplesheet/samplesheet.csv",",",sets[0]),(out/"samplesheet/id_mappings.csv",",",sets[1]),(out/"metadata/r.runinfo.tsv","\t",sets[2])):
+        for path,delimiter,values in ((out/"samplesheet/samplesheet.csv",",",sets[0]),(out/"samplesheet/id_mappings.csv",",",sets[1])):
             with path.open("w",newline="") as handle:
                 writer=csv.DictWriter(handle,["run_accession"],delimiter=delimiter); writer.writeheader(); writer.writerows({"run_accession":value} for value in values)
+        for submitted in sorted(set(sets[0])):
+            with (out/f"metadata/{submitted}.runinfo.tsv").open("w",newline="") as handle:
+                writer=csv.DictWriter(handle,["run_accession"],delimiter="\t"); writer.writeheader()
+                writer.writerows({"run_accession":value} for value in sets[2])
     try: parse_resolved_sets(root/"duplicate"); raise AssertionError("duplicate metadata accepted")
     except GateError: pass
     assert parse_resolved_sets(root/"subset")[0]==["SRR1"]
@@ -155,8 +160,9 @@ with tempfile.TemporaryDirectory() as tmp:
     # Duplicate expected and physical basenames remain explicit non-success cases.
     duplicate_expected=root/"duplicate_expected.csv"
     with duplicate_expected.open("w",newline="") as handle:
-        writer=csv.DictWriter(handle,["run_accession","library_layout","fastq_ftp","fastq_md5","fastq_bytes"]); writer.writeheader()
-        for srr in ("SRR1","SRR2"): writer.writerow({"run_accession":srr,"library_layout":"SINGLE","fastq_ftp":"ftp/shared.fastq.gz","fastq_md5":"a"*32,"fastq_bytes":"1"})
+        fields=["run_accession","experiment_accession","library_layout","fastq_ftp","fastq_md5","fastq_bytes","fastq_1","fastq_2"]
+        writer=csv.DictWriter(handle,fields); writer.writeheader()
+        for srr in ("SRR1","SRR2"): writer.writerow({"run_accession":srr,"experiment_accession":"SRX1","library_layout":"SINGLE","fastq_ftp":"ftp/shared.fastq.gz","fastq_md5":"a"*32,"fastq_bytes":"1","fastq_1":"shared.fastq.gz","fastq_2":""})
     try: expected_file_facts(duplicate_expected); raise AssertionError("duplicate expected basename accepted")
     except GateError: pass
     extra.unlink()

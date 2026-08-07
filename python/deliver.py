@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from delivery_core import SCHEMA, GateError, expected_file_facts, expansion_gate, parse_resolved_sets, reconcile_files, validate_approved, write_execution_input
+from delivery_core import SCHEMA, GateError, complete_delivered_srrs, expected_file_facts, expansion_gate, parse_resolved_sets, reconcile_files, validate_approved, write_execution_input
 from run_summary import write_run_summary
 
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
@@ -150,26 +150,45 @@ def write_full_override_config(root):
     return path,file_hash(path)
 
 
-def validate_zero_retry_trace(trace_path):
+def validate_execution_trace(trace_path, row_filter=None, allow_operators=True,
+                             invalid_reason="FETCHNGS_TASK_TRACE_MISSING_OR_INVALID",
+                             retry_reason="FETCHNGS_TASK_RETRY_OBSERVED",
+                             duplicate_reason="FETCHNGS_DUPLICATE_TASK_SUBMISSION"):
+    """Validate explicit fresh-execution trace facts without filling omissions."""
     try:
         with pathlib.Path(trace_path).open(encoding="utf-8",newline="") as handle:
             rows=list(csv.DictReader(handle,delimiter="\t"))
     except (OSError,csv.Error) as error:
-        raise TechnicalFailure(["FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"]) from error
+        raise TechnicalFailure([invalid_reason]) from error
     required={"task_id","hash","native_id","name","status","exit","attempt"}
-    if not rows or not required.issubset(rows[0]):
-        raise TechnicalFailure(["FETCHNGS_TASK_TRACE_MISSING_OR_INVALID"])
+    if not rows or not required.issubset(set(rows[0])):
+        raise TechnicalFailure([invalid_reason])
+    selected=[row for row in rows if row_filter is None or row_filter(row)]
+    if not selected:
+        raise TechnicalFailure([invalid_reason])
     identities=[]
-    for row in rows:
-        attempt=row.get("attempt","")
-        exit_ok=row.get("exit")=="0" or (row.get("exit")=="-" and row.get("native_id")=="-")
-        if (not attempt.isdigit() or int(attempt)!=1 or row.get("status")!="COMPLETED"
-                or not exit_ok or not row.get("task_id") or not row.get("hash") or not row.get("name")):
-            raise TechnicalFailure(["FETCHNGS_TASK_RETRY_OR_TRACE_FAILURE"])
+    for row in selected:
+        attempt=row.get("attempt","").strip()
+        if not re.fullmatch(r"[0-9]+",attempt) or int(attempt)<1:
+            raise TechnicalFailure([invalid_reason])
+        if int(attempt)>1:
+            raise TechnicalFailure([retry_reason])
+        native_id=row.get("native_id","").strip(); exit_value=row.get("exit","").strip()
+        operator=allow_operators and native_id=="-" and exit_value=="-"
+        executable=(native_id not in {"","-","NA","N/A","null","NULL"}
+                    and bool(re.fullmatch(r"-?[0-9]+",exit_value)) and int(exit_value)==0)
+        if (row.get("status","").strip()!="COMPLETED" or not (operator or executable)
+                or not row.get("task_id","").strip() or not row.get("hash","").strip()
+                or not row.get("name","").strip()):
+            raise TechnicalFailure([invalid_reason])
         identities.append(row["name"])
     if len(identities)!=len(set(identities)):
-        raise TechnicalFailure(["FETCHNGS_DUPLICATE_TASK_SUBMISSION"])
-    return rows
+        raise TechnicalFailure([duplicate_reason])
+    return selected
+
+
+def validate_zero_retry_trace(trace_path):
+    return validate_execution_trace(trace_path)
 
 
 def validate_retries_count(log_path):
@@ -177,8 +196,8 @@ def validate_retries_count(log_path):
         text=pathlib.Path(log_path).read_text(encoding="utf-8",errors="replace")
     except OSError as error:
         raise TechnicalFailure(["FETCHNGS_RETRY_EVIDENCE_MISSING"]) from error
-    matches=re.findall(r"retriesCount=([0-9]+)",text)
-    if not matches or matches[-1]!="0":
+    matches=re.findall(r"retriesCount=([^\s;\],)]+)",text)
+    if not matches or any(value!="0" for value in matches):
         raise TechnicalFailure(["FETCHNGS_TASK_RETRY_OBSERVED"])
     return 0
 
@@ -310,7 +329,7 @@ def set_mismatch(stage, approved, resolved):
 
 def file_fact_signature(facts):
     return sorted((row["srr"],row.get("library_layout",""),row.get("remote_path",row.get("url","")),
-                   row.get("remote_basename",""),row["basename"],row["remote_md5"],row["expected_bytes"])
+                   row.get("remote_basename",""),row["basename"],row.get("mate",""),row["remote_md5"],row["expected_bytes"])
                   for row in facts)
 
 
@@ -319,14 +338,16 @@ def branch_delivery_rows(approved,file_rows):
     approved_rows=[row for row in approved["manifest"] if row.get("approval_state")=="APPROVED"]
     for gsm,srx in sorted({(row.get("gsm_accession",""),row.get("srx_accession","")) for row in approved_rows}):
         srrs=sorted(row["srr_accession"] for row in approved_rows if row.get("gsm_accession")==gsm and row.get("srx_accession")==srx)
-        objects=[row for row in file_rows if row.get("object_role")=="EXPECTED_OBJECT" and row.get("srr") in srrs]
-        delivered=sorted({row["srr"] for row in objects if row.get("state")=="DELIVERED"})
-        reasons=sorted({reason for row in objects for reason in row.get("reasons","").split(";") if reason})
-        state="PASS" if delivered==srrs and len(objects)==len(srrs) and not reasons else "FAIL"
+        branch_objects=[row for row in file_rows if row.get("srr") in srrs]
+        objects=[row for row in branch_objects if row.get("object_role")=="EXPECTED_OBJECT"]
+        delivered=complete_delivered_srrs(srrs,branch_objects)
+        reasons=sorted({reason for row in branch_objects for reason in row.get("reasons","").split(";") if reason})
+        state="PASS" if delivered==srrs and objects and all(row.get("state")=="DELIVERED" for row in objects) and not reasons else "FAIL"
         rows.append({"schema_version":SCHEMA,"gse_accession":approved["summary"].get("gse_accession",""),
                      "gsm_accession":gsm,"srx_accession":srx,"approved_srr_count":len(srrs),
                      "approved_srrs":";".join(srrs),"delivered_srr_count":len(delivered),
-                     "delivered_srrs":";".join(delivered),"delivered_fastq_count":sum(row.get("state")=="DELIVERED" for row in objects),
+                     "delivered_srrs":";".join(delivered),"expected_fastq_count":len(objects),
+                     "delivered_fastq_count":sum(row.get("state")=="DELIVERED" for row in objects),
                      "delivered_bytes":sum(row.get("actual_bytes",0) for row in objects if row.get("state")=="DELIVERED"),
                      "branch_delivery_state":state,"reason_codes":";".join(reasons)})
     return rows
@@ -337,9 +358,11 @@ def accession_rows(approved, stages, negative=None, file_rows=None):
     for source in approved["manifest"]:
         row=dict(source); srr=row.get("srr_accession","")
         own=[item for item in file_rows if item.get("srr")==srr and item.get("object_role","EXPECTED_OBJECT" if item.get("state")!="EXTRA" else "NEGATIVE_OBJECT")=="EXPECTED_OBJECT"]
+        own_negative=[item for item in file_rows if item.get("srr")==srr and item.get("object_role")=="NEGATIVE_OBJECT"]
         approved_srr=srr in approved["srrs"]
-        failed=any(item.get("state") in {"FAILED","MISSING"} for item in own)
-        row.update(schema_version=SCHEMA,submitted_for_execution=str(approved_srr).upper(),preflight_resolution_state=stages.get("preflight_state","NOT_STARTED"),full_run_resolution_state=stages.get("download_state","NOT_STARTED"),expected_file_count=len(own),expected_bytes=sum(item.get("expected_bytes",0) for item in own),delivered_file_count=sum(item.get("state")=="DELIVERED" for item in own),delivered_bytes=sum(item.get("actual_bytes",0) for item in own if item.get("state")=="DELIVERED"),delivery_state="FAILED" if failed else "DELIVERED" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_STARTED",checksum_verification_state="FAIL" if failed else "PASS" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_RUN",delivery_reason_codes=";".join(sorted({reason for item in own for reason in item.get("reasons","").split(";") if reason})),negative_object_basename="",negative_object_relative_path="")
+        failed=any(item.get("state") in {"FAILED","MISSING"} for item in own) or bool(own_negative)
+        delivery_reasons={reason for item in own+own_negative for reason in item.get("reasons","").split(";") if reason}
+        row.update(schema_version=SCHEMA,submitted_for_execution=str(approved_srr).upper(),preflight_resolution_state=stages.get("preflight_state","NOT_STARTED"),full_run_resolution_state=stages.get("download_state","NOT_STARTED"),expected_file_count=len(own),expected_mates=";".join(item.get("mate","") for item in own),expected_bytes=sum(item.get("expected_bytes",0) for item in own),delivered_file_count=sum(item.get("state")=="DELIVERED" for item in own),delivered_mates=";".join(item.get("mate","") for item in own if item.get("state")=="DELIVERED"),delivered_bytes=sum(item.get("actual_bytes",0) for item in own if item.get("state")=="DELIVERED"),delivery_state="FAILED" if failed else "DELIVERED" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_STARTED",checksum_verification_state="FAIL" if any(item.get("state") in {"FAILED","MISSING"} for item in own) else "PASS" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_RUN",delivery_reason_codes=";".join(sorted(delivery_reasons)),negative_object_basename="",negative_object_relative_path="")
         identity_negative=[item for item in negative if item.get("srr_accession")==srr and item.get("object_role")=="IDENTITY_NEGATIVE"]
         if identity_negative and not own:
             states=sorted({item["object_kind"] for item in identity_negative}); row["delivery_state"]=";".join(states); row["delivery_reason_codes"]=";".join(states)
@@ -356,7 +379,8 @@ def accession_rows(approved, stages, negative=None, file_rows=None):
 def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     manifests=ctx.candidate/"09_manifest"; manifests.mkdir(parents=True,exist_ok=True)
     expected_rows=[item for item in (file_rows or []) if item.get("object_role","EXPECTED_OBJECT" if item.get("state")!="EXTRA" else "NEGATIVE_OBJECT")=="EXPECTED_OBJECT"]
-    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"download_authorized":str(ctx.authorized).upper(),"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":len(ctx.preflight_resolved),"full_resolved_srr_count":len(ctx.full_resolved),"delivered_srr_count":len({item.get("srr") for item in expected_rows if item.get("state")=="DELIVERED"}),"expected_file_count":len(expected_rows),"delivered_file_count":sum(item.get("state")=="DELIVERED" for item in expected_rows),"expected_bytes":sum(item.get("expected_bytes",0) for item in expected_rows),"delivered_bytes":sum(item.get("actual_bytes",0) for item in expected_rows if item.get("state")=="DELIVERED"),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name}
+    complete_srrs=complete_delivered_srrs(ctx.approved["srrs"],file_rows or [])
+    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"download_authorized":str(ctx.authorized).upper(),"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":len(ctx.preflight_resolved),"full_resolved_srr_count":len(ctx.full_resolved),"delivered_srr_count":len(complete_srrs),"expected_file_count":len(expected_rows),"delivered_file_count":sum(item.get("state")=="DELIVERED" for item in expected_rows),"expected_bytes":sum(item.get("expected_bytes",0) for item in expected_rows),"delivered_bytes":sum(item.get("actual_bytes",0) for item in expected_rows if item.get("state")=="DELIVERED"),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name}
     write_tsv(manifests/"workflow_manifest.tsv",list(workflow),[workflow])
     rows=accession_rows(ctx.approved,ctx.stages,negative,file_rows); write_tsv(manifests/"accession_manifest.tsv",list(rows[0]),rows)
     branches=branch_delivery_rows(ctx.approved,file_rows or [])
@@ -482,7 +506,7 @@ class DeliveryController:
         for path in sorted(ctx.formal.rglob("*")):
             if not path.is_file() or path==inventory: continue
             relative=str(path.relative_to(ctx.formal)); item=known.get(relative); gsm,srx=identities.get(item.get("srr","") if item else "",("",""))
-            rows.append({"schema_version":SCHEMA,"relative_path":relative,"artifact_type":"FASTQ" if item else "EVIDENCE","gse_accession":ctx.gse,"gsm_accession":gsm,"srx_accession":srx,"srr_accession":item.get("srr","") if item else "","file_size":path.stat().st_size,"sha256":file_hash(path),"remote_source_md5":item.get("remote_md5","") if item else "","local_md5":item.get("local_md5","") if item else "","checksum_result":"PASS" if item else "NOT_APPLICABLE","gzip_integrity_result":item.get("gzip","") if item else "NOT_APPLICABLE","provenance_source":"formal post-rename reconciliation" if item else "delivery control layer","creation_retrieval_utc":utc()})
+            rows.append({"schema_version":SCHEMA,"relative_path":relative,"artifact_type":"FASTQ" if item else "EVIDENCE","gse_accession":ctx.gse,"gsm_accession":gsm,"srx_accession":srx,"srr_accession":item.get("srr","") if item else "","library_layout":item.get("library_layout","") if item else "","mate":item.get("mate","") if item else "","remote_path":item.get("remote_path","") if item else "","remote_basename":item.get("remote_basename","") if item else "","local_basename":item.get("basename","") if item else "","file_size":path.stat().st_size,"sha256":file_hash(path),"remote_source_md5":item.get("remote_md5","") if item else "","local_md5":item.get("local_md5","") if item else "","checksum_result":"PASS" if item else "NOT_APPLICABLE","gzip_integrity_result":item.get("gzip","") if item else "NOT_APPLICABLE","provenance_source":"formal post-rename reconciliation" if item else "delivery control layer","creation_retrieval_utc":utc()})
         write_tsv(inventory,list(rows[0]),rows)
 
 
