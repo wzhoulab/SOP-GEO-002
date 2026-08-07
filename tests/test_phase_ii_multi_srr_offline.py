@@ -106,6 +106,32 @@ with tempfile.TemporaryDirectory() as tmp:
     assert parse_resolved_sets(root/"subset")[0]==["SRR1"]
     assert parse_resolved_sets(root/"expansion")[0]==["SRR1","SRR2","SRR3"]
 
+    # Input-specific runinfo files may overlap when two submitted SRRs expand
+    # to the same SRX sibling set.  Their aggregate identity is the exact
+    # union, while a duplicate row inside any one artifact remains invalid.
+    overlap=root/"overlap"; (overlap/"samplesheet").mkdir(parents=True); (overlap/"metadata").mkdir()
+    for path,delimiter in ((overlap/"samplesheet/samplesheet.csv",","),(overlap/"samplesheet/id_mappings.csv",",")):
+        with path.open("w",newline="") as handle:
+            writer=csv.DictWriter(handle,["run_accession"],delimiter=delimiter); writer.writeheader()
+            writer.writerows({"run_accession":value} for value in ("SRR1","SRR2"))
+    for name in ("SRR1.runinfo_ftp.tsv","SRR2.runinfo_ftp.tsv"):
+        with (overlap/"metadata"/name).open("w",newline="") as handle:
+            writer=csv.DictWriter(handle,["run_accession"],delimiter="\t"); writer.writeheader()
+            writer.writerows({"run_accession":value} for value in ("SRR1","SRR2"))
+    resolved,observed=parse_resolved_sets(overlap)
+    assert resolved==["SRR1","SRR2"] and observed["metadata/*.runinfo_ftp.tsv"]==resolved
+
+    internal_duplicate=root/"internal-duplicate"; (internal_duplicate/"samplesheet").mkdir(parents=True); (internal_duplicate/"metadata").mkdir()
+    for path,delimiter in ((internal_duplicate/"samplesheet/samplesheet.csv",","),(internal_duplicate/"samplesheet/id_mappings.csv",",")):
+        with path.open("w",newline="") as handle:
+            writer=csv.DictWriter(handle,["run_accession"],delimiter=delimiter); writer.writeheader()
+            writer.writerow({"run_accession":"SRR1"})
+    with (internal_duplicate/"metadata/SRR1.runinfo_ftp.tsv").open("w",newline="") as handle:
+        writer=csv.DictWriter(handle,["run_accession"],delimiter="\t"); writer.writeheader()
+        writer.writerows({"run_accession":"SRR1"} for _ in range(2))
+    try: parse_resolved_sets(internal_duplicate); raise AssertionError("single-artifact duplicate accepted")
+    except GateError: pass
+
     # Missing PE mate and mixed layout are slice review stops.
     manifest=[{"gsm_accession":"GSM1","srx_accession":"SRX1","srr_accession":srr,"approval_state":"APPROVED"} for srr in ("SRR1","SRR2")]
     missing=summarize_run_file_facts(facts_for(["SRR1"],"PAIRED")+facts_for(["SRR2"],"PAIRED")[:-1])

@@ -103,9 +103,12 @@ def parse_resolved_sets(outdir):
     for group, runinfo_values in runinfo_groups.items():
         if not runinfo_values:
             continue
-        if len(runinfo_values) != len(set(runinfo_values)):
-            raise GateError(f"duplicate run identities within {group}")
-        observed[group] = sorted(runinfo_values)
+        # fetchngs writes one runinfo artifact per submitted accession.  When
+        # multiple submitted SRRs belong to the same SRX, each artifact can
+        # legitimately contain the same complete sibling-run set.  Preserve
+        # the per-file duplicate rejection above, but compare the aggregate
+        # runinfo evidence as the union of those independently valid sets.
+        observed[group] = sorted(set(runinfo_values))
     unique = {tuple(values) for values in observed.values()}
     if len(unique) != 1:
         raise GateError("fetchngs metadata identity files disagree")
@@ -128,13 +131,32 @@ def expected_file_facts(samplesheet):
             raise GateError("samplesheet lacks required file-fact fields")
         for record in reader:
             srr = record["run_accession"].strip()
+            layout = record.get("library_layout", "").strip().upper()
             urls = record["fastq_ftp"].split(";") if record["fastq_ftp"].strip() else []
             md5s = record["fastq_md5"].split(";") if record["fastq_md5"].strip() else []
             sizes = record["fastq_bytes"].split(";") if record["fastq_bytes"].strip() else []
             if not urls or not (len(urls) == len(md5s) == len(sizes)):
                 raise GateError(f"ambiguous file facts for {srr}")
             local_values = [record.get(name, "").strip() for name in ("fastq_1", "fastq_2") if record.get(name, "").strip()]
-            local_names = [pathlib.Path(value).name for value in local_values] if len(local_values) == len(urls) and all(not value.startswith(("ftp.", "ftp://", "http://", "https://")) for value in local_values) else []
+            remote_prefixes = ("ftp.", "ftp://", "http://", "https://", "fasp.")
+            local_names = ([pathlib.Path(value).name for value in local_values]
+                           if len(local_values) == len(urls)
+                           and all(not value.startswith(remote_prefixes) for value in local_values) else [])
+            # With --skip_fastq_download, fetchngs leaves the remote URLs in
+            # fastq_1/fastq_2.  Its pinned FTP module would name downloaded
+            # files from meta.id, which sra_runinfo_to_ftp.py defines as
+            # <experiment_accession>_<run_accession>.  Recover that separate,
+            # deterministic local-name fact only when the metadata-only row
+            # contains the complete remote source list and a valid experiment.
+            experiment = record.get("experiment_accession", "").strip()
+            if (not local_names and len(local_values) == len(urls)
+                    and all(value.startswith(remote_prefixes) for value in local_values)
+                    and re.fullmatch(r"[SED]RX[0-9]+", experiment) and SRR_RE.fullmatch(srr)):
+                identifier = f"{experiment}_{srr}"
+                if layout == "SINGLE" and len(urls) == 1:
+                    local_names = [identifier + ".fastq.gz"]
+                elif layout == "PAIRED" and len(urls) == 2:
+                    local_names = [identifier + "_1.fastq.gz", identifier + "_2.fastq.gz"]
             for index, (url, md5, size_text) in enumerate(zip(urls, md5s, sizes)):
                 remote_basename = pathlib.PurePosixPath(urllib.parse.urlsplit(url).path).name
                 local_basename = local_names[index] if local_names else ""
@@ -148,7 +170,7 @@ def expected_file_facts(samplesheet):
                              "expected_bytes": int(size_text), "url": url,
                              "remote_path": url, "remote_basename": remote_basename,
                              "local_basename": local_basename,
-                             "library_layout": record.get("library_layout", "").strip().upper()})
+                             "library_layout": layout})
     return sorted(rows, key=lambda row: (row["srr"], row["basename"]))
 
 

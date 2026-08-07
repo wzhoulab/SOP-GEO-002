@@ -122,6 +122,23 @@ assert audit[0]["source_remote_basenames"]==audit[0]["fetchngs_remote_basenames"
 assert audit[0]["fetchngs_local_basenames"]=="SRX1_SRR1.fastq.gz"
 assert not (root/"formal").exists(); h.cleanup()
 
+# Metadata-only fetchngs rows retain remote URLs in fastq_1/fastq_2.  Recover
+# the independent local basename from the pinned meta.id rule without treating
+# the remote basename as the delivery name.
+with tempfile.TemporaryDirectory() as tmp:
+    sheet=pathlib.Path(tmp)/"metadata-only.csv"
+    fields=["run_accession","experiment_accession","library_layout","fastq_ftp","fastq_md5","fastq_bytes","fastq_1","fastq_2"]
+    remote="ftp.sra.ebi.ac.uk/vol1/SRR1.fastq.gz"
+    with sheet.open("w",newline="") as handle:
+        writer=csv.DictWriter(handle,fields); writer.writeheader()
+        writer.writerow({"run_accession":"SRR1","experiment_accession":"SRX1","library_layout":"SINGLE",
+                         "fastq_ftp":remote,"fastq_md5":"a"*32,"fastq_bytes":"100",
+                         "fastq_1":remote,"fastq_2":""})
+    metadata_only_facts=expected_file_facts(sheet)
+    assert len(metadata_only_facts)==1
+    assert metadata_only_facts[0]["remote_basename"]=="SRR1.fastq.gz"
+    assert metadata_only_facts[0]["local_basename"]=="SRX1_SRR1.fastq.gz"
+
 # The controller persists two complete approved branches without crossing the download boundary.
 gse18156_shape=[(1,"GSM453868","SRX013340"),(2,"GSM453868","SRX013340"),
                 (3,"GSM453869","SRX013341"),(4,"GSM453869","SRX013341")]
