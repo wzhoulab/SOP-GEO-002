@@ -2,19 +2,19 @@
 
 import csv, gzip, hashlib, pathlib, sys
 
-if len(sys.argv) != 3:
-    raise SystemExit("Usage: test_delivery_live.py <formal-root> <work-root>")
+if len(sys.argv) not in (3,4):
+    raise SystemExit("Usage: test_delivery_live.py <formal-root> <work-root> [metadata-validation-root]")
 formal=pathlib.Path(sys.argv[1]).resolve(); work=pathlib.Path(sys.argv[2]).resolve()
+metadata=pathlib.Path(sys.argv[3]).resolve() if len(sys.argv)==4 else None
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"python"))
 from delivery_core import expected_file_facts, parse_resolved_sets
 
-expected=["SRR11523530","SRR11523531","SRR11523532","SRR11523533"]
 pre,_=parse_resolved_sets(formal/"00_source/fetchngs_preflight"); full,_=parse_resolved_sets(formal/"00_source/fetchngs_full")
-retained_pre,_=parse_resolved_sets(work/"preflight-out"); retained_full,_=parse_resolved_sets(work/"full-out")
+retained_pre,_=parse_resolved_sets(metadata/"preflight" if metadata else work/"preflight-out"); retained_full,_=parse_resolved_sets(work/"full-out")
 with (formal/"09_manifest/accession_manifest.tsv").open(newline="") as f: access=list(csv.DictReader(f,delimiter="\t"))
 delivered=sorted(row["srr_accession"] for row in access if row["delivery_state"]=="DELIVERED")
 approved=(formal/"09_manifest/approved_srrs.txt").read_text().splitlines()
-assert approved==pre==full==retained_pre==retained_full==delivered==expected
+assert approved==sorted(set(approved))==pre==full==retained_pre==retained_full==delivered
 with (formal/"09_manifest/artifact_inventory.tsv").open(newline="") as f: artifacts=list(csv.DictReader(f,delimiter="\t"))
 assert all(row["schema_version"]=="0.1.0-dev" for row in artifacts)
 assert "09_manifest/artifact_inventory.tsv" not in {row["relative_path"] for row in artifacts}
@@ -44,5 +44,9 @@ for path in formal.rglob("*"):
     assert "series_matrix" not in lowered and "supplementary" not in lowered
 assert not (formal/"work").exists() and not (formal/".nextflow").exists() and not (formal/"conda-cache").exists()
 with (formal/"09_manifest/workflow_manifest.tsv").open(newline="") as handle: workflow=list(csv.DictReader(handle,delimiter="\t"))[0]
+with (formal/"09_manifest/branch_delivery.tsv").open(newline="") as handle: branches=list(csv.DictReader(handle,delimiter="\t"))
 assert workflow["publication_state"]=="SUCCESS" and workflow["top_level_result"]=="SUCCESS" and formal.is_dir()
+assert workflow["download_authorized"]=="TRUE" and int(workflow["delivered_srr_count"])==len(approved)==len(fastq)
+assert branches and all(row["branch_delivery_state"]=="PASS" and not row["reason_codes"] for row in branches)
+assert sorted({srr for row in branches for srr in row["delivered_srrs"].split(";")})==approved
 print("PASS: published delivery exact sets, manifests, hashes, gzip integrity, and boundaries")

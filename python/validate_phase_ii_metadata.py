@@ -7,13 +7,11 @@ import argparse
 import csv
 import hashlib
 import json
-import os
 import pathlib
 import re
 import sys
-from types import SimpleNamespace
 
-from deliver import CommandRunner, EXPECTED, TechnicalFailure, probe_runtime
+from deliver import FetchngsRuntimeRunner, TechnicalFailure
 from delivery_core import expected_file_facts, parse_resolved_sets, validate_approved, write_execution_input
 from phase_ii_provenance import compare_file_facts, parse_ena_source_facts, topology_audit_join
 from run_topology import evaluate_phase_ii_branches, summarize_run_file_facts
@@ -94,100 +92,8 @@ def write_tsv(path, fields, rows):
     temporary.replace(path)
 
 
-class NextflowMetadataRunner:
+class NextflowMetadataRunner(FetchngsRuntimeRunner):
     """Production runner: observed runtime gate plus one metadata-only command."""
-    def __init__(self, tool_root, command_runner=None):
-        self.tool_root = pathlib.Path(tool_root).resolve()
-        self.command_runner = command_runner or CommandRunner()
-        self.prepared = None
-
-    def _prepare_workflow_environment(self, root, probe_env, executables):
-        runtime_bin = (self.tool_root / "java-env/bin").resolve()
-        host_bin = pathlib.Path(root) / "host-runtime-bin"
-        host_bin.mkdir()
-        links = {}
-        for name in ("java", "conda", "date"):
-            target = pathlib.Path(executables[name]).resolve(strict=True)
-            temporary = host_bin / (name + ".tmp")
-            temporary.symlink_to(target)
-            temporary.replace(host_bin / name)
-            links[name] = {"resolved_target":target.as_posix(), "target_sha256":sha256_file(target)}
-        if sorted(path.name for path in host_bin.iterdir()) != ["conda", "date", "java"]:
-            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        if any((host_bin / name).exists() for name in ("python", "python3", "pip")):
-            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        conda_launcher_bin = pathlib.Path(root) / "conda-launcher-bin"
-        conda_launcher_bin.mkdir()
-        conda_launcher_python = conda_launcher_bin / "python"
-        conda_launcher_python.symlink_to(pathlib.Path(executables["python"]))
-        if sorted(path.name for path in conda_launcher_bin.iterdir()) != ["python"]:
-            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        inherited_prefix = probe_env.get("CONDA_PREFIX", "")
-        inherited_path_entries = set()
-        if inherited_prefix:
-            inherited_path_entries = {
-                os.path.join(inherited_prefix, "bin"),
-                os.path.join(inherited_prefix, "condabin"),
-            }
-        removed_path_entries = []
-        retained = []
-        for entry in probe_env.get("PATH", "").split(os.pathsep):
-            if entry == str(runtime_bin) or entry in inherited_path_entries:
-                removed_path_entries.append(entry)
-                continue
-            retained.append(entry)
-        workflow_env = probe_env.copy()
-        active_conda_keys = {
-            "CONDA_PREFIX", "CONDA_DEFAULT_ENV", "CONDA_PROMPT_MODIFIER", "CONDA_SHLVL"
-        }
-        active_conda_keys.update(key for key in workflow_env if re.fullmatch(r"CONDA_PREFIX_[0-9]+", key))
-        removed_active_conda_state = {key: workflow_env.pop(key) for key in sorted(active_conda_keys)
-                                      if key in workflow_env}
-        workflow_env["PATH"] = os.pathsep.join([str(host_bin), str(conda_launcher_bin)] + retained)
-        provenance = {"probe_path":probe_env["PATH"], "workflow_path":workflow_env["PATH"],
-                      "workflow_path_sha256":hashlib.sha256(workflow_env["PATH"].encode()).hexdigest(),
-                      "validation_root":str(pathlib.Path(root).resolve()),
-                      "host_runtime_bin":str(host_bin), "host_runtime_links":links,
-                      "conda_launcher_bin":str(conda_launcher_bin),
-                      "conda_launcher_shim":str(conda_launcher_python),
-                      "conda_launcher_purpose":"PINNED_CONDA_CLI_INTERPRETER",
-                      "conda_launcher_python":str(pathlib.Path(executables["python"])),
-                      "conda_launcher_target_source":"probe_runtime.executables.python",
-                      "inherited_conda_prefix":inherited_prefix,
-                      "inherited_conda_state_present":bool(removed_active_conda_state),
-                      "removed_workflow_path_entries":removed_path_entries,
-                      "removed_active_conda_state":removed_active_conda_state}
-        return workflow_env, provenance
-
-    def probe(self, validation_root):
-        root = pathlib.Path(validation_root)
-        runtime_bin = self.tool_root / "java-env/bin"
-        env = os.environ.copy()
-        env["PATH"] = str(runtime_bin) + os.pathsep + env["PATH"]
-        env["NXF_HOME"] = str(root / "nxf-home")
-        env["NXF_CONDA_CACHEDIR"] = str(root / "conda-cache")
-        env["NXF_VER"] = EXPECTED["nextflow"]
-        env.pop("NXF_SYNTAX_PARSER", None)
-        condarc = root / "condarc"
-        condarc.write_text("channels:\n  - conda-forge\n  - bioconda\n  - defaults\nchannel_priority: flexible\n")
-        env["CONDARC"] = str(condarc)
-        context = SimpleNamespace(tool_root=self.tool_root, work=root)
-        observations, executables = probe_runtime(context, self.command_runner, env)
-        workflow_env, provenance = self._prepare_workflow_environment(root, env, executables)
-        python_rows = [row for row in observations if row.get("component") == "python"]
-        if len(python_rows) != 1 or pathlib.Path(python_rows[0]["executable_path"]).resolve() != pathlib.Path(executables["python"]).resolve():
-            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        provenance.update({"conda_launcher_probe_component":"python",
-                           "conda_launcher_probe_executable_path":python_rows[0]["executable_path"]})
-        self.prepared = (observations, executables, workflow_env, provenance)
-        return observations
-
-    def execute_nextflow(self, command, validation_root, stdout_path, stderr_path):
-        if self.prepared is None:
-            raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])
-        _, _, workflow_env, _ = self.prepared
-        return self.command_runner.run(command, workflow_env, pathlib.Path(validation_root), stdout_path, stderr_path)
-
     def run(self, execution_input, outdir, validation_root):
         if self.prepared is None:
             raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])

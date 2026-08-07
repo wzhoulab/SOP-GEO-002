@@ -73,8 +73,21 @@ main <- function() {
   )
   if (!identical(status, 0L)) stop("Identity resolution failed; acquired source evidence has been retained in --outdir", call. = FALSE)
   if (args$execute_download) {
+    tool_root <- Sys.getenv("SOP_GEO_002_TOOL_ROOT", unset = "")
+    if (!nzchar(tool_root)) stop("SOP_GEO_002_TOOL_ROOT is required for an authorized delivery", call. = FALSE)
+    metadata_validation <- file.path(work, "metadata-validation")
+    validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")
+    metadata_status <- system2(
+      python,
+      args = c(
+        shQuote(validator), "--maintainer-metadata-only", "--identity-dir", shQuote(identity_out),
+        "--validation-root", shQuote(metadata_validation), "--tool-root", shQuote(tool_root)
+      ),
+      env = resolver_env
+    )
+    if (!identical(metadata_status, 0L)) stop("Fresh metadata validation did not authorize delivery; evidence retained", call. = FALSE)
     deliver <- file.path(project_root, "python", "deliver.py")
-    delivery_status <- system2(python, args = c(shQuote(deliver), "--gse", gse, "--identity-dir", shQuote(identity_out), "--candidate", shQuote(candidate), "--work", shQuote(work), "--formal", shQuote(requested), "--project-root", shQuote(project_root)), env = resolver_env)
+    delivery_status <- system2(python, args = c(shQuote(deliver), "--gse", gse, "--identity-dir", shQuote(identity_out), "--metadata-validation-dir", shQuote(metadata_validation), "--authorized-download", "--candidate", shQuote(candidate), "--work", shQuote(work), "--formal", shQuote(requested), "--project-root", shQuote(project_root)), env = resolver_env)
     if (identical(delivery_status, 2L)) {
       message("Delivery stopped for review; candidate and work evidence were retained: ", candidate, " ; ", work)
       quit(save = "no", status = 2L, runLast = FALSE)

@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-The v0.1 delivery controller is implemented and validated for `GSE148465`. The unified R entry requires the explicit development safety switch `--execute-download`; without it, the accepted identity-only behavior remains unchanged and cannot start fetchngs.
+The v0.1 delivery controller is implemented and validated for the first `GSE148465` vertical and the bounded `GSE18156` Phase II multiple-SRR slice. The unified R entry requires the explicit development safety switch `--execute-download`; without it, the accepted identity-only behavior remains unchanged and cannot start fetchngs. An authorized execution now performs and consumes a fresh Phase II metadata-validation root before it can enter the full-run controller.
 
 The formal delivery contains four approved SRRs and four unmodified single-end FASTQ files. This is technical delivery validation, not read-content, scientific-suitability, or downstream-analysis QC.
 
@@ -18,7 +18,7 @@ File facts require aligned FTP, MD5, and byte entries. The development limit is 
 
 ## Pinned execution
 
-Both stages explicitly use Nextflow `25.10.7`, fetchngs `1.12.0` at `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`, Java `21.0.10`, `-profile conda`, `--download_method ftp`, `--max_memory 12.GB`, and an unset `NXF_SYNTAX_PARSER`. GNU coreutils `9.5` is first on `PATH`; `date +%s%3N` must return 13 digits. `NXF_HOME`, Conda cache, and Nextflow work remain in the retained external work root. The full run uses the identical input and `-resume`.
+Both stages explicitly use Nextflow `25.10.7`, fetchngs `1.12.0` at `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`, Java `21.0.10`, `-profile conda`, `--download_method ftp`, `--max_memory 12.GB`, and an unset `NXF_SYNTAX_PARSER`. GNU coreutils `9.5` is first on `PATH`; `date +%s%3N` must return 13 digits. `NXF_HOME`, Conda cache, and Nextflow work remain in the retained external work root. Phase II full acceptance uses the same sanitized runtime preparation as metadata validation, a fresh work directory, the byte-identical approved input, no `-resume`, and an override that forces the upstream `error_retry` label to `maxRetries = 0` with attempt-bearing trace evidence.
 
 ## Reconciliation and publication
 
@@ -45,5 +45,7 @@ All TSV outputs use `schema_version = 0.1.0-dev`. `workflow_manifest.tsv` record
 The approved, preflight-resolved, full-resolved, and delivered sets were the four runs `SRR11523530` through `SRR11523533`. Four FASTQ files totaling `5,450,566,925` bytes passed remote-size, MD5, local SHA-256, and gzip checks. No fetchngs fallback was observed. No SRA, BAM, CRAM, processed-expression, or supplementary file was delivered, and no downstream analysis ran.
 
 The existing formal `GSE148465` project was subsequently re-audited read-only from its saved full-run samplesheet/runinfo. Actual formal bytes and MD5 were recomputed and compared with source facts and manifests; SHA-256 and gzip integrity were also recomputed. Formal FASTQ size, mtime, and hashes were unchanged during the correction.
+
+The bounded Phase II-B2 delivery used fresh `GSE18156` identity and metadata evidence. Four approved SRRs across two legal two-SRR branches produced four independent SINGLE-end FASTQ files totaling `1,314,923,485` bytes. Approved, execution, metadata, full-run, delivered, artifact-inventory, and branch sets were equal; every remote MD5, local MD5, byte count, SHA-256, and gzip check passed; all trace attempts were one and `retriesCount` was zero. Atomic no-clobber publication completed as `GSE18156`. This is a bounded Issue #5 capability result, not Issue closure or a general partial/mixed-assay delivery claim.
 
 Phase II-A adds a separate maintainer-only metadata validation boundary and policy-neutral run/file-fact summaries; see [Phase II validation](phase_ii_multi_srr.md). That boundary never enters this full download/publication controller and cannot record delivery success.

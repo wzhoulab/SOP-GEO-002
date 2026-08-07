@@ -334,6 +334,20 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(fake.run_calls)==2 and fake.run_calls[1]["env"]==workflow_env
     assert fake.run_calls[1]["cwd"]==root and fake.run_calls[1]["command"]==synthetic_command
 
+    # The full-download production path inherits the same preparation helper,
+    # but omits metadata-only and resume flags and overrides upstream retries.
+    full_root=base/"full-validation"; full_root.mkdir(); full_runner=NextflowMetadataRunner(tool,fake)
+    with mock.patch.dict("os.environ",inherited_state,clear=False):
+        full_runner.probe(full_root); full_result=full_runner.run_full(execution,base/"full-out",full_root)
+    full_command=full_result["command"]
+    assert full_command[1]=="-c" and full_command[3]=="run"
+    assert "--skip_fastq_download" not in full_command and "-resume" not in full_command
+    assert full_command[full_command.index("-r")+1]=="1.12.0"
+    full_config=pathlib.Path(full_command[2]).read_text()
+    assert "withLabel: 'error_retry'" in full_config and "maxRetries = 0" in full_config
+    assert "attempt" in full_config and len(fake.run_calls)==3
+    assert fake.run_calls[2]["env"]==full_runner.prepared[2]
+
 smoke_source=(ROOT/"tests/test_phase_ii_task_runtime_smoke.py").read_text()
 assert "runner.probe(root)" in smoke_source and "runner.execute_nextflow(" in smoke_source
 assert "CommandRunner" not in smoke_source and "_prepare_workflow_environment" not in smoke_source

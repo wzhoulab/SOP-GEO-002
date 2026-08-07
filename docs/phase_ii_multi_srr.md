@@ -87,6 +87,8 @@ The boundary ends after exact-set reconciliation and run/file-fact validation. I
 
 Live download is not authorized by Phase II-A. A later request must identify the selected GSE, complete approved SRR set and hash, expected FASTQ count and bytes, explicit candidate/work/formal paths, and the one unresolved read-level question. Limits remain eight SRRs, sixteen expected FASTQs, and 10 GiB expected compressed reads. Fresh metadata validation must immediately precede any separately authorized execution.
 
+Phase II-B2 exercised that later, explicitly authorized boundary for the bounded `GSE18156` slice. The production delivery controller required the fresh metadata summary to remain `PASS` with `download_authorized=FALSE`, exact approved/execution/resolved equality, complete MATCH file facts, passing branches, four FASTQs, `1,314,923,485` expected bytes, the 10 GiB limit, the disk gate, and an absent formal target before applying the single-run authorization. The full run used native process activation through the shared sanitized runtime, no `-resume`, and zero task retry. Each SRR remained an independent FASTQ and both GSM/SRX branches reconciled before atomic publication. This bounded success does not change the default authorization state or establish generalized mixed/partial delivery.
+
 ## Stop conditions
 
 Stop without download when the candidate has mixed assays, an unisolatable multi-SRX sample, mixed layout, GEO/SRA/ENA disagreement, incomplete file facts, an unfrozen approved set, unexpected fetchngs expansion/subset, a missing required mate for this matrix, generalized partial-delivery requirements, or size/cardinality beyond the Issue gate. Any risk of touching the accepted `GSE148465` formal project or retained work also stops the task.

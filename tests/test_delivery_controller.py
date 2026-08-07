@@ -20,28 +20,50 @@ def gzip_file(path):
     path.parent.mkdir(parents=True,exist_ok=True)
     with path.open("wb") as raw,gzip.GzipFile(filename="",mode="wb",fileobj=raw,mtime=0) as handle: handle.write(b"@r\nAC\n+\n!!\n")
     return {"srr":"SRR1","basename":path.name,"remote_md5":hashlib.md5(path.read_bytes()).hexdigest(),"expected_bytes":path.stat().st_size,"url":"ftp/x"}
-def observations(): return [{"schema_version":SCHEMA,"component":"runtime","expected":"ok","observed":"ok","executable_path":"/x","probe_exit_code":0,"sanitized_raw_evidence":"ok"}],{"nextflow":pathlib.Path("/nextflow")}
+def observations(): return [{"schema_version":SCHEMA,"component":"runtime","expected":"ok","observed":"ok","executable_path":"/x","probe_exit_code":0,"sanitized_raw_evidence":"ok"}]
 class Runner:
-    def __init__(self,codes=(0,0)): self.codes=list(codes); self.calls=[]
-    def run(self,command,env,cwd,stdout_path,stderr_path): self.calls.append(command); return "s","e",self.codes.pop(0)
+    def __init__(self,source,codes=(0,),probe=observations): self.source=source; self.codes=list(codes); self.calls=[]; self.probe_result=probe; self.after_full=None
+    def probe(self,root):
+        result=self.probe_result()
+        if isinstance(result,Exception): raise result
+        return result
+    def run_full(self,execution_input,outdir,root):
+        self.calls.append(["nextflow","-c","full_download_override.config","run","nf-core/fetchngs","--input",str(execution_input),"--outdir",str(outdir)])
+        root=pathlib.Path(root); outdir=pathlib.Path(outdir); (root/"logs").mkdir(); (root/"reports").mkdir()
+        (root/"full_download_override.config").write_text(deliver.full_override_config_text())
+        (root/".nextflow.log").write_text("WorkflowStats[succeededCount=1; failedCount=0; retriesCount=0]\n")
+        write_tsv(root/"logs/download.trace.txt",["task_id","hash","native_id","name","status","exit","attempt"],[{"task_id":"1","hash":"aa/bb","native_id":"123","name":"TASK (SRR1)","status":"COMPLETED","exit":"0","attempt":"1"}])
+        (root/"logs/download.command.json").write_text("[]\n"); (root/"reports/download.report.html").write_text("report\n")
+        if self.codes[0]==0:
+            target=outdir/"fastq"/self.source.name; target.parent.mkdir(parents=True); shutil.copy2(self.source,target)
+            if self.after_full: self.after_full()
+        return {"exit_code":self.codes.pop(0),"trace_path":root/"logs/download.trace.txt","nextflow_log":root/".nextflow.log",
+                "provenance":{"override_config_sha256":"x","workflow_path_sha256":"y","conda_launcher_shim":"shim","conda_launcher_python":"python"}}
 
 def case_setup(tmp):
     base=pathlib.Path(tmp); ident=base/"identity"; identity(ident); work=base/"work"; candidate=base/"candidate"; formal=base/"formal"; work.mkdir()
-    fact=gzip_file(work/"full-out/fastq/SRR1.fastq.gz"); gzip_file(work/"preflight-out/dummy.fastq.gz")
-    return deliver.Context("GSE1",ident,candidate,work,formal,ROOT,base/"tools"),fact
+    source=base/"source/SRR1.fastq.gz"; fact=gzip_file(source)
+    metadata=base/"metadata"; pre=metadata/"preflight"; pre.mkdir(parents=True)
+    approved=(ident/"approved_srrs.txt").read_bytes(); (metadata/"execution_input.csv").write_bytes(approved)
+    write_tsv(metadata/"metadata_validation_summary.tsv",["validation_state","download_authorized","preflight_exit_code","approved_srr_count","approved_set_sha256","validated_srr_count","reason_codes"],[{"validation_state":"PASS","download_authorized":"FALSE","preflight_exit_code":"0","approved_srr_count":"1","approved_set_sha256":hashlib.sha256(approved).hexdigest(),"validated_srr_count":"1","reason_codes":""}])
+    write_tsv(metadata/"file_fact_comparison.tsv",["comparison_state","reason_codes"],[{"comparison_state":"MATCH","reason_codes":""}])
+    write_tsv(metadata/"phase_ii_branch_validation.tsv",["branch_validation_state","reason_codes"],[{"branch_validation_state":"PASS","reason_codes":""}])
+    ctx=deliver.Context("GSE1",ident,candidate,work,formal,ROOT,base/"tools",metadata,True)
+    return ctx,fact,source
 def manifests(candidate):
     workflow=list(csv.DictReader((candidate/"09_manifest/workflow_manifest.tsv").open(),delimiter="\t"))[0]
     accession=list(csv.DictReader((candidate/"09_manifest/accession_manifest.tsv").open(),delimiter="\t"))
     return workflow,accession
 
-def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer=None,boundary=None,copier=shutil.copy2,probe=observations,inventory_fail=False,manifest_fail=False,precreate_stale=False,setup=None):
-    holder=tempfile.TemporaryDirectory(); ctx,fact=case_setup(holder.name); runner=Runner(codes); controller=deliver.DeliveryController(runner,copier,renamer,boundary or (lambda root:None))
-    if setup: setup(ctx,fact)
+def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer=None,boundary=None,copier=shutil.copy2,probe=observations,inventory_fail=False,manifest_fail=False,precreate_stale=False,setup=None,authorized=True):
+    holder=tempfile.TemporaryDirectory(); ctx,fact,source=case_setup(holder.name); runner=Runner(source,codes,probe); controller=deliver.DeliveryController(runner,copier,renamer,boundary or (lambda root:None))
+    ctx.authorized=authorized
+    if setup: runner.after_full=lambda:setup(ctx,fact)
     if precreate_stale:
-        (ctx.work/"preflight-out/samplesheet").mkdir(parents=True,exist_ok=True); (ctx.work/"preflight-out/samplesheet/samplesheet.csv").write_text("stale"); gzip_file(ctx.work/"full-out/fastq/stale.fastq.gz")
+        gzip_file(ctx.work/"full-out/fastq/stale.fastq.gz")
     if inventory_fail: controller._inventory=lambda *args: (_ for _ in ()).throw(OSError("inventory"))
     parse_values=iter(resolved)
-    with mock.patch.object(deliver,"probe_runtime",side_effect=lambda *args:probe()), mock.patch.object(deliver,"parse_resolved_sets",side_effect=lambda path:(next(parse_values),{})), mock.patch.object(deliver,"expected_file_facts",return_value=[fact]), mock.patch.object(deliver.shutil,"disk_usage",return_value=types.SimpleNamespace(free=100*1024**3)):
+    with mock.patch.object(deliver,"parse_resolved_sets",side_effect=lambda path:(next(parse_values),{})), mock.patch.object(deliver,"expected_file_facts",return_value=[fact]), mock.patch.object(deliver.shutil,"disk_usage",return_value=types.SimpleNamespace(free=100*1024**3)):
         original_persist=deliver.persist_status
         def injected_persist(context,top,*args,**kwargs):
             if manifest_fail and top==deliver.SUCCESS: raise OSError("manifest finalization")
@@ -53,8 +75,14 @@ def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer
     return holder,ctx,state,runner
 
 # Happy path reaches SUCCESS only after rename and formal reconciliation.
-h,ctx,state,runner=run_scenario(); assert state==deliver.SUCCESS and ctx.formal.exists() and len(runner.calls)==2
-workflow,_=manifests(ctx.formal); assert workflow["publication_state"]==workflow["top_level_result"]=="SUCCESS"; h.cleanup()
+h,ctx,state,runner=run_scenario(codes=(0,)); assert state==deliver.SUCCESS and ctx.formal.exists() and len(runner.calls)==1
+workflow,_=manifests(ctx.formal); assert workflow["publication_state"]==workflow["top_level_result"]=="SUCCESS" and workflow["download_authorized"]=="TRUE"
+branch=list(csv.DictReader((ctx.formal/"09_manifest/branch_delivery.tsv").open(),delimiter="\t"))[0]
+assert branch["branch_delivery_state"]=="PASS" and branch["approved_srrs"]==branch["delivered_srrs"]=="SRR1"; h.cleanup()
+
+# Delivery remains fail-closed without the explicit, single-run authorization.
+h,ctx,state,runner=run_scenario(authorized=False); assert state==deliver.FAILURE and not runner.calls and not ctx.formal.exists()
+workflow,_=manifests(ctx.candidate); assert "DOWNLOAD_NOT_AUTHORIZED" in workflow["reason_codes"] and workflow["download_authorized"]=="FALSE"; h.cleanup()
 
 # The production Linux primitive moves only to an absent target and never clobbers.
 with tempfile.TemporaryDirectory() as tmp:
@@ -97,8 +125,8 @@ for mode in ("rename","race","boundary","manifest","inventory"):
     retained=ctx.candidate if ctx.candidate.exists() else pathlib.Path(h.name)/".GSE1.recovery"
     workflow,_=manifests(retained); assert workflow["top_level_result"]!="SUCCESS" and workflow["publication_state"]!="SUCCESS"; h.cleanup()
 
-# Preflight/full extra and missing are typed review stops with negative rows and exit 2.
-for resolved,reason,object_value in (((['SRR1','SRR9'],['SRR1']),"PREFLIGHT_EXTRA_SRR","SRR9"),(([],['SRR1']),"PREFLIGHT_MISSING_SRR","SRR1"),((['SRR1'],['SRR1','SRR9']),"FULL_RUN_EXTRA_SRR","SRR9"),((['SRR1'],[]),"FULL_RUN_MISSING_SRR","SRR1")):
+# Full-run extra and missing are typed review stops with negative rows and exit 2.
+for resolved,reason,object_value in (((['SRR1'],['SRR1','SRR9']),"FULL_RUN_EXTRA_SRR","SRR9"),((['SRR1'],[]),"FULL_RUN_MISSING_SRR","SRR1")):
     h,ctx,state,_=run_scenario(resolved=resolved); assert state==deliver.STOPPED and deliver.EXIT_CODES[state]==2 and not ctx.formal.exists(); workflow,rows=manifests(ctx.candidate); assert reason in workflow["reason_codes"] and any(row["srr_accession"]==object_value and (row["approval_state"]=="WITHHELD" if "EXTRA" in reason else row["gsm_accession"]=="GSM1") for row in rows); h.cleanup()
 
 # Delivered extra/missing are review stops; checksum/bytes/gzip are technical failures.
@@ -186,7 +214,25 @@ for reason in ("RUNTIME_VERSION_MISMATCH","FETCHNGS_REVISION_MISMATCH"):
     def bad_probe(reason=reason): raise deliver.TechnicalFailure([reason],mismatch)
     h,ctx,state,runner=run_scenario(probe=bad_probe); assert state==deliver.FAILURE and not runner.calls and not ctx.formal.exists(); config=list(csv.DictReader((ctx.candidate/"09_manifest/configuration_snapshot.tsv").open(),delimiter="\t")); assert config[0]["expected"]=="1" and config[0]["observed"]=="2"; h.cleanup()
 
-# Stale samplesheet/FASTQ markers never synthesize success: the command still runs.
-h,ctx,state,runner=run_scenario(codes=(1,),precreate_stale=True); assert len(runner.calls)==1 and state==deliver.FAILURE; h.cleanup()
+# A stale full-run root is rejected before execution and can never synthesize success.
+h,ctx,state,runner=run_scenario(codes=(1,),precreate_stale=True); assert len(runner.calls)==0 and state==deliver.FAILURE; h.cleanup()
+
+# Full-run trace acceptance is attempt-one only and rejects duplicate submissions.
+with tempfile.TemporaryDirectory() as tmp:
+    trace=pathlib.Path(tmp)/"trace.tsv"; fields=["task_id","hash","native_id","name","status","exit","attempt"]
+    valid={"task_id":"1","hash":"aa/bb","native_id":"123","name":"TASK (SRR1)","status":"COMPLETED","exit":"0","attempt":"1"}
+    operator={"task_id":"2","hash":"cc/dd","native_id":"-","name":"OPERATOR (SRR1)","status":"COMPLETED","exit":"-","attempt":"1"}
+    write_tsv(trace,fields,[valid,operator]); assert len(deliver.validate_zero_retry_trace(trace))==2
+    for rows in ([dict(valid,attempt="2")],[valid,dict(valid,task_id="2",hash="cc/dd")]):
+        write_tsv(trace,fields,rows)
+        try: deliver.validate_zero_retry_trace(trace); raise AssertionError("retry evidence accepted")
+        except deliver.TechnicalFailure: pass
+
+# The unified production entry obtains fresh metadata PASS before invoking the
+# explicitly authorized delivery controller with that exact validation root.
+entry=(ROOT/"SOP_GEO_002_v0.1.0-dev.R").read_text()
+assert entry.index("validate_phase_ii_metadata.py") < entry.index('file.path(project_root, "python", "deliver.py")')
+for token in ("--maintainer-metadata-only","--metadata-validation-dir","--authorized-download"):
+    assert token in entry
 
 print("PASS: delivery controller fault injection, typed states, provenance, and publication ordering")
