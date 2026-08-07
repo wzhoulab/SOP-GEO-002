@@ -1,0 +1,8 @@
+component	validated_version	responsibility
+Nextflow	25.10.7	Pinned workflow execution
+nf-core/fetchngs	1.12.0 (8ec2d934f9301c818d961b1e4fdf7fc79610bdc5)	Metadata resolution and FASTQ download
+OpenJDK	21.0.10	Nextflow runtime
+Conda	26.5.3	Isolated fetchngs process environments
+GNU-coreutils	9.5	Compatible millisecond date implementation
+Python	3.14.4	Delivery gates, reconciliation, hashing, and manifests
+Runtime-provenance-gate	0.1.0	Exact expected-versus-observed executable, version, and fetchngs asset verification before preflight

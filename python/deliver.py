@@ -1,0 +1,522 @@
+#!/usr/bin/env python3
+"""Auditable pinned fetchngs controller for SOP-GEO-002 v0.1."""
+
+from __future__ import annotations
+
+import argparse, csv, ctypes, errno, hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from delivery_core import SCHEMA, GateError, complete_delivered_srrs, expected_file_facts, expansion_gate, parse_resolved_sets, reconcile_files, validate_approved, write_execution_input
+from run_summary import write_run_summary
+
+SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
+EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
+EXPECTED = {"nextflow":"25.10.7","java":"21.0.10","conda":"26.5.3","python":"3.14.4","r":"4.6.1","geoquery":"2.80.0","biobase":"2.72.0","coreutils":"9.5","fetchngs":"1.12.0","fetchngs_commit":"8ec2d934f9301c818d961b1e4fdf7fc79610bdc5"}
+PHASE_II_MAX_SRRS = 8
+PHASE_II_MAX_FASTQS = 16
+PHASE_II_MAX_BYTES = 10 * 1024**3
+
+
+class ReviewStop(Exception):
+    def __init__(self, reasons, negative=None, file_rows=None): super().__init__(";".join(reasons)); self.reasons=reasons; self.negative=negative or []; self.file_rows=file_rows or []
+
+
+class TechnicalFailure(Exception):
+    def __init__(self, reasons, observations=None, file_rows=None): super().__init__(";".join(reasons)); self.reasons=reasons; self.observations=observations or []; self.file_rows=file_rows or []
+
+
+class AtomicRenameError(OSError):
+    def __init__(self, reason, source, target, error_number):
+        super().__init__(error_number, f"{reason}: {source} -> {target}")
+        self.reason=reason
+
+
+def atomic_rename_noreplace(source, target):
+    """Atomically move source to an absent target using Linux renameat2(2)."""
+    source=pathlib.Path(source); target=pathlib.Path(target)
+    try:
+        libc=ctypes.CDLL(None,use_errno=True); renameat2=libc.renameat2
+    except (AttributeError, OSError) as error:
+        raise AtomicRenameError("ATOMIC_NOREPLACE_UNAVAILABLE",source,target,errno.ENOSYS) from error
+    renameat2.argtypes=(ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint)
+    renameat2.restype=ctypes.c_int
+    if renameat2(-100,os.fsencode(source),-100,os.fsencode(target),1)==0: return
+    error_number=ctypes.get_errno()
+    reason={errno.EEXIST:"PUBLICATION_TARGET_EXISTS",errno.EXDEV:"PUBLICATION_CROSS_FILESYSTEM",errno.ENOSYS:"ATOMIC_NOREPLACE_UNAVAILABLE",errno.EINVAL:"ATOMIC_NOREPLACE_UNAVAILABLE"}.get(error_number,"PUBLICATION_RENAME_FAILED")
+    raise AtomicRenameError(reason,source,target,error_number)
+
+
+@dataclass
+class Context:
+    gse: str; identity: pathlib.Path; candidate: pathlib.Path; work: pathlib.Path; formal: pathlib.Path; project: pathlib.Path; tool_root: pathlib.Path
+    metadata: pathlib.Path | None = None; authorized: bool = False
+    stages: dict = field(default_factory=lambda:{"identity_state":SUCCESS,"preflight_state":"NOT_STARTED","authorization_state":"NOT_STARTED","download_state":"NOT_STARTED","reconciliation_state":"NOT_STARTED","publication_state":"NOT_STARTED"})
+    start: str = ""; preflight_exit: str = ""; download_exit: str = ""; approved: dict | None = None; observations: list = field(default_factory=list); input_hash: str = ""; preflight_resolved: list = field(default_factory=list); full_resolved: list = field(default_factory=list)
+
+
+def utc(): return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def file_hash(path, algorithm="sha256"):
+    digest=hashlib.new(algorithm)
+    with pathlib.Path(path).open("rb") as handle:
+        for block in iter(lambda:handle.read(1024*1024),b""): digest.update(block)
+    return digest.hexdigest()
+def write_tsv(path, fields, rows):
+    path=pathlib.Path(path); path.parent.mkdir(parents=True,exist_ok=True); temporary=path.with_name(path.name+".tmp")
+    with temporary.open("w",encoding="utf-8",newline="") as handle:
+        writer=csv.DictWriter(handle,fields,delimiter="\t",lineterminator="\n",extrasaction="ignore"); writer.writeheader(); writer.writerows(rows)
+    temporary.replace(path)
+def read_tsv(path):
+        with pathlib.Path(path).open(encoding="utf-8",newline="") as handle: return list(csv.DictReader(handle,delimiter="\t"))
+def copytree_contents(source,destination):
+    destination.mkdir(parents=True,exist_ok=True)
+    for child in pathlib.Path(source).iterdir():
+        target=destination/child.name
+        if child.is_dir(): shutil.copytree(child,target,dirs_exist_ok=True)
+        else: shutil.copy2(child,target)
+
+
+class CommandRunner:
+    def run(self, command, env, cwd, stdout_path, stderr_path):
+        stdout_path.parent.mkdir(parents=True,exist_ok=True); start=utc()
+        with stdout_path.open("wb") as out, stderr_path.open("wb") as err: code=subprocess.run(command,cwd=cwd,env=env,stdout=out,stderr=err,check=False).returncode
+        return start,utc(),code
+    def probe(self, command, env, cwd):
+        result=subprocess.run(command,cwd=cwd,env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,check=False)
+        return result.returncode,result.stdout.strip()
+
+
+def observed_version(label, expected, executable, command, pattern, runner, env, cwd):
+    code,raw=runner.probe(command,env,cwd); match=re.search(pattern,raw)
+    observed=match.group(1) if match else "UNPARSED"
+    row={"schema_version":SCHEMA,"component":label,"expected":expected,"observed":observed,"executable_path":str(pathlib.Path(executable).resolve()),"probe_exit_code":code,"sanitized_raw_evidence":raw[:500].replace("\t"," ").replace("\n"," | ")}
+    return row
+
+
+def probe_runtime(ctx, runner, env):
+    runtime_bin=ctx.tool_root/"java-env/bin"; nextflow=ctx.tool_root/"nextflow"; conda=pathlib.Path(shutil.which("conda",path=env.get("PATH")) or "")
+    executables={"nextflow":nextflow,"java":runtime_bin/"java","date":runtime_bin/"date","conda":conda,"python":pathlib.Path(sys.executable)}
+    if any(not path.is_file() for path in executables.values()): raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
+    if "NXF_SYNTAX_PARSER" in env: raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
+    rows=[]; mismatch=False
+    rows.append(observed_version("nextflow",EXPECTED["nextflow"],nextflow,[nextflow,"-version"],r"version\s+([0-9.]+)",runner,env,ctx.work))
+    rows.append(observed_version("java",EXPECTED["java"],executables["java"],[executables["java"],"-version"],r'version "([0-9.]+)',runner,env,ctx.work))
+    rows.append(observed_version("conda",EXPECTED["conda"],conda,[conda,"--version"],r"conda\s+([0-9.]+)",runner,env,ctx.work))
+    rows.append(observed_version("python",EXPECTED["python"],executables["python"],[executables["python"],"--version"],r"Python\s+([0-9.]+)",runner,env,ctx.work))
+    rows.append(observed_version("coreutils",EXPECTED["coreutils"],executables["date"],[executables["date"],"--version"],r"coreutils\)\s+([0-9.]+)",runner,env,ctx.work))
+    mismatch=any(row["probe_exit_code"] or row["observed"]!=row["expected"] for row in rows)
+    code,millis=runner.probe([executables["date"],"+%s%3N"],env,ctx.work)
+    rows.append({"schema_version":SCHEMA,"component":"date_milliseconds","expected":"13_DIGITS","observed":millis,"executable_path":str(executables["date"].resolve()),"probe_exit_code":code,"sanitized_raw_evidence":millis})
+    mismatch=mismatch or bool(code) or not bool(re.fullmatch(r"[0-9]{13}",millis))
+    passed={"r":os.environ.get("SOP_GEO_002_R_VERSION",""),"geoquery":os.environ.get("SOP_GEO_002_GEOQUERY_VERSION",""),"biobase":os.environ.get("SOP_GEO_002_BIOBASE_VERSION","")}
+    for name,value in passed.items():
+        rows.append({"schema_version":SCHEMA,"component":name,"expected":EXPECTED[name],"observed":value,"executable_path":"R_UNIFIED_ENTRY","probe_exit_code":0,"sanitized_raw_evidence":value})
+        mismatch=mismatch or value != EXPECTED[name]
+    if mismatch: raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"],rows)
+    version_command=[str(nextflow),"run","nf-core/fetchngs","-r","1.12.0","-profile","conda","--version"]
+    code,raw=runner.probe(version_command,env,ctx.work)
+    asset=pathlib.Path(env["NXF_HOME"])/"assets/nf-core/fetchngs"
+    commit_code,commit=runner.probe(["git","-C",str(asset),"rev-parse","HEAD"],env,ctx.work)
+    version_match=re.search(r"fetchngs\s+v([0-9]+(?:\.[0-9]+)+)",raw,re.I)
+    observed=version_match.group(1) if version_match else "UNPARSED"
+    rows.append({"schema_version":SCHEMA,"component":"fetchngs","expected":EXPECTED["fetchngs"],"observed":observed,"executable_path":str(asset),"probe_exit_code":code,"sanitized_raw_evidence":raw[:500].replace("\n"," | ")})
+    rows.append({"schema_version":SCHEMA,"component":"fetchngs_commit","expected":EXPECTED["fetchngs_commit"],"observed":commit,"executable_path":str(asset/".git"),"probe_exit_code":commit_code,"sanitized_raw_evidence":commit})
+    if code or commit_code or observed != EXPECTED["fetchngs"] or commit != EXPECTED["fetchngs_commit"]: raise TechnicalFailure(["FETCHNGS_REVISION_MISMATCH"],rows)
+    return rows,executables
+
+
+def full_override_config_text():
+    """Disable upstream task retries for a formal full-download acceptance."""
+    return """process {
+    maxRetries = 0
+    withLabel: 'error_retry' {
+        errorStrategy = 'finish'
+        maxRetries = 0
+    }
+}
+
+trace {
+    fields = 'task_id,hash,native_id,name,status,exit,submit,duration,realtime,%cpu,peak_rss,peak_vmem,rchar,wchar,attempt'
+}
+"""
+
+
+def write_full_override_config(root):
+    path=pathlib.Path(root)/"full_download_override.config"
+    temporary=path.with_name(path.name+".tmp")
+    temporary.write_text(full_override_config_text(),encoding="utf-8",newline="\n")
+    temporary.replace(path)
+    return path,file_hash(path)
+
+
+def validate_execution_trace(trace_path, row_filter=None, allow_operators=True,
+                             invalid_reason="FETCHNGS_TASK_TRACE_MISSING_OR_INVALID",
+                             retry_reason="FETCHNGS_TASK_RETRY_OBSERVED",
+                             duplicate_reason="FETCHNGS_DUPLICATE_TASK_SUBMISSION"):
+    """Validate explicit fresh-execution trace facts without filling omissions."""
+    try:
+        with pathlib.Path(trace_path).open(encoding="utf-8",newline="") as handle:
+            rows=list(csv.DictReader(handle,delimiter="\t"))
+    except (OSError,csv.Error) as error:
+        raise TechnicalFailure([invalid_reason]) from error
+    required={"task_id","hash","native_id","name","status","exit","attempt"}
+    if not rows or not required.issubset(set(rows[0])):
+        raise TechnicalFailure([invalid_reason])
+    selected=[row for row in rows if row_filter is None or row_filter(row)]
+    if not selected:
+        raise TechnicalFailure([invalid_reason])
+    identities=[]
+    for row in selected:
+        attempt=row.get("attempt","").strip()
+        if not re.fullmatch(r"[0-9]+",attempt) or int(attempt)<1:
+            raise TechnicalFailure([invalid_reason])
+        if int(attempt)>1:
+            raise TechnicalFailure([retry_reason])
+        native_id=row.get("native_id","").strip(); exit_value=row.get("exit","").strip()
+        operator=allow_operators and native_id=="-" and exit_value=="-"
+        executable=(native_id not in {"","-","NA","N/A","null","NULL"}
+                    and bool(re.fullmatch(r"-?[0-9]+",exit_value)) and int(exit_value)==0)
+        if (row.get("status","").strip()!="COMPLETED" or not (operator or executable)
+                or not row.get("task_id","").strip() or not row.get("hash","").strip()
+                or not row.get("name","").strip()):
+            raise TechnicalFailure([invalid_reason])
+        identities.append(row["name"])
+    if len(identities)!=len(set(identities)):
+        raise TechnicalFailure([duplicate_reason])
+    return selected
+
+
+def validate_zero_retry_trace(trace_path):
+    return validate_execution_trace(trace_path)
+
+
+def validate_retries_count(log_path):
+    try:
+        text=pathlib.Path(log_path).read_text(encoding="utf-8",errors="replace")
+    except OSError as error:
+        raise TechnicalFailure(["FETCHNGS_RETRY_EVIDENCE_MISSING"]) from error
+    matches=re.findall(r"retriesCount=([^\s;\],)]+)",text)
+    if not matches or any(value!="0" for value in matches):
+        raise TechnicalFailure(["FETCHNGS_TASK_RETRY_OBSERVED"])
+    return 0
+
+
+class FetchngsRuntimeRunner:
+    """Shared sanitized runtime preparation for metadata and full fetchngs runs."""
+    def __init__(self,tool_root,command_runner=None):
+        self.tool_root=pathlib.Path(tool_root).resolve()
+        self.command_runner=command_runner or CommandRunner()
+        self.prepared=None
+
+    def _prepare_workflow_environment(self,root,probe_env,executables):
+        runtime_bin=(self.tool_root/"java-env/bin").resolve()
+        host_bin=pathlib.Path(root)/"host-runtime-bin"; host_bin.mkdir()
+        links={}
+        for name in ("java","conda","date"):
+            target=pathlib.Path(executables[name]).resolve(strict=True)
+            temporary=host_bin/(name+".tmp"); temporary.symlink_to(target); temporary.replace(host_bin/name)
+            links[name]={"resolved_target":target.as_posix(),"target_sha256":file_hash(target)}
+        if sorted(path.name for path in host_bin.iterdir()) != ["conda","date","java"]:
+            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+        if any((host_bin/name).exists() for name in ("python","python3","pip")):
+            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+        launcher_bin=pathlib.Path(root)/"conda-launcher-bin"; launcher_bin.mkdir()
+        launcher_python=launcher_bin/"python"; launcher_python.symlink_to(pathlib.Path(executables["python"]))
+        if sorted(path.name for path in launcher_bin.iterdir()) != ["python"]:
+            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+        inherited_prefix=probe_env.get("CONDA_PREFIX","")
+        inherited_entries={os.path.join(inherited_prefix,name) for name in ("bin","condabin")} if inherited_prefix else set()
+        removed_entries=[]; retained=[]
+        for entry in probe_env.get("PATH","").split(os.pathsep):
+            if entry==str(runtime_bin) or entry in inherited_entries: removed_entries.append(entry)
+            else: retained.append(entry)
+        workflow_env=probe_env.copy()
+        active_keys={"CONDA_PREFIX","CONDA_DEFAULT_ENV","CONDA_PROMPT_MODIFIER","CONDA_SHLVL"}
+        active_keys.update(key for key in workflow_env if re.fullmatch(r"CONDA_PREFIX_[0-9]+",key))
+        removed_state={key:workflow_env.pop(key) for key in sorted(active_keys) if key in workflow_env}
+        workflow_env["PATH"]=os.pathsep.join([str(host_bin),str(launcher_bin)]+retained)
+        provenance={"probe_path":probe_env["PATH"],"workflow_path":workflow_env["PATH"],
+                    "workflow_path_sha256":hashlib.sha256(workflow_env["PATH"].encode()).hexdigest(),
+                    "validation_root":str(pathlib.Path(root).resolve()),"host_runtime_bin":str(host_bin),
+                    "host_runtime_links":links,"conda_launcher_bin":str(launcher_bin),
+                    "conda_launcher_shim":str(launcher_python),
+                    "conda_launcher_purpose":"PINNED_CONDA_CLI_INTERPRETER",
+                    "conda_launcher_python":str(pathlib.Path(executables["python"])),
+                    "conda_launcher_target_source":"probe_runtime.executables.python",
+                    "inherited_conda_prefix":inherited_prefix,
+                    "inherited_conda_state_present":bool(removed_state),
+                    "removed_workflow_path_entries":removed_entries,"removed_active_conda_state":removed_state}
+        return workflow_env,provenance
+
+    def probe(self,validation_root):
+        root=pathlib.Path(validation_root); runtime_bin=self.tool_root/"java-env/bin"
+        env=os.environ.copy(); env["PATH"]=str(runtime_bin)+os.pathsep+env["PATH"]
+        env["NXF_HOME"]=str(root/"nxf-home"); env["NXF_CONDA_CACHEDIR"]=str(root/"conda-cache")
+        env["NXF_VER"]=EXPECTED["nextflow"]; env.pop("NXF_SYNTAX_PARSER",None)
+        condarc=root/"condarc"; condarc.write_text("channels:\n  - conda-forge\n  - bioconda\n  - defaults\nchannel_priority: flexible\n")
+        env["CONDARC"]=str(condarc)
+        observations,executables=probe_runtime(SimpleNamespace(tool_root=self.tool_root,work=root),self.command_runner,env)
+        workflow_env,provenance=self._prepare_workflow_environment(root,env,executables)
+        python_rows=[row for row in observations if row.get("component")=="python"]
+        if len(python_rows)!=1 or pathlib.Path(python_rows[0]["executable_path"]).resolve()!=pathlib.Path(executables["python"]).resolve():
+            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+        provenance.update({"conda_launcher_probe_component":"python",
+                           "conda_launcher_probe_executable_path":python_rows[0]["executable_path"]})
+        self.prepared=(observations,executables,workflow_env,provenance)
+        return observations
+
+    def execute_nextflow(self,command,validation_root,stdout_path,stderr_path):
+        if self.prepared is None: raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])
+        return self.command_runner.run(command,self.prepared[2],pathlib.Path(validation_root),stdout_path,stderr_path)
+
+    def run_full(self,execution_input,outdir,validation_root):
+        if self.prepared is None: raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])
+        observations,executables,_,provenance=self.prepared; root=pathlib.Path(validation_root)
+        logs=root/"logs"; reports=root/"reports"; work=root/"nextflow-work"; logs.mkdir(); reports.mkdir()
+        override,override_hash=write_full_override_config(root)
+        provenance.update({"override_config":str(override),"override_config_sha256":override_hash,
+                           "retry_policy":"NO_AUTOMATIC_RETRY","expected_max_retries":"0"})
+        command=[str(executables["nextflow"]),"-c",str(override),"run","nf-core/fetchngs","-r","1.12.0",
+                 "-profile","conda","--input",str(execution_input),"--outdir",str(outdir),
+                 "--download_method","ftp","--max_memory","12.GB","-work-dir",str(work),
+                 "-with-trace",str(logs/"download.trace.txt"),"-with-report",str(reports/"download.report.html"),
+                 "-with-timeline",str(reports/"download.timeline.html"),"-with-dag",str(reports/"download.dag.html")]
+        (logs/"download.command.json").write_text(json.dumps(command,indent=2)+"\n")
+        start,end,code=self.execute_nextflow(command,root,logs/"download.stdout.log",logs/"download.stderr.log")
+        return {"exit_code":code,"start_utc":start,"end_utc":end,"command":command,
+                "observations":observations,"provenance":provenance,"trace_path":logs/"download.trace.txt",
+                "nextflow_log":root/".nextflow.log"}
+
+
+def validate_metadata_authorization(ctx):
+    if not ctx.authorized or ctx.metadata is None:
+        raise TechnicalFailure(["DOWNLOAD_NOT_AUTHORIZED"])
+    root=pathlib.Path(ctx.metadata)
+    summaries=read_tsv(root/"metadata_validation_summary.tsv")
+    if len(summaries)!=1: raise TechnicalFailure(["METADATA_AUTHORIZATION_INVALID"])
+    summary=summaries[0]
+    required={"validation_state":"PASS","download_authorized":"FALSE","preflight_exit_code":"0",
+              "approved_srr_count":str(len(ctx.approved["srrs"])),"approved_set_sha256":ctx.approved["sha256"],
+              "validated_srr_count":str(len(ctx.approved["srrs"])),"reason_codes":""}
+    # Avoid accepting a metadata root from another identity set or an incomplete gate.
+    required["validated_srr_count"]=str(len(ctx.approved["srrs"]))
+    if any(summary.get(key)!=value for key,value in required.items()):
+        raise TechnicalFailure(["METADATA_AUTHORIZATION_INVALID"])
+    if (root/"execution_input.csv").read_bytes()!=ctx.approved["bytes"]:
+        raise TechnicalFailure(["METADATA_AUTHORIZATION_INVALID"])
+    pre=root/"preflight"; resolved,_=parse_resolved_sets(pre)
+    if resolved!=ctx.approved["srrs"]: raise ReviewStop(["PREFLIGHT_SET_MISMATCH"])
+    facts=expected_file_facts(pre/"samplesheet/samplesheet.csv")
+    expected_bytes=sum(row["expected_bytes"] for row in facts)
+    if (len(ctx.approved["srrs"])>PHASE_II_MAX_SRRS or len(facts)>PHASE_II_MAX_FASTQS
+            or expected_bytes>PHASE_II_MAX_BYTES):
+        raise TechnicalFailure(["PHASE_II_DOWNLOAD_BOUNDS_EXCEEDED"])
+    comparisons=read_tsv(root/"file_fact_comparison.tsv")
+    branches=read_tsv(root/"phase_ii_branch_validation.tsv")
+    if (len(comparisons)!=len(facts) or any(row.get("comparison_state")!="MATCH" or row.get("reason_codes") for row in comparisons)
+            or not branches or any(row.get("branch_validation_state")!="PASS" or row.get("reason_codes") for row in branches)):
+        raise TechnicalFailure(["METADATA_AUTHORIZATION_INVALID"])
+    return summary,pre,resolved,facts,branches
+
+
+def set_mismatch(stage, approved, resolved):
+    extra=sorted(set(resolved)-set(approved)); missing=sorted(set(approved)-set(resolved)); reasons=[]; negative=[]
+    if extra: reasons.append(f"{stage}_EXTRA_SRR"); negative += [{"srr_accession":srr,"object_kind":"EXTRA","object_role":"IDENTITY_NEGATIVE"} for srr in extra]
+    if missing: reasons.append(f"{stage}_MISSING_SRR"); negative += [{"srr_accession":srr,"object_kind":"MISSING","object_role":"IDENTITY_NEGATIVE"} for srr in missing]
+    if reasons: raise ReviewStop(reasons,negative)
+
+
+def file_fact_signature(facts):
+    return sorted((row["srr"],row.get("library_layout",""),row.get("remote_path",row.get("url","")),
+                   row.get("remote_basename",""),row["basename"],row.get("mate",""),row["remote_md5"],row["expected_bytes"])
+                  for row in facts)
+
+
+def branch_delivery_rows(approved,file_rows):
+    rows=[]
+    approved_rows=[row for row in approved["manifest"] if row.get("approval_state")=="APPROVED"]
+    for gsm,srx in sorted({(row.get("gsm_accession",""),row.get("srx_accession","")) for row in approved_rows}):
+        srrs=sorted(row["srr_accession"] for row in approved_rows if row.get("gsm_accession")==gsm and row.get("srx_accession")==srx)
+        branch_objects=[row for row in file_rows if row.get("srr") in srrs]
+        objects=[row for row in branch_objects if row.get("object_role")=="EXPECTED_OBJECT"]
+        delivered=complete_delivered_srrs(srrs,branch_objects)
+        reasons=sorted({reason for row in branch_objects for reason in row.get("reasons","").split(";") if reason})
+        state="PASS" if delivered==srrs and objects and all(row.get("state")=="DELIVERED" for row in objects) and not reasons else "FAIL"
+        rows.append({"schema_version":SCHEMA,"gse_accession":approved["summary"].get("gse_accession",""),
+                     "gsm_accession":gsm,"srx_accession":srx,"approved_srr_count":len(srrs),
+                     "approved_srrs":";".join(srrs),"delivered_srr_count":len(delivered),
+                     "delivered_srrs":";".join(delivered),"expected_fastq_count":len(objects),
+                     "delivered_fastq_count":sum(row.get("state")=="DELIVERED" for row in objects),
+                     "delivered_bytes":sum(row.get("actual_bytes",0) for row in objects if row.get("state")=="DELIVERED"),
+                     "branch_delivery_state":state,"reason_codes":";".join(reasons)})
+    return rows
+
+
+def accession_rows(approved, stages, negative=None, file_rows=None):
+    negative=negative or []; file_rows=file_rows or []; rows=[]
+    for source in approved["manifest"]:
+        row=dict(source); srr=row.get("srr_accession","")
+        own=[item for item in file_rows if item.get("srr")==srr and item.get("object_role","EXPECTED_OBJECT" if item.get("state")!="EXTRA" else "NEGATIVE_OBJECT")=="EXPECTED_OBJECT"]
+        own_negative=[item for item in file_rows if item.get("srr")==srr and item.get("object_role")=="NEGATIVE_OBJECT"]
+        approved_srr=srr in approved["srrs"]
+        failed=any(item.get("state") in {"FAILED","MISSING"} for item in own) or bool(own_negative)
+        delivery_reasons={reason for item in own+own_negative for reason in item.get("reasons","").split(";") if reason}
+        row.update(schema_version=SCHEMA,submitted_for_execution=str(approved_srr).upper(),preflight_resolution_state=stages.get("preflight_state","NOT_STARTED"),full_run_resolution_state=stages.get("download_state","NOT_STARTED"),expected_file_count=len(own),expected_mates=";".join(item.get("mate","") for item in own),expected_bytes=sum(item.get("expected_bytes",0) for item in own),delivered_file_count=sum(item.get("state")=="DELIVERED" for item in own),delivered_mates=";".join(item.get("mate","") for item in own if item.get("state")=="DELIVERED"),delivered_bytes=sum(item.get("actual_bytes",0) for item in own if item.get("state")=="DELIVERED"),delivery_state="FAILED" if failed else "DELIVERED" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_STARTED",checksum_verification_state="FAIL" if any(item.get("state") in {"FAILED","MISSING"} for item in own) else "PASS" if own and all(item.get("state")=="DELIVERED" for item in own) else "NOT_RUN",delivery_reason_codes=";".join(sorted(delivery_reasons)),negative_object_basename="",negative_object_relative_path="")
+        identity_negative=[item for item in negative if item.get("srr_accession")==srr and item.get("object_role")=="IDENTITY_NEGATIVE"]
+        if identity_negative and not own:
+            states=sorted({item["object_kind"] for item in identity_negative}); row["delivery_state"]=";".join(states); row["delivery_reason_codes"]=";".join(states)
+        rows.append(row)
+    for item in negative:
+        if item.get("object_role")=="IDENTITY_NEGATIVE" and item.get("srr_accession") in approved["srrs"]: continue
+        rows.append({"schema_version":SCHEMA,"gse_accession":approved["summary"].get("gse_accession",""),"gsm_accession":"","srx_accession":"","srr_accession":item.get("srr_accession",""),"assay_eligibility":"","gsm_srx_equality":"","sra_ena_srr_equality":"","identity_state":"","availability_state":"UNKNOWN","approval_state":"WITHHELD","reason_codes":item.get("reason_codes",item["object_kind"]),"submitted_for_execution":"FALSE","preflight_resolution_state":stages.get("preflight_state","NOT_STARTED"),"full_run_resolution_state":stages.get("download_state","NOT_STARTED"),"expected_file_count":0,"expected_bytes":0,"delivered_file_count":0,"delivered_bytes":0,"delivery_state":item["object_kind"],"checksum_verification_state":"NOT_RUN","delivery_reason_codes":item.get("reason_codes",item["object_kind"]),"negative_object_basename":item.get("negative_object_basename",""),"negative_object_relative_path":item.get("negative_object_relative_path","")})
+    fields=sorted({key for row in rows for key in row})
+    for row in rows:
+        for key in fields: row.setdefault(key,"")
+    return sorted(rows,key=lambda row:(row.get("srr_accession",""),row.get("approval_state","")!="APPROVED",row.get("negative_object_relative_path",""),row.get("gsm_accession","")))
+
+
+def persist_status(ctx, top, reasons, negative=None, file_rows=None):
+    manifests=ctx.candidate/"09_manifest"; manifests.mkdir(parents=True,exist_ok=True)
+    expected_rows=[item for item in (file_rows or []) if item.get("object_role","EXPECTED_OBJECT" if item.get("state")!="EXTRA" else "NEGATIVE_OBJECT")=="EXPECTED_OBJECT"]
+    complete_srrs=complete_delivered_srrs(ctx.approved["srrs"],file_rows or [])
+    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"download_authorized":str(ctx.authorized).upper(),"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":len(ctx.preflight_resolved),"full_resolved_srr_count":len(ctx.full_resolved),"delivered_srr_count":len(complete_srrs),"expected_file_count":len(expected_rows),"delivered_file_count":sum(item.get("state")=="DELIVERED" for item in expected_rows),"expected_bytes":sum(item.get("expected_bytes",0) for item in expected_rows),"delivered_bytes":sum(item.get("actual_bytes",0) for item in expected_rows if item.get("state")=="DELIVERED"),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name}
+    write_tsv(manifests/"workflow_manifest.tsv",list(workflow),[workflow])
+    rows=accession_rows(ctx.approved,ctx.stages,negative,file_rows); write_tsv(manifests/"accession_manifest.tsv",list(rows[0]),rows)
+    branches=branch_delivery_rows(ctx.approved,file_rows or [])
+    if branches: write_tsv(manifests/"branch_delivery.tsv",list(branches[0]),branches)
+    observations=ctx.observations or [{"schema_version":SCHEMA,"component":"runtime_probe","expected":"COMPLETE","observed":"NOT_COMPLETED","executable_path":"","probe_exit_code":"","sanitized_raw_evidence":""}]
+    write_tsv(manifests/"configuration_snapshot.tsv",list(observations[0]),observations)
+    write_run_summary(ctx.candidate, ctx.identity)
+
+
+def verify_boundary(root):
+    root=pathlib.Path(root)
+    if not root.is_dir() or (root/"work").exists() or (root/"conda-cache").exists() or (root/".nextflow").exists(): raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
+
+
+class DeliveryController:
+    def __init__(self, workflow_runner=None, copier=shutil.copy2, renamer=None, boundary=verify_boundary): self.workflow_runner=workflow_runner; self.copier=copier; self.renamer=renamer or atomic_rename_noreplace; self.boundary=boundary
+    def run(self, ctx):
+        ctx.start=utc(); ctx.candidate.mkdir(parents=True,exist_ok=True); ctx.work.mkdir(parents=True,exist_ok=True)
+        try:
+            if ctx.formal.exists(): raise TechnicalFailure(["PUBLICATION_TARGET_EXISTS"])
+            ctx.approved=validate_approved(ctx.identity); input_path=ctx.work/"execution_input.csv"; ctx.input_hash=write_execution_input(input_path,ctx.approved)
+            summary,pre,resolved,facts,_=validate_metadata_authorization(ctx)
+            ctx.preflight_exit=summary["preflight_exit_code"]; ctx.preflight_resolved=resolved
+            ctx.stages["preflight_state"]=SUCCESS; ctx.stages["authorization_state"]=SUCCESS
+            expected_bytes=sum(item["expected_bytes"] for item in facts); free=shutil.disk_usage(ctx.work).free
+            full=ctx.work/"full-out"; runtime_root=ctx.work/"full-runtime"
+            if full.exists() or runtime_root.exists(): raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
+            runtime_root.mkdir()
+            runner=self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
+            ctx.observations=runner.probe(runtime_root)
+            for component,expected,observed in (("profile","conda","conda"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
+                ctx.observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
+            for component,value in (("safety_limit_bytes",PHASE_II_MAX_BYTES),("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_free_bytes",free),("required_free_bytes",3*expected_bytes+20*1024**3)):
+                ctx.observations.append({"schema_version":SCHEMA,"component":component,"expected":str(value),"observed":str(value),"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":str(value)})
+            if expected_bytes>PHASE_II_MAX_BYTES or free<3*expected_bytes+20*1024**3: raise TechnicalFailure(["DISK_GATE_FAILED"])
+            result=runner.run_full(input_path,full,runtime_root); code=result["exit_code"]; ctx.download_exit=str(code)
+            provenance=result.get("provenance",{})
+            for component,value in (("full_override_sha256",provenance.get("override_config_sha256","")),
+                                    ("full_workflow_path_sha256",provenance.get("workflow_path_sha256","")),
+                                    ("conda_launcher_shim",provenance.get("conda_launcher_shim","")),
+                                    ("conda_launcher_python",provenance.get("conda_launcher_python","")),
+                                    ("inherited_conda_state_present",str(provenance.get("inherited_conda_state_present",False)).upper()),
+                                    ("removed_active_conda_state",json.dumps(provenance.get("removed_active_conda_state",{}),sort_keys=True,separators=(",",":"))),
+                                    ("removed_workflow_path_entries",json.dumps(provenance.get("removed_workflow_path_entries",[]),separators=(",",":")))):
+                ctx.observations.append({"schema_version":SCHEMA,"component":component,"expected":value,"observed":value,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":value})
+            if code: ctx.stages["download_state"]=FAILURE; raise TechnicalFailure(["FETCHNGS_EXIT_NONZERO"])
+            validate_zero_retry_trace(result["trace_path"]); validate_retries_count(result["nextflow_log"])
+            full_resolved,_=parse_resolved_sets(full); set_mismatch("FULL_RUN",ctx.approved["srrs"],full_resolved); ctx.full_resolved=full_resolved; ctx.stages["download_state"]=SUCCESS
+            full_facts=expected_file_facts(full/"samplesheet/samplesheet.csv")
+            if file_fact_signature(full_facts)!=file_fact_signature(facts): raise TechnicalFailure(["FULL_RUN_FILE_FACT_MISMATCH"])
+            source_rows,source_delivered,source_state=reconcile_files(ctx.approved["srrs"],full_facts,full)
+            if source_state!=SUCCESS: self._delivery_failure(source_rows)
+            for name in ("00_source","01_metadata","02_fastq","07_reports","08_logs","09_manifest"): (ctx.candidate/name).mkdir(parents=True,exist_ok=True)
+            copytree_contents(ctx.identity/"source",ctx.candidate/"00_source/identity")
+            copytree_contents(pre,ctx.candidate/"00_source/fetchngs_preflight")
+            metadata_evidence=ctx.candidate/"00_source/phase_ii_metadata_validation"; metadata_evidence.mkdir(parents=True)
+            for name in ("metadata_validation_summary.tsv","metadata_resolution.tsv","file_fact_comparison.tsv",
+                         "phase_ii_branch_validation.tsv","run_topology_validation.tsv","runtime_observations.tsv",
+                         "command_manifest.tsv","phase_ii_metadata_override.config"):
+                source=pathlib.Path(ctx.metadata)/name
+                if source.is_file(): shutil.copy2(source,metadata_evidence/name)
+            for sub in ("metadata","samplesheet","pipeline_info"):
+                if (full/sub).exists(): copytree_contents(full/sub,ctx.candidate/"00_source/fetchngs_full"/sub)
+            copytree_contents(runtime_root/"logs",ctx.candidate/"08_logs")
+            copytree_contents(runtime_root/"reports",ctx.candidate/"07_reports")
+            shutil.copy2(runtime_root/"full_download_override.config",ctx.candidate/"08_logs/full_download_override.config")
+            shutil.copy2(runtime_root/".nextflow.log",ctx.candidate/"08_logs/.nextflow.log")
+            for name in ("sample_metadata.tsv","metadata_evidence.tsv","identity_nodes.tsv","identity_edges.tsv","identity_evidence.tsv","identity_summary.tsv"):
+                if (ctx.identity/name).is_file(): shutil.copy2(ctx.identity/name,ctx.candidate/"01_metadata"/name)
+            for name in ("approved_srrs.txt","approved_srrs.sha256"): shutil.copy2(ctx.identity/name,ctx.candidate/"09_manifest"/name)
+            shutil.copy2(input_path,ctx.candidate/"09_manifest/execution_input.csv")
+            fastq=ctx.candidate/"02_fastq"; fastq.mkdir(parents=True,exist_ok=True)
+            for row in source_rows: self.copier(pathlib.Path(row["path"]),fastq/row["basename"])
+            candidate_rows,candidate_delivered,candidate_state=reconcile_files(ctx.approved["srrs"],full_facts,fastq)
+            if candidate_state!=SUCCESS: self._delivery_failure(candidate_rows)
+            ctx.stages["reconciliation_state"]=SUCCESS
+            persist_status(ctx,STOPPED,["PUBLICATION_NOT_COMPLETED"],file_rows=candidate_rows)
+            try: self.renamer(ctx.candidate,ctx.formal)
+            except Exception as error:
+                reason=getattr(error,"reason","PUBLICATION_RENAME_FAILED"); ctx.stages["publication_state"]=FAILURE
+                persist_status(ctx,FAILURE,[reason],file_rows=candidate_rows); raise TechnicalFailure([reason],file_rows=candidate_rows) from error
+            try:
+                self.boundary(ctx.formal)
+                formal_rows,formal_delivered,formal_state=reconcile_files(ctx.approved["srrs"],full_facts,ctx.formal/"02_fastq")
+                if formal_state!=SUCCESS or formal_delivered!=ctx.approved["srrs"]: raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
+                ctx.candidate=ctx.formal; ctx.stages["publication_state"]=SUCCESS
+                persist_status(ctx,SUCCESS,[],file_rows=formal_rows)
+                self._inventory(ctx,formal_rows)
+            except Exception as error:
+                reasons=["POST_PUBLICATION_VERIFICATION_FAILED"]
+                if ctx.formal.exists():
+                    recovered=False
+                    for attempt in range(3):
+                        recovery=ctx.work.parent/("."+ctx.gse+".recovery."+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")+f".{attempt}")
+                        try: self.renamer(ctx.formal,recovery); ctx.candidate=recovery; recovered=True; break
+                        except AtomicRenameError as recovery_error:
+                            if recovery_error.errno!=errno.EEXIST: break
+                    if not recovered: reasons.append("RECOVERY_RENAME_FAILED")
+                ctx.stages["publication_state"]=FAILURE
+                if ctx.candidate.exists(): persist_status(ctx,FAILURE,reasons,file_rows=formal_rows if "formal_rows" in locals() else [])
+                raise TechnicalFailure(reasons,file_rows=formal_rows if "formal_rows" in locals() else []) from error
+            return SUCCESS
+        except ReviewStop as error:
+            stage="preflight_state" if any(code.startswith("PREFLIGHT") for code in error.reasons) else "download_state" if any(code.startswith("FULL_RUN") for code in error.reasons) else "reconciliation_state"; ctx.stages[stage]=STOPPED; persist_status(ctx,STOPPED,error.reasons,error.negative,error.file_rows); return STOPPED
+        except TechnicalFailure as error:
+            if error.observations: ctx.observations=error.observations
+            if ctx.approved: persist_status(ctx,FAILURE,error.reasons,file_rows=error.file_rows); return FAILURE
+            return FAILURE
+        except Exception:
+            if ctx.approved: persist_status(ctx,FAILURE,["UNEXPECTED_TECHNICAL_FAILURE"])
+            return FAILURE
+    def _delivery_failure(self, rows):
+        reasons=sorted({reason for row in rows for reason in row.get("reasons","").split(";") if reason})
+        extras=[{"srr_accession":row.get("srr",""),"object_kind":"DELIVERED_EXTRA_SRR","object_role":"NEGATIVE_OBJECT","reason_codes":row.get("reasons","") or "UNAPPROVED_FASTQ","negative_object_basename":row.get("basename",""),"negative_object_relative_path":row.get("relative_path",row.get("path",""))} for row in rows if row.get("object_role")=="NEGATIVE_OBJECT" or row.get("state")=="EXTRA"]
+        missing=[{"srr_accession":row.get("srr","") or "","object_kind":"DELIVERED_MISSING_SRR","object_role":"IDENTITY_NEGATIVE","reason_codes":row.get("reasons","") or "FASTQ_MISSING"} for row in rows if row.get("object_role")!="NEGATIVE_OBJECT" and row.get("state")=="MISSING"]
+        if extras or missing:
+            review_reasons=(["DELIVERED_EXTRA_SRR"] if extras else [])+(["DELIVERED_MISSING_SRR"] if missing else [])+reasons
+            raise ReviewStop(sorted(set(review_reasons)),extras+missing,rows)
+        raise TechnicalFailure(reasons or ["DELIVERY_TECHNICAL_FAILURE"],file_rows=rows)
+    def _inventory(self,ctx,fastq_rows):
+        inventory=ctx.formal/"09_manifest/artifact_inventory.tsv"; known={"02_fastq/"+row["basename"]:row for row in fastq_rows}; rows=[]
+        identities={row.get("srr_accession",""):(row.get("gsm_accession",""),row.get("srx_accession","")) for row in ctx.approved["manifest"] if row.get("approval_state")=="APPROVED"}
+        for path in sorted(ctx.formal.rglob("*")):
+            if not path.is_file() or path==inventory: continue
+            relative=str(path.relative_to(ctx.formal)); item=known.get(relative); gsm,srx=identities.get(item.get("srr","") if item else "",("",""))
+            rows.append({"schema_version":SCHEMA,"relative_path":relative,"artifact_type":"FASTQ" if item else "EVIDENCE","gse_accession":ctx.gse,"gsm_accession":gsm,"srx_accession":srx,"srr_accession":item.get("srr","") if item else "","library_layout":item.get("library_layout","") if item else "","mate":item.get("mate","") if item else "","remote_path":item.get("remote_path","") if item else "","remote_basename":item.get("remote_basename","") if item else "","local_basename":item.get("basename","") if item else "","file_size":path.stat().st_size,"sha256":file_hash(path),"remote_source_md5":item.get("remote_md5","") if item else "","local_md5":item.get("local_md5","") if item else "","checksum_result":"PASS" if item else "NOT_APPLICABLE","gzip_integrity_result":item.get("gzip","") if item else "NOT_APPLICABLE","provenance_source":"formal post-rename reconciliation" if item else "delivery control layer","creation_retrieval_utc":utc()})
+        write_tsv(inventory,list(rows[0]),rows)
+
+
+def parse_args(argv=None):
+    parser=argparse.ArgumentParser()
+    for name in ("gse","identity-dir","metadata-validation-dir","candidate","work","formal","project-root"): parser.add_argument("--"+name,required=True)
+    parser.add_argument("--authorized-download",action="store_true",required=True)
+    return parser.parse_args(argv)
+def main(argv=None):
+    args=parse_args(argv); tool=os.environ.get("SOP_GEO_002_TOOL_ROOT","")
+    ctx=Context(args.gse,pathlib.Path(args.identity_dir).resolve(),pathlib.Path(args.candidate).resolve(),pathlib.Path(args.work).resolve(),pathlib.Path(args.formal).resolve(),pathlib.Path(args.project_root).resolve(),pathlib.Path(tool),pathlib.Path(args.metadata_validation_dir).resolve(),args.authorized_download)
+    state=DeliveryController().run(ctx); print(f"delivery status: {state}; candidate={ctx.candidate}; work={ctx.work}",file=sys.stderr if state!=SUCCESS else sys.stdout); return EXIT_CODES[state]
+if __name__=="__main__": raise SystemExit(main())

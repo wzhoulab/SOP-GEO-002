@@ -1,0 +1,8 @@
+component	validated_version	responsibility
+Python	3.14.4	metadata-only HTTP orchestration and identity reconciliation
+urllib.request	Python-stdlib	HTTPS requests with timeout and bounded retries
+xml.etree.ElementTree	Python-stdlib	NCBI SRA XML parsing
+csv	Python-stdlib	ENA and local TSV parsing/writing
+hashlib	Python-stdlib	SHA-256 evidence and approved-set hashing
+NCBI-E-utilities	HTTPS-service	SRA ESearch and EFetch metadata
+ENA-Portal-API	HTTPS-service	read_run identity and public file facts

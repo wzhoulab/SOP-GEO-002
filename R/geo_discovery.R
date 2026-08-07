@@ -1,0 +1,224 @@
+require_dependencies <- function() {
+  required <- c("GEOquery", "Biobase")
+  missing <- required[!vapply(required, requireNamespace, logical(1), quietly = TRUE)]
+  if (length(missing)) {
+    stop("Missing required R package(s): ", paste(missing, collapse = ", "), ". Install them explicitly before running; this script does not install packages.", call. = FALSE)
+  }
+}
+
+read_soft_lines <- function(path) {
+  connection <- if (grepl("\\.gz$", path, ignore.case = TRUE)) gzfile(path, open = "rt") else file(path, open = "rt")
+  on.exit(close(connection), add = TRUE)
+  readLines(connection, warn = FALSE, encoding = "UTF-8")
+}
+
+parse_soft <- function(lines, gse_accession) {
+  series_values <- sub("^!Series_sample_id[[:space:]]*=[[:space:]]*", "", grep("^!Series_sample_id[[:space:]]*=", lines, value = TRUE))
+  series_gsms_raw <- trimws(series_values)
+  series_gsms <- sort(unique(series_gsms_raw))
+
+  entity_lines <- grep("^\\^", lines)
+  sample_starts <- grep("^\\^SAMPLE[[:space:]]*=[[:space:]]*GSM[0-9]+", lines)
+  evidence_rows <- list()
+  gsm_blocks <- character()
+  row_number <- 0L
+
+  for (start in sample_starts) {
+    gsm <- trimws(sub("^\\^SAMPLE[[:space:]]*=[[:space:]]*", "", lines[start]))
+    gsm_blocks <- c(gsm_blocks, gsm)
+    next_entities <- entity_lines[entity_lines > start]
+    end <- if (length(next_entities)) next_entities[1L] - 1L else length(lines)
+    block <- lines[seq.int(start + 1L, end)]
+    metadata <- block[grepl("^!Sample_[^=]+[[:space:]]*=", block)]
+    occurrence <- integer()
+    names(occurrence) <- character()
+
+    for (entry in metadata) {
+      field_name <- trimws(sub("[[:space:]]*=.*$", "", entry))
+      value <- sub("^[^=]+=[[:space:]]*", "", entry)
+      current <- if (field_name %in% names(occurrence)) occurrence[[field_name]] + 1L else 1L
+      occurrence[[field_name]] <- current
+      row_number <- row_number + 1L
+      evidence_rows[[row_number]] <- data.frame(
+        schema_version = "0.1.0-dev",
+        gse_accession = gse_accession,
+        gsm_accession = gsm,
+        field_name = field_name,
+        occurrence_index = current,
+        record_index = row_number,
+        value = value,
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+
+  evidence <- if (length(evidence_rows)) do.call(rbind, evidence_rows) else data.frame()
+  list(
+    series_gsms_raw = series_gsms_raw,
+    series_gsms = series_gsms,
+    block_gsms_raw = gsm_blocks,
+    block_gsms = sort(unique(gsm_blocks)),
+    evidence = evidence
+  )
+}
+
+evidence_values <- function(evidence, gsm, field_name) {
+  evidence$value[evidence$gsm_accession == gsm & evidence$field_name == field_name]
+}
+
+first_or_empty <- function(x) if (length(x)) x[1L] else ""
+
+sample_fields_from_evidence <- function(evidence, gsm) {
+  values <- function(field) evidence_values(evidence, gsm, field)
+  list(
+    title = values("!Sample_title"),
+    source_name = values("!Sample_source_name_ch1"),
+    organism = values("!Sample_organism_ch1"),
+    sample_type = values("!Sample_type"),
+    molecule = values("!Sample_molecule_ch1"),
+    library_strategy = values("!Sample_library_strategy"),
+    library_source = values("!Sample_library_source"),
+    library_selection = values("!Sample_library_selection"),
+    instrument_model = values("!Sample_instrument_model"),
+    gpl_accession = values("!Sample_platform_id"),
+    relation = values("!Sample_relation"),
+    protocol = c(
+      values("!Sample_treatment_protocol_ch1"),
+      values("!Sample_growth_protocol_ch1"),
+      values("!Sample_extract_protocol_ch1")
+    ),
+    characteristics = values("!Sample_characteristics_ch1")
+  )
+}
+
+make_sample_metadata <- function(evidence, gse_accession, roster, series_summary) {
+  rows <- lapply(roster, function(gsm) {
+    fields <- sample_fields_from_evidence(evidence, gsm)
+    assessment <- assess_eligibility(fields, series_context = series_summary)
+    sra_relations <- fields$relation[grepl("(^|[[:space:]])SRA:", fields$relation, ignore.case = TRUE)]
+    data.frame(
+      schema_version = "0.1.0-dev",
+      gse_accession = gse_accession,
+      gsm_accession = gsm,
+      title = first_or_empty(fields$title),
+      source_name = first_or_empty(fields$source_name),
+      organism = first_or_empty(fields$organism),
+      sample_type = first_or_empty(fields$sample_type),
+      extracted_molecule = first_or_empty(fields$molecule),
+      library_strategy = first_or_empty(fields$library_strategy),
+      library_source = first_or_empty(fields$library_source),
+      library_selection = first_or_empty(fields$library_selection),
+      instrument_model = first_or_empty(fields$instrument_model),
+      gpl_accession = first_or_empty(fields$gpl_accession),
+      sra_relation = paste(sra_relations, collapse = " | "),
+      assessment_scope = "GEO_METADATA_ONLY",
+      eligibility_state = assessment$eligibility_state,
+      eligibility_reason_code = assessment$eligibility_reason_code,
+      eligibility_explanation = assessment$eligibility_explanation,
+      bulk_assessment = assessment$bulk_assessment,
+      rnaseq_assessment = assessment$rnaseq_assessment,
+      coverage_assessment = assessment$coverage_assessment,
+      short_read_assessment = assessment$short_read_assessment,
+      supporting_evidence = assessment$supporting_evidence,
+      missing_evidence_fields = assessment$missing_evidence_fields,
+      conflicting_evidence_fields = assessment$conflicting_evidence_fields,
+      stringsAsFactors = FALSE
+    )
+  })
+  do.call(rbind, rows)
+}
+
+write_tsv <- function(data, path) {
+  utils::write.table(data, file = path, sep = "\t", quote = TRUE, row.names = FALSE, col.names = TRUE, na = "", fileEncoding = "UTF-8")
+}
+
+aggregate_gse_eligibility <- function(states, roster_reasons = character()) {
+  allowed <- c("ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED")
+  if (any(!states %in% allowed)) stop("Invalid GSM eligibility state", call. = FALSE)
+  counts <- c(ELIGIBLE = 0L, NOT_ELIGIBLE = 0L, REVIEW_REQUIRED = 0L)
+  if (length(states)) counts[] <- as.integer(table(factor(states, levels = names(counts))))
+  reasons <- roster_reasons
+  if (!length(roster_reasons) && counts[["REVIEW_REQUIRED"]] > 0L) {
+    reasons <- c(reasons, "ELIGIBILITY_REVIEW_REQUIRED")
+  }
+  if (!length(roster_reasons) && counts[["ELIGIBLE"]] == 0L && counts[["REVIEW_REQUIRED"]] == 0L) {
+    reasons <- c(reasons, "NO_ELIGIBLE_GSM", "OUTSIDE_SUPPORTED_ASSAY_SCOPE")
+  }
+  reasons <- sort(unique(reasons))
+  list(counts = counts, run_result = if (length(reasons)) "STOPPED_FOR_REVIEW" else "SUCCESS", reason_codes = reasons)
+}
+
+discover_geo <- function(gse_accession, outdir) {
+  require_dependencies()
+  if (dir.exists(outdir) && length(list.files(outdir, all.files = TRUE, no.. = TRUE))) {
+    stop("--outdir must not already contain files", call. = FALSE)
+  }
+  dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
+  source_dir <- file.path(outdir, "source")
+  dir.create(source_dir, recursive = TRUE, showWarnings = FALSE)
+
+  retrieval_utc <- format(Sys.time(), tz = "UTC", usetz = TRUE)
+  gse <- GEOquery::getGEO(gse_accession, destdir = source_dir, GSEMatrix = FALSE, AnnotGPL = FALSE)
+  source_candidates <- list.files(source_dir, pattern = paste0("^", gse_accession, ".*\\.soft\\.gz$"), full.names = TRUE, ignore.case = TRUE)
+  if (length(source_candidates) != 1L) stop("Expected exactly one downloaded family SOFT file", call. = FALSE)
+  source_file <- normalizePath(source_candidates[1L], mustWork = TRUE)
+
+  lines <- read_soft_lines(source_file)
+  parsed <- parse_soft(lines, gse_accession)
+  geoquery_gsms <- sort(unique(names(GEOquery::GSMList(gse))))
+  final_roster <- parsed$block_gsms
+
+  valid_accessions <- all(grepl("^GSM[0-9]+$", c(parsed$series_gsms, geoquery_gsms, final_roster)))
+  no_duplicates <- length(parsed$series_gsms_raw) == length(unique(parsed$series_gsms_raw)) &&
+    length(names(GEOquery::GSMList(gse))) == length(unique(names(GEOquery::GSMList(gse)))) &&
+    length(parsed$block_gsms_raw) == length(unique(parsed$block_gsms_raw))
+  sets_equal <- identical(parsed$series_gsms, geoquery_gsms) && identical(geoquery_gsms, final_roster)
+
+  series_summary <- sub("^!Series_summary[[:space:]]*=[[:space:]]*", "", grep("^!Series_summary[[:space:]]*=", lines, value = TRUE))
+  sample_metadata <- if (sets_equal && valid_accessions && no_duplicates) {
+    make_sample_metadata(parsed$evidence, gse_accession, final_roster, series_summary)
+  } else {
+    data.frame()
+  }
+
+  roster_reasons <- character()
+  if (!sets_equal) roster_reasons <- c(roster_reasons, "GSM_ROSTER_SET_MISMATCH")
+  if (!valid_accessions) roster_reasons <- c(roster_reasons, "INVALID_GSM_ACCESSION")
+  if (!no_duplicates) roster_reasons <- c(roster_reasons, "DUPLICATE_GSM_ROSTER_ENTRY")
+  aggregation <- aggregate_gse_eligibility(sample_metadata$eligibility_state, roster_reasons)
+  counts <- aggregation$counts
+  reasons <- aggregation$reason_codes
+  run_result <- aggregation$run_result
+  source_url <- sprintf("https://ftp.ncbi.nlm.nih.gov/geo/series/%snnn/%s/soft/%s_family.soft.gz", substr(gse_accession, 1L, nchar(gse_accession) - 3L), gse_accession, gse_accession)
+
+  summary <- data.frame(
+    schema_version = "0.1.0-dev",
+    gse_accession = gse_accession,
+    retrieval_utc = retrieval_utc,
+    source_url = source_url,
+    source_file = file.path("source", basename(source_file)),
+    series_roster_count = length(parsed$series_gsms),
+    geoquery_roster_count = length(geoquery_gsms),
+    final_roster_count = length(final_roster),
+    series_vs_geoquery_equal = identical(parsed$series_gsms, geoquery_gsms),
+    geoquery_vs_final_equal = identical(geoquery_gsms, final_roster),
+    series_vs_final_equal = identical(parsed$series_gsms, final_roster),
+    valid_gsm_accessions = valid_accessions,
+    no_duplicate_gsms = no_duplicates,
+    eligible_count = counts[["ELIGIBLE"]],
+    not_eligible_count = counts[["NOT_ELIGIBLE"]],
+    review_required_count = counts[["REVIEW_REQUIRED"]],
+    run_result = run_result,
+    reason_codes = paste(reasons, collapse = ";"),
+    r_version = as.character(getRversion()),
+    geoquery_version = as.character(utils::packageVersion("GEOquery")),
+    biobase_version = as.character(utils::packageVersion("Biobase")),
+    stringsAsFactors = FALSE
+  )
+
+  write_tsv(parsed$evidence, file.path(outdir, "metadata_evidence.tsv"))
+  if (nrow(sample_metadata)) write_tsv(sample_metadata, file.path(outdir, "sample_metadata.tsv"))
+  write_tsv(summary, file.path(outdir, "discovery_summary.tsv"))
+
+  invisible(list(summary = summary, sample_metadata = sample_metadata, evidence = parsed$evidence))
+}

@@ -1,0 +1,7 @@
+case_id	title	source_name	sample_type	molecule	library_strategy	library_source	library_selection	instrument_model	protocol	series_summary	expected_state
+conventional_bulk	bulk RNA from cultured cells	PC9 cell line	SRA	total RNA	RNA-Seq	transcriptomic	cDNA	Illumina HiSeq 2000	one million cells were seeded; total cellular RNA; TruSeq Stranded Total RNA Ribo-Zero	bulk RNA study	ELIGIBLE
+single_cell	single-cell transcriptomes	individual cells	SRA	total RNA	RNA-Seq	transcriptomic	cDNA	Illumina NovaSeq 6000	10x Chromium single-cell RNA-seq	cell atlas	NOT_ELIGIBLE
+missing_short_read	bulk RNA from tissue	tissue homogenate	SRA	total RNA	RNA-Seq	transcriptomic	cDNA		tissue homogenate total RNA	bulk RNA study	REVIEW_REQUIRED
+bulk_single_conflict	bulk and single-cell conflict	cell line pooled cells	SRA	total RNA	RNA-Seq	transcriptomic	cDNA	Illumina NextSeq 500	10x Chromium single-cell RNA-seq from pooled cells	conflicting annotations	REVIEW_REQUIRED
+unknown_strandedness	bulk RNA from cultured cells	cell line	SRA	total RNA	RNA-Seq	transcriptomic	cDNA	Illumina HiSeq 2500	strandedness UNKNOWN; cellular RNA	bulk RNA study	ELIGIBLE
+incidental_series_text	population RNA	PC9 cell line	SRA	total RNA	RNA-Seq	transcriptomic	cDNA	Illumina HiSeq 2000	one million cells were seeded; total cellular RNA	results will be integrated with single cell RNA-seq	ELIGIBLE
