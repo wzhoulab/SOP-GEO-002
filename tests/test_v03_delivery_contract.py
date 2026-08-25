@@ -11,7 +11,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
-from delivery_core import (SCHEMA, artifact_reconciliation_rows, build_expected_artifacts,
+from delivery_core import (SCHEMA, EXPECTED_ARTIFACT_FIELDS, artifact_reconciliation_rows, build_expected_artifacts,
                            expected_artifact_hash, read_expected_artifacts, reconcile_files,
                            write_expected_artifacts)
 from phase_ii_provenance import compare_file_facts
@@ -67,6 +67,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert loaded_digest == digest and len(loaded) == len(expected_a)
     assert [row["artifact_id"] for row in loaded] == [row["artifact_id"] for row in expected_a]
     assert [row["artifact_role"] for row in loaded] == ["SINGLE", "R1", "R2"]
+    assert set(loaded[0]) == set(EXPECTED_ARTIFACT_FIELDS) and "state" not in loaded[0]
 
     # A missing remote checksum is retained as an unsupported expectation and
     # cannot produce an execution hash.
@@ -85,6 +86,27 @@ with tempfile.TemporaryDirectory() as temporary:
     file_facts = [{"srr": "SRR1", "basename": "SRX1_SRR1.fastq.gz", "remote_md5": hashlib.md5((fastq / "SRX1_SRR1.fastq.gz").read_bytes()).hexdigest(), "expected_bytes": (fastq / "SRX1_SRR1.fastq.gz").stat().st_size, "remote_path": "ftp://host/SRX1_SRR1.fastq.gz", "remote_basename": "SRX1_SRR1.fastq.gz", "local_basename": "SRX1_SRR1.fastq.gz", "library_layout": "SINGLE", "mate": "SINGLE"},
                   {"srr": "SRR2", "basename": "SRX2_SRR2_1.fastq.gz", "remote_md5": hashlib.md5((fastq / "SRX2_SRR2_1.fastq.gz").read_bytes()).hexdigest(), "expected_bytes": (fastq / "SRX2_SRR2_1.fastq.gz").stat().st_size, "remote_path": "ftp://host/SRX2_SRR2_1.fastq.gz", "remote_basename": "SRX2_SRR2_1.fastq.gz", "local_basename": "SRX2_SRR2_1.fastq.gz", "library_layout": "PAIRED", "mate": "R1"},
                   {"srr": "SRR2", "basename": "SRX2_SRR2_2.fastq.gz", "remote_md5": hashlib.md5(blob3).hexdigest(), "expected_bytes": len(blob3), "remote_path": "ftp://host/SRX2_SRR2_2.fastq.gz", "remote_basename": "SRX2_SRR2_2.fastq.gz", "local_basename": "SRX2_SRR2_2.fastq.gz", "library_layout": "PAIRED", "mate": "R2"}]
+
+    # Production-shaped complete path: canonical expected rows have no
+    # post-acquisition state; reconciliation rows carry qualification state.
+    complete_fastq = root / "complete-fastq"
+    gz(complete_fastq / "SRX1_SRR1.fastq.gz", b"single\n")
+    gz(complete_fastq / "SRX2_SRR2_1.fastq.gz", b"r1\n")
+    gz(complete_fastq / "SRX2_SRR2_2.fastq.gz", b"r2\n")
+    complete_facts = [dict(row) for row in file_facts]
+    for row in complete_facts:
+        path = complete_fastq / row["basename"]
+        row["remote_md5"] = hashlib.md5(path.read_bytes()).hexdigest()
+        row["expected_bytes"] = path.stat().st_size
+    complete_observed, complete_srrs, complete_state = reconcile_files(["SRR1", "SRR2"], complete_facts, complete_fastq)
+    assert complete_srrs == ["SRR1", "SRR2"] and complete_state == "SUCCESS"
+    complete_rows = delivery_completeness_rows("GSE1", manifest, loaded, complete_observed,
+                                                ["GSM1"], expected_hash=digest,
+                                                acquisition_requested=True, publication_srrs=["SRR1", "SRR2"])
+    complete_gsm = next(row for row in complete_rows if row["entity_level"] == "GSM")
+    complete_gse = next(row for row in complete_rows if row["entity_level"] == "GSE")
+    assert complete_gsm["completeness"] == complete_gse["completeness"] == "COMPLETE"
+
     observed, complete, state = reconcile_files(["SRR1", "SRR2"], file_facts, fastq)
     assert complete == ["SRR1"] and state != "SUCCESS"
     assert any(row.get("state") == "MISSING" and row.get("mate") == "R2" for row in observed)

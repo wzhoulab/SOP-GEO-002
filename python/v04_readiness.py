@@ -420,6 +420,10 @@ def build_sample_readiness(selected_gsms, library_rows, completeness_rows, expec
     """Compute selected-GSM producer readiness from terminal canonical records."""
     evaluated_utc = evaluated_utc or utc_now()
     selected_gsms = sorted(set(selected_gsms))
+    gse_rows = [row for row in completeness_rows if row.get("entity_level") == "GSE"]
+    if len(gse_rows) != 1 or not gse_rows[0].get("entity_accession"):
+        raise ValueError("delivery completeness must contain exactly one non-empty GSE entity row")
+    gse_accession = gse_rows[0]["entity_accession"]
     gsm_completeness = {row.get("entity_accession", ""): row for row in completeness_rows if row.get("entity_level") == "GSM"}
     by_gsm = defaultdict(list)
     for row in library_rows:
@@ -502,7 +506,7 @@ def build_sample_readiness(selected_gsms, library_rows, completeness_rows, expec
         refs.extend(f"library_metadata.tsv:gsm_accession={gsm},srx_accession={row.get('srx_accession','')}" for row in rows)
         refs.append(f"expected_artifacts.tsv:gsm_accession={gsm}" if expected_by_gsm.get(gsm) else "expected_artifacts.tsv:none")
         result.append({
-            "schema_version": SCHEMA, "gse_accession": next((row.get("parent_gse_accession", "") for row in completeness_rows if row.get("entity_level") == "GSE"), ""),
+            "schema_version": SCHEMA, "gse_accession": gse_accession,
             "gsm_accession": gsm, "readiness_profile": READINESS_PROFILE,
             "brs_ready": "YES" if not reasons else "NO", "delivery_completeness": completeness,
             "reference_context_status": reference_status, "analysis_read_structure_status": read_status,

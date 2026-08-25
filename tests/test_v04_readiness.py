@@ -78,6 +78,24 @@ def test_single_complete_and_missing_optional_facts():
     assert readiness[0]["brs_ready"] == "YES"
     assert readiness[0]["reason_codes"] == "NONE"
     assert readiness[0]["readiness_profile"] == READINESS_PROFILE
+    assert readiness[0]["gse_accession"] == "GSE1"
+
+
+def test_gse_projection_uses_unique_gse_entity_row_for_all_selected_gsms():
+    rows = build([("GSM1", "SRX1", "SRR1", "SINGLE"), ("GSM2", "SRX2", "SRR2", "SINGLE")])
+    completeness_rows = [
+        {"entity_level": "GSM", "entity_accession": "GSM1", "parent_gse_accession": "GSE1", "completeness": "COMPLETE"},
+        {"entity_level": "GSM", "entity_accession": "GSM2", "parent_gse_accession": "GSE1", "completeness": "COMPLETE"},
+        {"entity_level": "GSE", "entity_accession": "GSE1", "parent_gse_accession": "", "completeness": "COMPLETE"},
+    ]
+    expected = [
+        {"gsm_accession": "GSM1", "srx_accession": "SRX1", "artifact_role": "SINGLE"},
+        {"gsm_accession": "GSM2", "srx_accession": "SRX2", "artifact_role": "SINGLE"},
+    ]
+    readiness = build_sample_readiness(["GSM1", "GSM2"], rows, completeness_rows, expected)
+    assert len(readiness) == 2
+    assert {row["gse_accession"] for row in readiness} == {"GSE1"}
+    assert all("delivery_completeness.tsv:entity_level=GSM" in row["supporting_record_refs"] for row in readiness)
 
 
 def test_resolved_umi_and_pe_roles():
@@ -210,4 +228,5 @@ test_multi_srx_and_unsupported_analysis_roles()
 test_delivery_is_orthogonal_and_non_selected_is_excluded()
 test_mixed_organism_source_failure_and_barcode_categories()
 test_expected_roles_must_match_declared_structure()
+test_gse_projection_uses_unique_gse_entity_row_for_all_selected_gsms()
 print("PASS: v0.4 producer metadata and readiness contract")

@@ -58,14 +58,14 @@ def delivery_completeness_rows(gse_accession, manifest, expected_rows, file_rows
         observed = [row for row in files_by_srr.get(srr, []) if row.get("object_role") == "EXPECTED_OBJECT"]
         qualified = [row for row in observed if row.get("state") == "DELIVERED"]
         layout = {row.get("library_layout", "") for row in expected}
-        roles = sorted(row.get("mate", "") for row in expected)
+        roles = sorted((row.get("artifact_role") or row.get("mate", "")).upper() for row in expected)
         shape_ok = ((layout == {"SINGLE"} and roles == ["SINGLE"])
                     or (layout == {"PAIRED"} and roles == ["R1", "R2"]))
         if not acquisition_requested:
             state = "NOT_EVALUATED"
         elif not expected_hash or not expected:
             state = "UNRESOLVED"
-        elif shape_ok and len(qualified) == len(expected) and all(row.get("state") == "DELIVERED" for row in expected):
+        elif shape_ok and len(qualified) == len(expected):
             state = "COMPLETE"
         elif qualified:
             state = "PARTIAL"

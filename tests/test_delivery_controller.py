@@ -83,6 +83,7 @@ assert branch["branch_delivery_state"]=="PASS" and branch["approved_srrs"]==bran
 run_summary=list(csv.DictReader((ctx.formal/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
 assert run_summary["final_data_ready"]==run_summary["formal_project_published"]=="YES"
 assert run_summary["approved_srr_count"]==run_summary["delivered_srr_count"]=="1"
+assert run_summary["delivery_completeness"]=="COMPLETE" and run_summary["delivered_fastq_count"]=="1"
 assert "Final data ready: YES" in (ctx.formal/"README.md").read_text()
 h.cleanup()
 
