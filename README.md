@@ -4,7 +4,7 @@ SOP-GEO-002 accepts one GSE accession and builds an auditable biological GSM pop
 
 ## Development status
 
-The current development version is `0.4.0` on `dev/v0.4.0`. This stage preserves the v0.3 acquisition/completeness contract and adds conservative producer metadata normalization plus selected-GSM producer-side readiness. It does not implement or authorize a formal SOP-BRS handoff or release.
+The current development version is `0.5.0` on `dev/v0.5.0`. This stage preserves the v0.2 population/identity, v0.3 acquisition/completeness, and v0.4 producer-readiness authorities while adding a bounded archive snapshot lifecycle. It does not implement or authorize SOP-BRS, v0.6 history management, or a formal release.
 
 The accepted reference platform and v0.2 scientific controls remain in force: pinned nf-core/fetchngs and Nextflow, exact approved/preflight/full-run SRR protection, remote MD5/byte/gzip reconciliation, atomic no-clobber publication, and a GSM denominator independent of delivery availability.
 
@@ -29,7 +29,7 @@ Biological selection authority is always GSM. SRX, SRR, FASTQ, titles, rows, fil
 ## User entry
 
 ```bash
-Rscript SOP_GEO_002_v0.4.0.R \
+Rscript SOP_GEO_002_v0.5.0.R \
   --gse GSE148465 \
   --outdir <explicit-empty-output-directory>
 ```
@@ -44,10 +44,12 @@ The output retains the complete roster, all GSM biological evidence, final eligi
 
 For an authorized run, `expected_artifacts.tsv/.sha256` is the frozen pre-acquisition physical-object authority, `artifact_reconciliation.tsv` retains every expected and observed object with qualification dimensions, and `delivery_completeness.tsv` is the single hierarchical delivery-conclusion authority. `run_summary.tsv`, `artifact_inventory.tsv`, and README are projections of those records.
 
-For selected GSMs, `library_metadata.tsv` is the canonical normalized SRX library/technical metadata record and `sample_readiness.tsv` is the only canonical producer-side `BRS_READY` record. `BRS_READY` is limited to `YES`/`NO` with the fixed `SOP_GEO_002_PRODUCER_READINESS_V0.4` profile and deterministic reasons. It is independent of eligibility, identity, acquisition status, and delivery completeness; it is not SOP-BRS intake acceptance.
+For selected GSMs, `library_metadata.tsv` is the canonical normalized SRX library/technical metadata record and `sample_readiness.tsv` is the only canonical producer-side `BRS_READY` record. `BRS_READY` remains limited to `YES`/`NO` with the fixed `SOP_GEO_002_PRODUCER_READINESS_V0.4` profile and deterministic reasons. It is independent of eligibility, identity, acquisition status, and delivery completeness; it is not SOP-BRS intake acceptance.
+
+For v0.5, `snapshot_identity.tsv` is one row for one newly accepted formal snapshot and `snapshot_comparison.tsv` is the one current-observation-to-prior comparison record. Their schema is `0.5.0-dev`. The comparison is written before any authorized acquisition; an unchanged accepted prior is reused through an observation-only success with no new snapshot identity. A pure supported superset may use additive acquisition while retaining the complete current approved/expected authorities and requalifying inherited artifacts without copying them. Legacy v0.1-v0.4 formal projects are read through a bounded compatibility reader and are never modified or given v0.5 records.
 
 ## Boundaries
 
-The supported acquisition route is public direct archive `.fastq.gz` through fetchngs FTP. v0.3 supports exactly one `SINGLE` object or exactly `R1`+`R2` for `PAIRED` per SRR. SRA conversion, orphan/technical reads, >2 objects, supplementary fallback, filename-based identity, sequence QC, and multi-SRR merging remain out of scope. Formal release, push, merge, tag, and release publication remain outside this development contract.
+The supported acquisition route is public direct archive `.fastq.gz` through fetchngs FTP. v0.3/v0.5 supports exactly one `SINGLE` object or exactly `R1`+`R2` for `PAIRED` per SRR. SRA conversion, orphan/technical reads, >2 objects, supplementary fallback, filename-based identity, sequence QC, multi-SRR merging, resume, migration, registries, and generalized history/state frameworks remain out of scope. Formal release, push, merge, tag, and release publication remain outside this development contract.
 
 See [the scientific contract](docs/scientific_contract.md), [architecture decisions](docs/architecture_decisions.md), [GEO discovery](docs/geo_discovery.md), [identity resolution](docs/identity_resolution.md), and [download/delivery](docs/download_delivery.md).

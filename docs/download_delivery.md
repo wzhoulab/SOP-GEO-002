@@ -1,8 +1,10 @@
-# Download and Delivery
+# Download, Delivery, and Archive Lifecycle
 
 ## Scope and status
 
-The v0.3 unified R entry requires the explicit `--execute-download` switch for acquisition. It consumes a fresh metadata-only fetchngs preflight before entering the full-run controller. The supported route is public direct FTP FASTQ only; SRA conversion, orphan/technical reads, and arbitrary multi-file structures are unsupported.
+The v0.5 unified R entry requires the explicit `--execute-download` switch for acquisition. It consumes a fresh metadata-only fetchngs preflight before entering the full-run controller. Before acquisition, the controller discovers only configured formal-root immediate child projects, classifies accepted/observation/unfinished/failed/validation/ambiguous evidence, and writes `snapshot_comparison.tsv`. The supported route is public direct FTP FASTQ only; SRA conversion, orphan/technical reads, and arbitrary multi-file structures are unsupported.
+
+An unchanged accepted snapshot is reused as an observation-only success: no fetchngs invocation, no new `snapshot_identity.tsv`, and no replacement of the existing project. A pure supported superset uses additive acquisition for only the delta SRRs. The current full approved SRR and expected-artifact records remain complete authorities; inherited artifacts are requalified in place by reference and are not copied, linked, or re-downloaded. v0.5 is not resume or migration and has no mutable latest/current pointer.
 
 The formal delivery contains four approved SRRs and four unmodified single-end FASTQ files. This is technical delivery validation, not read-content, scientific-suitability, or downstream-analysis QC.
 
@@ -42,7 +44,9 @@ Before preflight, the controller probes the absolute Nextflow, Java, Conda, Pyth
 
 ## Minimal schemas
 
-The unchanged v0.3 delivery records use `schema_version = 0.3.0-dev`, distinct from the `0.4.0` development product version. v0.4 adds `library_metadata.tsv` (`0.4.0-dev`) and terminal `sample_readiness.tsv` (`0.4.0-dev`) without changing the v0.3 authorities. `expected_artifacts.tsv/.sha256` is the only pre-acquisition expected-object authority; it freezes one direct `.fastq.gz` object per SE SRR or R1/R2 for PE before acquisition. `artifact_reconciliation.tsv` records every expected, missing, observed-extra, and ambiguous object. `delivery_completeness.tsv` is the only completeness authority. `workflow_manifest.tsv`, `accession_manifest.tsv`, `artifact_inventory.tsv`, `run_summary.tsv`, README, and producer-readiness projections do not create competing authorities. The existing approved/preflight/full-run exact-set and no-clobber gates are unchanged.
+The unchanged v0.3 delivery records use `schema_version = 0.3.0-dev`; v0.4 `library_metadata.tsv` and `sample_readiness.tsv` retain their `0.4.0-dev` schema and readiness profile. v0.5 adds only `snapshot_identity.tsv` and `snapshot_comparison.tsv`, both using `0.5.0-dev`. `expected_artifacts.tsv/.sha256` remains the only pre-acquisition expected-object authority; `artifact_reconciliation.tsv` records every expected and observed object; `delivery_completeness.tsv` remains the only completeness authority; and `sample_readiness.tsv` remains the only `BRS_READY` authority. `workflow_manifest.tsv`, `branch_delivery.tsv`, `accession_manifest.tsv`, `artifact_inventory.tsv`, `run_summary.tsv`, README, configuration probes, and lifecycle projections do not create competing authorities. The existing approved/preflight/full-run exact-set and no-clobber gates are unchanged.
+
+`configuration_snapshot.tsv` remains a bounded runtime probe record, not an archive snapshot. `snapshot_identity.tsv` contains deterministic scope digests, accepted payload digest, parent relation, formal location, and supporting record references for one accepted v0.5 formal project. `snapshot_comparison.tsv` contains stable required dimension rows plus changed-scope decisions. Retrieval timestamps, path names, and formatting do not change material equivalence; accepted payload identity is based on qualified logical artifact identity, roles, bytes, and content hashes rather than paths or mtimes.
 
 `09_manifest/run_summary.tsv` and the top-level `README.md` are generated from the workflow, accession, identity-summary, sample-metadata, and terminal sample-readiness facts. They report eligibility counts and affected GSMs, approved GSM/SRX/SRR and layout/FASTQ expectations, authorization, actual delivery, integrity/reconciliation/publication states, and separate delivery versus producer-readiness projections. The summary rejects inconsistent machine `SUCCESS`; it does not independently classify eligibility, recalculate an alternative approved set, or recalculate `BRS_READY`.
 

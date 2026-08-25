@@ -8,8 +8,8 @@ import csv
 import pathlib
 from collections import Counter
 
-SCHEMA = "0.4.0-dev"
-PRODUCT_VERSION = "0.4.0"
+SCHEMA = "0.5.0-dev"
+PRODUCT_VERSION = "0.5.0"
 ELIGIBILITY_STATES = ("ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED")
 SUMMARY_FIELDS = [
     "schema_version", "gse_accession", "sop_version", "run_identifier", "run_mode",
@@ -24,6 +24,7 @@ SUMMARY_FIELDS = [
     "producer_readiness_profile", "selected_brs_ready_count", "selected_brs_not_ready_count",
     "producer_readiness_reason_codes",
     "final_data_ready", "formal_project_published", "formal_project_location",
+    "archive_change_class", "acquisition_action", "previous_snapshot_id", "snapshot_id", "snapshot_comparison_id",
 ]
 
 
@@ -148,6 +149,12 @@ def render_readme(summary, objects):
         f"- SOP version: {summary['sop_version']}",
         f"- Run identity: {summary['run_identifier']}",
         f"- Run mode: {summary['run_mode']}", "",
+        "## Archive lifecycle", "",
+        f"- Change class: {summary['archive_change_class'] or 'not evaluated'}",
+        f"- Acquisition action: {summary['acquisition_action'] or 'not evaluated'}",
+        f"- Previous snapshot: {summary['previous_snapshot_id'] or 'none'}",
+        f"- Snapshot identity: {summary['snapshot_id'] or 'none'}",
+        f"- Comparison: {summary['snapshot_comparison_id'] or 'none'}", "",
         "## Sample eligibility", "",
         f"- Total GSM: {summary['total_gsm_count']}",
         f"- ELIGIBLE: {summary['eligible_gsm_count']}",
@@ -206,8 +213,8 @@ def build_summary(root, identity_root=None):
     identity_root = pathlib.Path(identity_root).resolve() if identity_root else (root / "01_metadata" if workflow_path.is_file() else root)
 
     if workflow_path.is_file():
-        mode = "AUTHORIZED_DELIVERY"
         controller = one_row(workflow_path)
+        mode = controller.get("run_mode", "AUTHORIZED_DELIVERY")
         identity_summary = one_row(identity_root / "identity_summary.tsv")
         manifest = read_tsv(root / "09_manifest" / "accession_manifest.tsv")
         declared = {
@@ -290,7 +297,7 @@ def build_summary(root, identity_root=None):
         raise ValueError("delivery approved SRR count disagrees with accession manifest")
     if mode == "METADATA_ONLY" and integer(controller.get("approved_srr_count"), "approved_srr_count") != len(approved_srrs):
         raise ValueError("identity approved SRR count disagrees with accession manifest")
-    population_controller = identity_summary if mode == "AUTHORIZED_DELIVERY" else controller
+    population_controller = identity_summary if mode in {"AUTHORIZED_DELIVERY", "OBSERVATION_ONLY"} else controller
     for field, observed in (("approved_gsm_count", len(approved_gsms)), ("approved_srx_count", len(approved_srxs))):
         if population_controller.get(field, "") != "" and integer(population_controller[field], field) != observed:
             raise ValueError(f"{field} disagrees with accession manifest")
@@ -300,7 +307,7 @@ def build_summary(root, identity_root=None):
     if declared_layout and layout_summary and declared_layout != layout_summary:
         raise ValueError("layout summary disagrees with accession manifest")
 
-    completeness = "NOT_EVALUATED"
+    completeness = controller.get("delivery_completeness", "NOT_EVALUATED") if mode == "OBSERVATION_ONLY" else "NOT_EVALUATED"
     expected_hash = ""
     complete_gsms = partial_gsms = none_gsms = unresolved_gsms = published_srrs = withheld_srrs = 0
     completeness_path = root / "09_manifest" / "delivery_completeness.tsv"
@@ -335,8 +342,10 @@ def build_summary(root, identity_root=None):
             raise ValueError("delivery SUCCESS disagrees with delivery, completeness, or publication facts")
         if completeness == "COMPLETE" and (delivered_srr != len(approved_srrs) or delivered_fastq != integer(expected_fastq, "expected_fastq_count") or integrity_state != "PASS"):
             raise ValueError("delivery SUCCESS disagrees with complete approved/file facts")
-    partial_state = completeness if mode == "AUTHORIZED_DELIVERY" else "NOT_APPLICABLE"
-    analysis_ready = ("NOT_EVALUATED" if mode != "AUTHORIZED_DELIVERY" else
+    partial_state = completeness if mode in {"AUTHORIZED_DELIVERY", "OBSERVATION_ONLY"} else "NOT_APPLICABLE"
+    analysis_ready = ("NOT_EVALUATED" if mode == "DISCOVERY_ONLY" else
+                      "COMPLETE" if mode == "OBSERVATION_ONLY" and completeness == "COMPLETE" else
+                      "NOT_EVALUATED" if mode == "OBSERVATION_ONLY" else
                       "COMPLETE" if completeness == "COMPLETE" else
                       "PARTIAL" if completeness == "PARTIAL" else
                       "NO" if completeness == "NONE" else "UNRESOLVED")
@@ -373,6 +382,11 @@ def build_summary(root, identity_root=None):
         "producer_readiness_reason_codes": readiness["reasons"],
         "final_data_ready": "YES" if final_ready else "NO", "formal_project_published": "YES" if final_ready else "NO",
         "formal_project_location": str(root) if final_ready else "",
+        "archive_change_class": controller.get("archive_change_class", ""),
+        "acquisition_action": controller.get("acquisition_action", ""),
+        "previous_snapshot_id": controller.get("previous_snapshot_id", ""),
+        "snapshot_id": controller.get("snapshot_id", ""),
+        "snapshot_comparison_id": controller.get("snapshot_comparison_id", ""),
     }
     return row, objects
 

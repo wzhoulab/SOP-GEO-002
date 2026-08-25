@@ -34,6 +34,7 @@ RECONCILIATION_FIELDS = [
     "observed_relative_path", "observation", "expected_bytes", "observed_bytes", "remote_md5",
     "local_md5", "local_sha256", "gzip_integrity", "mapping", "file_qualification",
     "srr_completeness", "publication_disposition", "attempt", "reason_codes", "validation_utc",
+    "artifact_origin", "source_snapshot_id", "source_artifact_ref",
 ]
 
 
@@ -228,6 +229,9 @@ def artifact_reconciliation_rows(gse_accession, identity_manifest, expected_rows
             "srr_completeness": srr_state,
             "publication_disposition": "PUBLISH" if srr_state == "COMPLETE" and srr in publication_srrs and item.get("state") == "DELIVERED" else "WITHHOLD" if expected_object else "NOT_APPLICABLE",
             "attempt": attempt, "reason_codes": item.get("reasons", ""), "validation_utc": validation_utc,
+            "artifact_origin": item.get("artifact_origin", "CURRENT_ACQUISITION"),
+            "source_snapshot_id": item.get("source_snapshot_id", ""),
+            "source_artifact_ref": item.get("source_artifact_ref", ""),
         })
     return sorted(result, key=lambda row: (row["observation"], row["artifact_id"], row["observed_relative_path"]))
 

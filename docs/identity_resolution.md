@@ -42,7 +42,7 @@ The existing fetchngs exact-set guard remains unchanged: approved, metadata-reso
 
 The unchanged v0.2/v0.3 identity and delivery cross-reference TSV outputs retain
 `schema_version = 0.3.0-dev`. v0.4 additionally writes `library_metadata.tsv`
-with `schema_version = 0.4.0-dev` for selected GSM + confirmed in-scope SRX
+with the retained v0.4 `schema_version = 0.4.0-dev` for selected GSM + confirmed in-scope SRX
 rows; it is a normalized metadata authority, not a replacement for identity
 evidence, identity nodes/edges, or the approved SRR record.
 

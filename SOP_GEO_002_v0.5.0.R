@@ -13,7 +13,7 @@ parse_cli <- function(args) {
   if (sum(args == "--execute-download") > 1L) stop("--execute-download may be provided only once", call. = FALSE)
   args <- args[args != "--execute-download"]
   allowed <- c("--gse", "--outdir")
-  if (length(args) == 0L || length(args) %% 2L != 0L) stop("Usage: Rscript SOP_GEO_002_v0.4.0.R --gse GSE<number> --outdir <path> [--execute-download]", call. = FALSE)
+  if (length(args) == 0L || length(args) %% 2L != 0L) stop("Usage: Rscript SOP_GEO_002_v0.5.0.R --gse GSE<number> --outdir <path> [--execute-download]", call. = FALSE)
   keys <- args[seq.int(1L, length(args), by = 2L)]
   values <- args[seq.int(2L, length(args), by = 2L)]
   if (any(!keys %in% allowed)) stop("Unknown argument: ", keys[which(!keys %in% allowed)[1L]], call. = FALSE)
@@ -36,7 +36,7 @@ main <- function() {
   outdir <- trimws(args$outdir)
   if (!nzchar(outdir)) stop("--outdir must be a non-empty explicit path", call. = FALSE)
 
-  protected_root <- normalizePath(path.expand("~/Lab_Project/Public_GEO_RNAseq_FASTQ"), mustWork = FALSE)
+  protected_root <- normalizePath(Sys.getenv("SOP_GEO_002_FORMAL_ROOT", unset = "~/Lab_Project/Public_GEO_RNAseq_FASTQ"), mustWork = FALSE)
   requested <- normalizePath(path.expand(outdir), mustWork = FALSE)
   if (!args$execute_download && (identical(requested, protected_root) || startsWith(requested, paste0(protected_root, .Platform$file.sep)))) stop("Issue #2 discovery must not write to the formal project output root", call. = FALSE)
 
@@ -69,6 +69,8 @@ main <- function() {
 
   resolver <- file.path(project_root, "python", "resolve_identity.py")
   resolver_env <- c(
+    paste0("SOP_GEO_002_PRODUCT_VERSION=0.5.0"),
+    paste0("SOP_GEO_002_FORMAL_ROOT=", protected_root),
     paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())),
     paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))),
     paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase")))
