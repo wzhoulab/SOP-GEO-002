@@ -6,7 +6,7 @@ The v0.5 unified R entry requires the explicit `--execute-download` switch for a
 
 An unchanged accepted snapshot is reused as an observation-only success: no fetchngs invocation, no new `snapshot_identity.tsv`, and no replacement of the existing project. A pure supported superset uses additive acquisition for only the delta SRRs. The current full approved SRR and expected-artifact records remain complete authorities; inherited artifacts are requalified in place by reference and are not copied, linked, or re-downloaded. v0.5 is not resume or migration and has no mutable latest/current pointer.
 
-The formal delivery contains four approved SRRs and four unmodified single-end FASTQ files. This is technical delivery validation, not read-content, scientific-suitability, or downstream-analysis QC.
+The formal delivery contains four approved SRRs and four unmodified single-end FASTQ files. This is technical delivery validation, not read-content, scientific-suitability, or downstream-analysis QC. In an additive lifecycle run, the complete logical `execution_input.csv` remains retained alongside the byte-identical physical `additive_execution_input.csv` and `additive_execution_input.sha256`; the workflow projection identifies the physical file and hash actually submitted to fetchngs.
 
 ## Gates
 

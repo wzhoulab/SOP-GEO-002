@@ -5,7 +5,8 @@ from unittest import mock
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT/"python"))
 import deliver
-from delivery_core import SCHEMA, extract_unique_srr_token, reconcile_files, write_expected_artifacts
+from delivery_core import RECONCILIATION_FIELDS, SCHEMA, extract_unique_srr_token, reconcile_files, write_expected_artifacts
+from snapshot_lifecycle import current_scope
 
 
 def write_tsv(path,fields,rows):
@@ -246,5 +247,67 @@ entry=(ROOT/"SOP_GEO_002_v0.5.0.R").read_text()
 assert entry.index('validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")') < entry.index("metadata_status <-") < entry.rindex("delivery_status <-")
 for token in ("--maintainer-metadata-only","--metadata-validation-dir","--authorized-download"):
     assert token in entry
+
+# Additive production path retains the exact physical delta input while the
+# full logical approved/expected authorities remain unchanged.
+with tempfile.TemporaryDirectory() as tmp:
+    base = pathlib.Path(tmp); prior_identity = base / "prior-identity"; identity(prior_identity)
+    current_identity = base / "current-identity"; identity(current_identity)
+    approved = b"SRR1\nSRR2\n"; approved_hash = hashlib.sha256(approved).hexdigest()
+    (current_identity / "approved_srrs.txt").write_bytes(approved)
+    (current_identity / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n")
+    manifest_fields = ["gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "scope_disposition", "identity_state", "library_layout", "approval_state"]
+    current_manifest = [
+        {"gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR1", "assay_eligibility": "ELIGIBLE", "scope_disposition": "IN_SCOPE", "identity_state": "CONFIRMED", "library_layout": "SINGLE", "approval_state": "APPROVED"},
+        {"gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR2", "assay_eligibility": "ELIGIBLE", "scope_disposition": "IN_SCOPE", "identity_state": "CONFIRMED", "library_layout": "SINGLE", "approval_state": "APPROVED"},
+    ]
+    write_tsv(current_identity / "accession_manifest.tsv", manifest_fields, current_manifest)
+    current_summary = list(csv.DictReader((current_identity / "identity_summary.tsv").open(), delimiter="\t"))[0]
+    current_summary.update(approved_set_sha256=approved_hash, approved_srr_count="2", expected_fastq_count="2")
+    write_tsv(current_identity / "identity_summary.tsv", list(current_summary), [current_summary])
+    prior_root = base / "formal" / "GSE1-prior"; prior_root.mkdir(parents=True)
+    prior_fastq = prior_root / "02_fastq" / "SRX1_SRR1.fastq.gz"; prior_fact = gzip_file(prior_fastq); prior_fact.update(srr="SRR1")
+    prior_expected = {"gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR1", "artifact_id": "SRR1|SINGLE|SRX1_SRR1.fastq.gz", "library_layout": "SINGLE", "artifact_role": "SINGLE", "acquisition_route": "DIRECT_FASTQ_FTP", "source_url": "ftp://host/SRX1_SRR1.fastq.gz", "source_basename": "SRX1_SRR1.fastq.gz", "expected_local_basename": "SRX1_SRR1.fastq.gz", "source_md5": prior_fact["remote_md5"], "expected_bytes": str(prior_fact["expected_bytes"]), "fetchngs_remote_path": "ftp://host/SRX1_SRR1.fastq.gz", "fetchngs_remote_basename": "SRX1_SRR1.fastq.gz", "fetchngs_local_basename": "SRX1_SRR1.fastq.gz", "source_comparison_state": "MATCH", "expectation_disposition": "EXPECTED", "reason_codes": "", "evidence_reference": "fixture", "freeze_utc": "2026-01-01T00:00:00Z"}
+    prior_manifest_dir = prior_root / "09_manifest"; prior_manifest_dir.mkdir()
+    write_expected_artifacts(prior_manifest_dir, [prior_expected])
+    prior_scope = current_scope("GSE1", prior_identity, prior_manifest_dir)
+    prior_recon = {"artifact_id": prior_expected["artifact_id"], "gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR1", "artifact_role": "SINGLE", "expected_basename": prior_expected["expected_local_basename"], "observed_relative_path": "02_fastq/SRX1_SRR1.fastq.gz", "expected_bytes": prior_expected["expected_bytes"], "observed_bytes": prior_expected["expected_bytes"], "remote_md5": prior_expected["source_md5"], "local_md5": prior_fact["remote_md5"], "local_sha256": hashlib.sha256(prior_fastq.read_bytes()).hexdigest(), "gzip_integrity": "PASS", "mapping": "CONFIRMED", "file_qualification": "QUALIFIED", "srr_completeness": "COMPLETE", "observation": "PRESENT", "source_snapshot_id": "snapshot-prior", "source_artifact_ref": f"snapshot-prior#artifact_id={prior_expected['artifact_id']}"}
+    write_tsv(prior_manifest_dir / "artifact_reconciliation.tsv", RECONCILIATION_FIELDS, [prior_recon])
+    prior = {"path": str(prior_root), "classification": "ACCEPTED_FORMAL", "gse_accession": "GSE1", "snapshot_id": "snapshot-prior", "snapshot_kind": "ACCEPTED_DELIVERY", "provenance_status": "V05_NATIVE", "delivery_completeness": "COMPLETE", "relation_to_parent": "ROOT", "parent_snapshot_id": ""}
+    prior.update(prior_scope)
+    new_source = base / "new-source" / "SRX1_SRR2.fastq.gz"; new_fact = gzip_file(new_source); new_fact.update(srr="SRR2")
+    current_expected = [prior_expected, dict(prior_expected, srr_accession="SRR2", artifact_id="SRR2|SINGLE|SRX1_SRR2.fastq.gz", source_url="ftp://host/SRX1_SRR2.fastq.gz", source_basename="SRX1_SRR2.fastq.gz", expected_local_basename="SRX1_SRR2.fastq.gz", fetchngs_remote_path="ftp://host/SRX1_SRR2.fastq.gz", fetchngs_remote_basename="SRX1_SRR2.fastq.gz", fetchngs_local_basename="SRX1_SRR2.fastq.gz", source_md5=new_fact["remote_md5"], expected_bytes=str(new_fact["expected_bytes"]))]
+    metadata = base / "metadata"; expected_hash = write_expected_artifacts(metadata, current_expected); (metadata / "preflight").mkdir(parents=True); (metadata / "metadata_validation_summary.tsv").write_text("validation_state\tdownload_authorized\tpreflight_exit_code\nPASS\tFALSE\t0\n"); (metadata / "phase_ii_branch_validation.tsv").write_text("branch_validation_state\treason_codes\nPASS\t\n")
+    candidate = base / "candidate"; work = base / "work"; formal = base / "formal" / "GSE1-additive"; work.mkdir()
+
+    class AdditiveRunner:
+        def __init__(self): self.calls = []; self.captured = []
+        def probe(self, root): return observations()
+        def run_full(self, execution_input, outdir, root):
+            execution_input = pathlib.Path(execution_input); outdir = pathlib.Path(outdir); root = pathlib.Path(root)
+            self.calls.append(execution_input); self.captured.append(execution_input.read_bytes())
+            (root / "logs").mkdir(parents=True); (root / "reports").mkdir(parents=True)
+            (root / "full_download_override.config").write_text(deliver.full_override_config_text()); (root / ".nextflow.log").write_text("WorkflowStats[succeededCount=1; failedCount=0; retriesCount=0]\n")
+            write_tsv(root / "logs/download.trace.txt", ["task_id", "hash", "native_id", "name", "status", "exit", "attempt"], [{"task_id": "1", "hash": "aa/bb", "native_id": "123", "name": "TASK (SRR2)", "status": "COMPLETED", "exit": "0", "attempt": "1"}])
+            (root / "logs/download.command.json").write_text("[]\n"); (root / "reports/download.report.html").write_text("report\n")
+            target = outdir / "fastq" / new_source.name; target.parent.mkdir(parents=True); shutil.copy2(new_source, target)
+            return {"exit_code": 0, "trace_path": root / "logs/download.trace.txt", "nextflow_log": root / ".nextflow.log", "provenance": {"override_config_sha256": "x", "workflow_path_sha256": "y", "conda_launcher_shim": "shim", "conda_launcher_python": "python"}}
+
+    context = deliver.Context("GSE1", current_identity, candidate, work, formal, base, base / "tools", metadata, True); context.formal_root = base / "formal"
+    runner = AdditiveRunner(); summary = {"validation_state": "PASS", "download_authorized": "FALSE", "preflight_exit_code": "0"}
+    with mock.patch.object(deliver, "discover_prior_candidates", return_value=[prior]), mock.patch.object(deliver, "validate_metadata_authorization", return_value=(summary, metadata / "preflight", ["SRR1", "SRR2"], [prior_fact, new_fact], {})), mock.patch.object(deliver, "read_expected_artifacts", return_value=(current_expected, expected_hash)), mock.patch.object(deliver, "parse_resolved_sets", return_value=(["SRR2"], {})), mock.patch.object(deliver, "expected_file_facts", return_value=[new_fact]), mock.patch.object(deliver.shutil, "disk_usage", return_value=types.SimpleNamespace(free=100 * 1024**3)):
+        state = deliver.DeliveryController(workflow_runner=runner).run(context)
+    assert state == deliver.SUCCESS and formal.is_dir() and runner.captured == [b"SRR2\n"]
+    assert (formal / "09_manifest/additive_execution_input.csv").read_bytes() == runner.captured[0]
+    assert (formal / "09_manifest/additive_execution_input.sha256").read_text().split()[0] == hashlib.sha256(runner.captured[0]).hexdigest()
+    workflow = list(csv.DictReader((formal / "09_manifest/workflow_manifest.tsv").open(), delimiter="\t"))[0]
+    assert workflow["physical_execution_mode"] == "ADDITIVE_DELTA" and workflow["physical_execution_input_file"] == "additive_execution_input.csv"
+    assert workflow["physical_execution_input_sha256"] == hashlib.sha256(runner.captured[0]).hexdigest()
+    assert workflow["approved_srr_count"] == "2" and workflow["expected_file_count"] == "2" and workflow["delivery_completeness"] == "COMPLETE"
+    assert (formal / "09_manifest/expected_artifacts.tsv").read_bytes() == (metadata / "expected_artifacts.tsv").read_bytes()
+    reconciliation = list(csv.DictReader((formal / "09_manifest/artifact_reconciliation.tsv").open(), delimiter="\t"))
+    assert {row["artifact_id"] for row in reconciliation} == {item["artifact_id"] for item in current_expected}
+    assert {row["artifact_origin"] for row in reconciliation} == {"INHERITED_SNAPSHOT", "CURRENT_ACQUISITION"}
+    assert prior_fastq.exists() and (formal / "09_manifest/execution_input.csv").read_bytes() != runner.captured[0]
 
 print("PASS: delivery controller fault injection, typed states, provenance, and publication ordering")

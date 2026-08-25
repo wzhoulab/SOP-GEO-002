@@ -69,6 +69,7 @@ class Context:
     lifecycle_candidates: list = field(default_factory=list); lifecycle_rows: list = field(default_factory=list); lifecycle_decision: dict = field(default_factory=dict)
     comparison_id: str = ""; observation_id: str = ""; snapshot_id: str = ""; delta_srrs: list = field(default_factory=list)
     inherited_rows: list = field(default_factory=list); execution_input_path: pathlib.Path | None = None
+    physical_execution_mode: str = ""; physical_execution_input_hash: str = ""; physical_execution_checksum_path: pathlib.Path | None = None
 
 
 def utc(): return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -77,6 +78,29 @@ def file_hash(path, algorithm="sha256"):
     with pathlib.Path(path).open("rb") as handle:
         for block in iter(lambda:handle.read(1024*1024),b""): digest.update(block)
     return digest.hexdigest()
+
+
+def write_execution_checksum(path):
+    path = pathlib.Path(path)
+    digest = file_hash(path)
+    checksum_path = path.with_suffix(".sha256")
+    temporary = checksum_path.with_name(checksum_path.name + ".tmp")
+    temporary.write_text(f"{digest}  {path.name}\n", encoding="ascii", newline="\n")
+    temporary.replace(checksum_path)
+    return checksum_path, digest
+
+
+def verify_execution_evidence(root, mode, expected_hash):
+    if mode != "ADDITIVE_DELTA":
+        return
+    root = pathlib.Path(root) / "09_manifest"
+    input_path = root / "additive_execution_input.csv"
+    checksum_path = root / "additive_execution_input.sha256"
+    if not input_path.is_file() or not checksum_path.is_file():
+        raise TechnicalFailure(["PHYSICAL_EXECUTION_INPUT_RETENTION_FAILED"])
+    tokens = checksum_path.read_text(encoding="ascii").strip().split()
+    if len(tokens) != 2 or tokens[1] != input_path.name or tokens[0] != expected_hash or file_hash(input_path) != expected_hash:
+        raise TechnicalFailure(["PHYSICAL_EXECUTION_INPUT_RETENTION_FAILED"])
 def write_tsv(path, fields, rows):
     path=pathlib.Path(path); path.parent.mkdir(parents=True,exist_ok=True); temporary=path.with_name(path.name+".tmp")
     with temporary.open("w",encoding="utf-8",newline="") as handle:
@@ -451,7 +475,11 @@ def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     delivered_expected_rows = [item for item in audit_file_rows
                                if item.get("object_role", "EXPECTED_OBJECT") == "EXPECTED_OBJECT"
                                and item.get("state") == "DELIVERED"]
-    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"run_mode":"AUTHORIZED_DELIVERY","start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"download_authorized":str(ctx.authorized).upper(),"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":len(ctx.preflight_resolved),"full_resolved_srr_count":len(ctx.full_resolved),"delivered_srr_count":len(complete_srrs),"publication_approved_srr_count":len(publication_srrs),"selected_gsm_count":len(selected_gsms),"expected_artifact_hash":ctx.expected_hash,"delivery_completeness":complete_row.get("completeness", "NOT_EVALUATED"),"acquisition_attempt_count":len(ctx.attempts),"acquisition_attempts_json":json.dumps(ctx.attempts,sort_keys=True,separators=(",",":")),"expected_file_count":len(expected_rows),"delivered_file_count":len(delivered_expected_rows),"expected_bytes":sum(int(item.get("expected_bytes",0) or 0) for item in expected_rows),"delivered_bytes":sum(int(item.get("actual_bytes",0) or 0) for item in delivered_expected_rows),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name,"archive_change_class":ctx.lifecycle_decision.get("change_class", ""),"acquisition_action":ctx.lifecycle_decision.get("action", ""),"previous_snapshot_id":(ctx.lifecycle_prior or {}).get("snapshot_id", ""),"snapshot_id":ctx.snapshot_id,"snapshot_comparison_id":ctx.comparison_id}
+    physical_input = pathlib.Path(ctx.execution_input_path) if ctx.execution_input_path else None
+    physical_hash = ctx.physical_execution_input_hash or (file_hash(physical_input) if physical_input and physical_input.is_file() else "")
+    physical_mode = ctx.physical_execution_mode
+    physical_name = physical_input.name if physical_input else ""
+    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"run_mode":"AUTHORIZED_DELIVERY","start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"download_authorized":str(ctx.authorized).upper(),"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":len(ctx.preflight_resolved),"full_resolved_srr_count":len(ctx.full_resolved),"delivered_srr_count":len(complete_srrs),"publication_approved_srr_count":len(publication_srrs),"selected_gsm_count":len(selected_gsms),"expected_artifact_hash":ctx.expected_hash,"delivery_completeness":complete_row.get("completeness", "NOT_EVALUATED"),"acquisition_attempt_count":len(ctx.attempts),"acquisition_attempts_json":json.dumps(ctx.attempts,sort_keys=True,separators=(",",":")),"expected_file_count":len(expected_rows),"delivered_file_count":len(delivered_expected_rows),"expected_bytes":sum(int(item.get("expected_bytes",0) or 0) for item in expected_rows),"delivered_bytes":sum(int(item.get("actual_bytes",0) or 0) for item in delivered_expected_rows),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name,"archive_change_class":ctx.lifecycle_decision.get("change_class", ""),"acquisition_action":ctx.lifecycle_decision.get("action", ""),"previous_snapshot_id":(ctx.lifecycle_prior or {}).get("snapshot_id", ""),"snapshot_id":ctx.snapshot_id,"snapshot_comparison_id":ctx.comparison_id,"physical_execution_mode":physical_mode,"physical_execution_input_file":physical_name,"physical_execution_input_sha256":physical_hash}
     write_tsv(manifests/"workflow_manifest.tsv",list(workflow),[workflow])
     rows=accession_rows(ctx.approved,ctx.stages,negative,audit_file_rows); write_tsv(manifests/"accession_manifest.tsv",list(rows[0]),rows)
     branches=branch_delivery_rows(ctx.approved,audit_file_rows)
@@ -630,19 +658,26 @@ class DeliveryController:
             full=ctx.work/"full-out"; runtime_root=ctx.work/"full-runtime"
             if full.exists() or runtime_root.exists(): raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
             runner=self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
-            control_observations=[]
-            for component,expected,observed in (("profile","conda","conda"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
-                control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
-            for component,value in (("safety_limit_bytes",PHASE_II_MAX_BYTES),("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_free_bytes",free),("required_free_bytes",3*expected_bytes+20*1024**3)):
-                control_observations.append({"schema_version":SCHEMA,"component":component,"expected":str(value),"observed":str(value),"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":str(value)})
-            if expected_bytes>PHASE_II_MAX_BYTES or free<3*expected_bytes+20*1024**3: raise TechnicalFailure(["DISK_GATE_FAILED"])
             execution_srrs = ctx.delta_srrs or ctx.approved["srrs"]
             execution_input = input_path
             if ctx.delta_srrs:
                 execution_input = ctx.work/"additive_execution_input.csv"
                 delta_bytes = "".join(srr + "\n" for srr in ctx.delta_srrs).encode("ascii")
                 write_execution_input(execution_input, {"bytes": delta_bytes})
+                checksum_path, physical_hash = write_execution_checksum(execution_input)
+                ctx.physical_execution_mode = "ADDITIVE_DELTA"
+                ctx.physical_execution_checksum_path = checksum_path
+                ctx.physical_execution_input_hash = physical_hash
+            else:
+                ctx.physical_execution_mode = "FULL_APPROVED"
+                ctx.physical_execution_input_hash = ctx.input_hash
             ctx.execution_input_path = execution_input
+            control_observations=[]
+            for component,expected,observed in (("profile","conda","conda"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("physical_execution_input_sha256",ctx.physical_execution_input_hash,ctx.physical_execution_input_hash),("physical_execution_mode",ctx.physical_execution_mode,ctx.physical_execution_mode),("physical_execution_input_file",ctx.execution_input_path.name,ctx.execution_input_path.name),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
+                control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
+            for component,value in (("safety_limit_bytes",PHASE_II_MAX_BYTES),("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_free_bytes",free),("required_free_bytes",3*expected_bytes+20*1024**3)):
+                control_observations.append({"schema_version":SCHEMA,"component":component,"expected":str(value),"observed":str(value),"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":str(value)})
+            if expected_bytes>PHASE_II_MAX_BYTES or free<3*expected_bytes+20*1024**3: raise TechnicalFailure(["DISK_GATE_FAILED"])
             result = None; code = 1
             for attempt in range(1, 4):
                 attempt_full = full if attempt == 1 else ctx.work / f"attempt-{attempt}" / "full-out"
@@ -721,6 +756,10 @@ class DeliveryController:
                 source = pathlib.Path(ctx.metadata) / name
                 if source.is_file(): shutil.copy2(source, ctx.candidate / "09_manifest" / name)
             shutil.copy2(input_path,ctx.candidate/"09_manifest/execution_input.csv")
+            if ctx.delta_srrs:
+                shutil.copy2(ctx.execution_input_path, ctx.candidate / "09_manifest/additive_execution_input.csv")
+                shutil.copy2(ctx.physical_execution_checksum_path, ctx.candidate / "09_manifest/additive_execution_input.sha256")
+                verify_execution_evidence(ctx.candidate, ctx.physical_execution_mode, ctx.physical_execution_input_hash)
             fastq=ctx.candidate/"02_fastq"; fastq.mkdir(parents=True,exist_ok=True)
             complete_srrs = sorted(source_delivered)
             ctx.publication_srrs = complete_srrs
@@ -743,6 +782,7 @@ class DeliveryController:
                 formal_current_rows,formal_delivered,formal_state=reconcile_files(ctx.delta_srrs or complete_srrs,publish_facts,ctx.formal/"02_fastq")
                 formal_rows = (ctx.inherited_rows + formal_current_rows) if ctx.delta_srrs else formal_current_rows
                 if formal_state!=SUCCESS or (ctx.delta_srrs and sorted(set(formal_delivered) | {row.get("srr") for row in ctx.inherited_rows if row.get("state") == "DELIVERED"})!=complete_srrs) or (not ctx.delta_srrs and formal_delivered!=complete_srrs): raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
+                verify_execution_evidence(ctx.formal, ctx.physical_execution_mode, ctx.physical_execution_input_hash)
                 ctx.candidate=ctx.formal; ctx.stages["publication_state"]=SUCCESS
                 persist_status(ctx,SUCCESS,[],file_rows=formal_rows)
                 self._inventory(ctx,formal_rows)

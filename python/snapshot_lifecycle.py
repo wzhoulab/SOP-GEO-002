@@ -10,6 +10,7 @@ import csv
 import gzip
 import hashlib
 import pathlib
+import re
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -147,8 +148,9 @@ def _assert_single_gse(rows, gse_accession, field="gse_accession"):
         raise LifecycleError(f"inconsistent GSE values: {sorted(observed)}")
 
 
-def _selected_edges(edges, selected):
+def _selected_edges(edges, selected, selected_srx=None):
     selected = set(selected)
+    selected_srx = None if selected_srx is None else set(selected_srx)
     supported = {"SUPPORTED", "POSITIVE", "CONFIRMED", "TRUE"}
     result = []
     for row in edges:
@@ -160,9 +162,11 @@ def _selected_edges(edges, selected):
         target = row.get("target_accession", "")
         if source_type == "GSE" and target_type == "GSM" and target in selected:
             result.append(("GSE_GSM", source, row.get("relation", ""), target))
-        elif source_type == "GSM" and target_type == "SRX" and source in selected:
+        elif (source_type == "GSM" and target_type == "SRX" and source in selected
+              and (selected_srx is None or target in selected_srx)):
             result.append(("GSM_SRX", source, row.get("relation", ""), target))
-        elif source_type == "SRX" and target_type == "SRR":
+        elif (source_type == "SRX" and target_type == "SRR"
+              and (selected_srx is None or source in selected_srx)):
             result.append(("SRX_SRR", source, row.get("relation", ""), target))
     return result
 
@@ -181,8 +185,27 @@ def identity_scope_tuples(gse_accession, selected_gsms, nodes, edges, manifest):
         for row in nodes
         if row.get("accession", "")
     }
+    manifest_srx_scope = defaultdict(set)
+    for (gsm, srx, _), values in manifest_scope.items():
+        if srx:
+            manifest_srx_scope[srx].add(values[0])
+    selected_srx_candidates = set(manifest_srx_scope)
+    selected_srx_candidates.update(
+        row.get("target_accession", "")
+        for row in edges
+        if row.get("assertion_state", "SUPPORTED").upper() in {"SUPPORTED", "POSITIVE", "CONFIRMED", "TRUE"}
+        and row.get("source_object_type") == "GSM"
+        and row.get("target_object_type") == "SRX"
+        and row.get("source_accession") in selected
+    )
+    selected_srx = {
+        srx for srx in selected_srx_candidates
+        if "OUT_OF_SCOPE" not in manifest_srx_scope.get(srx, set())
+        and ("IN_SCOPE" in manifest_srx_scope.get(srx, set())
+             or node_scope.get(("SRX", srx), "") == "IN_SCOPE")
+    }
     tuples = [f"GSM|{gsm}" for gsm in selected]
-    for kind, source, relation, target in _selected_edges(edges, selected):
+    for kind, source, relation, target in _selected_edges(edges, selected, selected_srx):
         if kind == "GSM_SRX":
             tuples.append(f"{kind}|{source}|{relation}|{target}|{node_scope.get(('SRX', target), '')}")
         elif kind == "SRX_SRR":
@@ -387,26 +410,37 @@ def classify_candidate(path, gse_accession):
     comparison_path = root / "09_manifest" / "snapshot_comparison.tsv"
     if not comparison_path.is_file():
         comparison_path = root / "snapshot_comparison.tsv"
+    comparison_rows = None
+    if comparison_path.is_file():
+        try:
+            comparison_rows = validate_snapshot_comparison_file(comparison_path)
+        except (OSError, LifecycleError, csv.Error) as error:
+            return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession,
+                    "evidence_refs": ["snapshot_comparison.tsv"], "reason_code": type(error).__name__}
     if snapshot_path.is_file():
         try:
-            fields, rows = read_tsv(snapshot_path, SNAPSHOT_IDENTITY_FIELDS)
-            if len(rows) != 1 or rows[0].get("gse_accession") != gse_accession:
-                return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession, "evidence_refs": ["snapshot_identity.tsv"], "reason_code": "GSE_MISMATCH_OR_MULTIPLE_SNAPSHOT_ROWS"}
-            row = rows[0]
-            if (row.get("top_level_status") != "SUCCESS" or not row.get("snapshot_id")
-                    or row.get("provenance_status") != "V05_NATIVE"
-                    or row.get("snapshot_kind") not in {"ACCEPTED_DELIVERY", "ACCEPTED_METADATA_ONLY"}
-                    or row.get("relation_to_parent") not in {"ROOT", "ADDITIVE", "SUPERSEDES"}):
-                return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession, "evidence_refs": ["snapshot_identity.tsv"], "reason_code": "INCOHERENT_SNAPSHOT_IDENTITY"}
+            row = validate_snapshot_identity_file(snapshot_path, gse_accession)
+            if comparison_rows is None:
+                return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession,
+                        "evidence_refs": ["snapshot_identity.tsv"], "reason_code": "INCOMPLETE_NATIVE_SNAPSHOT_EVIDENCE"}
+            previous_ids = {item.get("previous_snapshot_id", "") for item in comparison_rows}
+            if row.get("relation_to_parent") == "ROOT" and previous_ids != {""}:
+                return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession,
+                        "evidence_refs": ["snapshot_identity.tsv", "snapshot_comparison.tsv"], "reason_code": "INCOHERENT_SNAPSHOT_PARENT"}
+            if row.get("relation_to_parent") in {"ADDITIVE", "SUPERSEDES"} and previous_ids != {row.get("parent_snapshot_id", "")}:
+                return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession,
+                        "evidence_refs": ["snapshot_identity.tsv", "snapshot_comparison.tsv"], "reason_code": "INCOHERENT_SNAPSHOT_PARENT"}
             workflow_path = root / "09_manifest" / "workflow_manifest.tsv"
             completeness_path = root / "09_manifest" / "delivery_completeness.tsv"
             if not (comparison_path.is_file() and workflow_path.is_file() and completeness_path.is_file()):
                 return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession, "evidence_refs": ["snapshot_identity.tsv", "snapshot_comparison.tsv"], "reason_code": "INCOMPLETE_NATIVE_SNAPSHOT_EVIDENCE"}
             workflow = _workflow_row(workflow_path)
             completeness = read_tsv(completeness_path)[1]
-            gse_row = next((item for item in completeness if item.get("entity_level") == "GSE"), {})
+            gse_rows = [item for item in completeness if item.get("entity_level") == "GSE"]
+            gse_row = gse_rows[0] if len(gse_rows) == 1 else {}
             if (not workflow or workflow.get("top_level_result") != "SUCCESS"
                     or workflow.get("publication_state") != "SUCCESS"
+                    or len(gse_rows) != 1 or gse_row.get("entity_accession") != gse_accession
                     or gse_row.get("completeness") != row.get("delivery_completeness")):
                 return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession, "evidence_refs": ["snapshot_identity.tsv", "workflow_manifest.tsv", "delivery_completeness.tsv"], "reason_code": "INCOHERENT_NATIVE_PUBLICATION"}
             if row.get("formal_location") and pathlib.Path(row["formal_location"]).resolve() != root:
@@ -418,10 +452,9 @@ def classify_candidate(path, gse_accession):
                 result.update(current_scope(gse_accession, root / "01_metadata", root / "09_manifest", reconciliation))
                 result["accepted_payload_sha256"] = row.get("accepted_payload_sha256") or accepted_payload_digest(reconciliation)
             except (OSError, LifecycleError, csv.Error):
-                result["selected_gsms"] = []
-                result["approved_srrs"] = []
-                result["identity_scope_tuples"] = []
-                result["expected_scope_tuples"] = []
+                return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession,
+                        "evidence_refs": ["snapshot_identity.tsv", "snapshot_comparison.tsv", "delivery_completeness.tsv"],
+                        "reason_code": "INCOHERENT_NATIVE_CANONICAL_RECORDS"}
             return result
         except (OSError, LifecycleError, csv.Error) as error:
             return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession, "evidence_refs": ["snapshot_identity.tsv"], "reason_code": type(error).__name__}
@@ -591,6 +624,8 @@ def compare_scope(current, prior, comparison_id=None, observation_id=None, obser
             change, materiality, review, action, reason = "UNRESOLVED", "UNRESOLVED", "STOP_FOR_REVIEW", "BLOCKED", "LEGACY_EVIDENCE_INSUFFICIENT"
         elif previous == current_value:
             change, materiality, review, action, reason = "UNCHANGED", "NOT_APPLICABLE", "PROCEED", "NO_ACQUISITION", "MATERIAL_SCOPE_UNCHANGED"
+        elif dimension == "EXPECTED_ARTIFACT_SCOPE" and current_expected == previous_expected:
+            change, materiality, review, action, reason = "RECORD_ONLY_CHANGE", "RECORD_ONLY", "RECORD_ONLY", "NO_ACQUISITION", "EXPECTED_ARTIFACT_PRESENTATION_CHANGED"
         elif additive_dimensions.get(dimension):
             change, materiality, review, action = "ADDITIVE", "MATERIAL_NEW_SNAPSHOT", "PROCEED", "ADDITIVE_ACQUISITION"
             reason = {
@@ -612,7 +647,12 @@ def compare_scope(current, prior, comparison_id=None, observation_id=None, obser
         decisions.append((dimension, change, materiality, action, reason))
 
     pure_additive = bool(previous_approved and previous_approved < current_approved and previous_expected <= current_expected and identity_previous <= identity_current)
-    same_material = all(item[1] == "UNCHANGED" for item in decisions if item[0] in {"POPULATION", "IDENTITY_SCOPE", "APPROVED_SRR_SCOPE", "EXPECTED_ARTIFACT_SCOPE"}) and not legacy_limited
+    same_material = (
+        all(item[1] == "UNCHANGED" or (item[0] == "EXPECTED_ARTIFACT_SCOPE" and item[1] == "RECORD_ONLY_CHANGE")
+            for item in decisions if item[0] in {"POPULATION", "IDENTITY_SCOPE", "APPROVED_SRR_SCOPE", "EXPECTED_ARTIFACT_SCOPE"})
+        and all(item[3] != "BLOCKED" and item[2] not in {"REVIEW_BEFORE_DECISION", "UNRESOLVED"} for item in decisions)
+        and not legacy_limited
+    )
     if same_material:
         action, overall, review, reason = "REUSED_EXISTING", "UNCHANGED", "REUSE_EXISTING", "MATERIAL_SCOPE_UNCHANGED"
     elif pure_additive and all(item[1] not in {"SUBTRACTIVE", "MUTATIVE", "UNRESOLVED"} for item in decisions):
@@ -658,13 +698,123 @@ def _comparison_key(row):
     return (row.get("dimension", ""), row.get("entity_level", ""), row.get("entity_key", ""), row.get("reason_code", ""))
 
 
-def write_snapshot_comparison(path, rows):
-    keys = [(row.get("comparison_id", ""), row.get("dimension", ""), row.get("entity_level", ""), row.get("entity_key", "")) for row in rows]
-    if any(not key[0] or not key[1] or not key[2] or not key[3] for key in keys) or len(keys) != len(set(keys)):
-        raise LifecycleError("snapshot comparison contains missing or duplicate comparison keys")
+_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+def _validate_exact_fields(fields, expected, label):
+    if list(fields) != list(expected):
+        raise LifecycleError(f"{label} has an invalid header")
+
+
+def _validate_snapshot_identity_row(row):
+    required = set(SNAPSHOT_IDENTITY_FIELDS)
+    if set(row) != required:
+        raise LifecycleError("snapshot identity has an invalid field set")
+    if not row.get("snapshot_id") or not row.get("gse_accession"):
+        raise LifecycleError("snapshot identity requires snapshot_id and GSE")
+    if row.get("top_level_status") != "SUCCESS":
+        raise LifecycleError("only accepted SUCCESS snapshots may receive snapshot_identity.tsv")
+    if row.get("provenance_status") != "V05_NATIVE":
+        raise LifecycleError("legacy-derived provenance cannot be written as a native snapshot")
+    kind = row.get("snapshot_kind")
+    completeness = row.get("delivery_completeness")
+    if kind == "ACCEPTED_DELIVERY" and completeness != "COMPLETE":
+        raise LifecycleError("accepted delivery snapshot must be COMPLETE")
+    if kind == "ACCEPTED_METADATA_ONLY" and completeness != "NONE":
+        raise LifecycleError("accepted metadata-only snapshot must be NONE")
+    if kind not in {"ACCEPTED_DELIVERY", "ACCEPTED_METADATA_ONLY"}:
+        raise LifecycleError("snapshot identity has an unsupported snapshot kind")
+    if completeness not in {"COMPLETE", "NONE"}:
+        raise LifecycleError("snapshot identity has an unsupported delivery completeness")
+    for field in ("selected_gsm_set_sha256", "identity_scope_sha256", "approved_srrs_sha256",
+                  "expected_artifacts_sha256", "material_scope_sha256", "accepted_payload_sha256"):
+        value = row.get(field, "")
+        if value != "NOT_APPLICABLE" and not _SHA256_RE.fullmatch(value or ""):
+            raise LifecycleError(f"snapshot identity has an invalid digest: {field}")
+    relation = row.get("relation_to_parent")
+    parent = row.get("parent_snapshot_id", "")
+    if relation == "ROOT":
+        if parent:
+            raise LifecycleError("ROOT snapshot identity cannot have a parent")
+    elif relation in {"ADDITIVE", "SUPERSEDES"}:
+        if not parent or parent == row.get("snapshot_id") or not row.get("relation_reason"):
+            raise LifecycleError("snapshot identity has invalid parent semantics")
+    else:
+        raise LifecycleError("snapshot identity has an unsupported parent relation")
+
+
+def _validate_snapshot_comparison_rows(fields, rows):
+    _validate_exact_fields(fields, SNAPSHOT_COMPARISON_FIELDS, "snapshot comparison")
+    if not rows:
+        raise LifecycleError("snapshot comparison cannot be empty")
+    comparison_ids = {row.get("comparison_id", "") for row in rows}
+    gs = {row.get("gse_accession", "") for row in rows}
+    observations = {row.get("current_observation_id", "") for row in rows}
+    previous_ids = {row.get("previous_snapshot_id", "") for row in rows}
+    previous_provenance = {row.get("previous_snapshot_provenance", "") for row in rows}
+    if len(comparison_ids) != 1 or not next(iter(comparison_ids)):
+        raise LifecycleError("snapshot comparison has missing or mixed comparison_id")
+    if len(gs) != 1 or not next(iter(gs)):
+        raise LifecycleError("snapshot comparison has missing or mixed GSE")
+    if len(observations) != 1 or not next(iter(observations)):
+        raise LifecycleError("snapshot comparison has missing or mixed observation identity")
+    if len(previous_ids) != 1 or len(previous_provenance) != 1:
+        raise LifecycleError("snapshot comparison has inconsistent prior provenance")
+    previous_id = next(iter(previous_ids))
+    provenance = next(iter(previous_provenance))
+    if bool(previous_id) != bool(provenance):
+        raise LifecycleError("snapshot comparison has mismatched prior identity/provenance")
+    keys = []
+    dimensions = set()
     for row in rows:
-        if row.get("change_class") not in CHANGE_CLASSES or row.get("materiality") not in MATERIALITIES or row.get("review_disposition") not in REVIEW_DISPOSITIONS or row.get("acquisition_action") not in ACQUISITION_ACTIONS or row.get("source_status") not in SOURCE_STATUSES:
+        dimension = row.get("dimension", "")
+        key = (row.get("comparison_id", ""), dimension, row.get("entity_level", ""), row.get("entity_key", ""))
+        if not dimension or dimension not in REQUIRED_DIMENSIONS or not row.get("entity_level") or not row.get("entity_key"):
+            raise LifecycleError("snapshot comparison has an unknown or incomplete dimension")
+        keys.append(key)
+        dimensions.add(dimension)
+        if (row.get("change_class") not in CHANGE_CLASSES
+                or row.get("materiality") not in MATERIALITIES
+                or row.get("review_disposition") not in REVIEW_DISPOSITIONS
+                or row.get("acquisition_action") not in ACQUISITION_ACTIONS
+                or row.get("source_status") not in SOURCE_STATUSES):
             raise LifecycleError("snapshot comparison contains an unknown bounded state")
+        change = row.get("change_class")
+        action = row.get("acquisition_action")
+        review = row.get("review_disposition")
+        if change == "NO_PRIOR" and (row.get("materiality") != "NOT_APPLICABLE" or review != "FIRST_SNAPSHOT" or action != "FULL_ACQUISITION"):
+            raise LifecycleError("NO_PRIOR comparison row has incompatible decision fields")
+        if change == "ADDITIVE" and action != "ADDITIVE_ACQUISITION":
+            raise LifecycleError("ADDITIVE comparison row has incompatible acquisition action")
+        if change in {"SUBTRACTIVE", "MUTATIVE", "UNRESOLVED"} and (review != "STOP_FOR_REVIEW" or action != "BLOCKED"):
+            raise LifecycleError("review-required comparison row is not fail-closed")
+        if change == "RECORD_ONLY_CHANGE" and (row.get("materiality") != "RECORD_ONLY" or action != "NO_ACQUISITION"):
+            raise LifecycleError("record-only comparison row has incompatible decision fields")
+    if len(keys) != len(set(keys)):
+        raise LifecycleError("snapshot comparison contains duplicate row keys")
+    if dimensions != set(REQUIRED_DIMENSIONS):
+        raise LifecycleError("snapshot comparison is missing required lifecycle dimensions")
+
+
+def validate_snapshot_identity_file(path, gse_accession=None):
+    fields, rows = read_tsv(path)
+    _validate_exact_fields(fields, SNAPSHOT_IDENTITY_FIELDS, "snapshot identity")
+    if len(rows) != 1:
+        raise LifecycleError("snapshot identity must contain exactly one row")
+    _validate_snapshot_identity_row(rows[0])
+    if gse_accession and rows[0].get("gse_accession") != gse_accession:
+        raise LifecycleError("snapshot identity GSE does not match requested GSE")
+    return rows[0]
+
+
+def validate_snapshot_comparison_file(path):
+    fields, rows = read_tsv(path)
+    _validate_snapshot_comparison_rows(fields, rows)
+    return rows
+
+
+def write_snapshot_comparison(path, rows):
+    _validate_snapshot_comparison_rows(SNAPSHOT_COMPARISON_FIELDS, rows)
     write_tsv_atomic(path, SNAPSHOT_COMPARISON_FIELDS, sorted(rows, key=_comparison_key))
 
 
@@ -684,17 +834,7 @@ def snapshot_identity_row(current, snapshot_id, started, completed, parent=None,
 
 
 def write_snapshot_identity(path, row):
-    missing = [field for field in SNAPSHOT_IDENTITY_FIELDS if field not in row]
-    if missing:
-        raise LifecycleError("snapshot identity missing fields: " + ",".join(missing))
-    if row.get("top_level_status") != "SUCCESS":
-        raise LifecycleError("only accepted SUCCESS snapshots may receive snapshot_identity.tsv")
-    if row.get("snapshot_kind") not in {"ACCEPTED_DELIVERY", "ACCEPTED_METADATA_ONLY"}:
-        raise LifecycleError("snapshot identity has an unsupported snapshot kind")
-    if row.get("relation_to_parent") not in {"ROOT", "ADDITIVE", "SUPERSEDES"}:
-        raise LifecycleError("snapshot identity has an unsupported parent relation")
-    if row.get("provenance_status") not in {"V05_NATIVE"}:
-        raise LifecycleError("legacy-derived provenance cannot be written as a native snapshot")
+    _validate_snapshot_identity_row(row)
     write_tsv_atomic(path, SNAPSHOT_IDENTITY_FIELDS, [row])
 
 
@@ -724,28 +864,97 @@ def requalify_inherited_artifacts(current_expected_rows, prior, current_gse, del
                     "file_qualification": "QUALIFIED",
                     "mapping": "CONFIRMED",
                     "srr_completeness": "COMPLETE",
+                    "observation": "PRESENT",
+                    "source_snapshot_id": prior.get("snapshot_id", ""),
+                    "source_artifact_ref": f"{prior.get('snapshot_id', '')}#artifact_id={row.get('relative_path', '')}",
                 })
-    by_id = {row.get("artifact_id", ""): row for row in prior_rows if row.get("artifact_id", "")}
+    delta = set(delta_srrs)
+    expected_ids = [row.get("artifact_id", "") for row in current_expected_rows]
+    if any(not value for value in expected_ids) or len(expected_ids) != len(set(expected_ids)):
+        raise LifecycleError("INHERITED_ARTIFACT_EXPECTED_SCOPE_INVALID")
+    expected_gses = {row.get("gse_accession", "") for row in current_expected_rows if row.get("gse_accession", "")}
+    if expected_gses and expected_gses != {current_gse}:
+        raise LifecycleError("INHERITED_ARTIFACT_GSE_MISMATCH")
+    by_srr = defaultdict(list)
+    for row in current_expected_rows:
+        by_srr[row.get("srr_accession", "")].append(row)
+    for srr, rows in by_srr.items():
+        layouts = {row.get("library_layout", "") for row in rows}
+        roles = sorted(row.get("artifact_role", "") for row in rows)
+        if not ((layouts == {"SINGLE"} and roles == ["SINGLE"])
+                or (layouts == {"PAIRED"} and roles == ["R1", "R2"])):
+            raise LifecycleError("INHERITED_ARTIFACT_EXPECTED_CARDINALITY_INVALID")
+    prior_by_id = defaultdict(list)
+    prior_by_path = defaultdict(list)
+    prior_by_basename = defaultdict(list)
+    for row in prior_rows:
+        artifact_id = row.get("artifact_id", "")
+        if artifact_id:
+            prior_by_id[artifact_id].append(row)
+        relative = row.get("observed_relative_path", "")
+        if relative:
+            prior_by_path[relative].append(row)
+            prior_by_basename[pathlib.Path(relative).name].append(row)
+    if set(prior_by_id) - set(expected_ids):
+        raise LifecycleError("INHERITED_ARTIFACT_UNEXPECTED_PRIOR")
     inherited = []
     errors = []
     for expected in current_expected_rows:
         srr = expected.get("srr_accession", "")
-        if srr in set(delta_srrs):
+        if srr in delta:
             continue
         artifact_id = expected.get("artifact_id", "")
-        prior_row = by_id.get(artifact_id)
-        if prior_row is None:
-            errors.append("INHERITED_ARTIFACT_REQUALIFICATION_FAILED")
+        matches = prior_by_id.get(artifact_id, [])
+        if len(matches) != 1:
+            errors.append("INHERITED_ARTIFACT_MAPPING_AMBIGUOUS")
+            continue
+        prior_row = matches[0]
+        prior_srr = prior_row.get("srr_accession", "") or prior_row.get("srr", "")
+        prior_role = prior_row.get("artifact_role", "") or prior_row.get("mate", "")
+        if prior_srr != srr or prior_role != expected.get("artifact_role", ""):
+            errors.append("INHERITED_ARTIFACT_MAPPING_MISMATCH")
+            continue
+        if prior_row.get("gse_accession") and prior_row.get("gse_accession") != current_gse:
+            errors.append("INHERITED_ARTIFACT_GSE_MISMATCH")
+            continue
+        prior_snapshot = prior.get("snapshot_id", "")
+        if prior_row.get("source_snapshot_id") and prior_row.get("source_snapshot_id") != prior_snapshot:
+            errors.append("INHERITED_ARTIFACT_SOURCE_MISMATCH")
+            continue
+        expected_ref = f"{prior_snapshot}#artifact_id={artifact_id}"
+        if prior_row.get("source_artifact_ref") and prior_row.get("source_artifact_ref") != expected_ref:
+            errors.append("INHERITED_ARTIFACT_SOURCE_MISMATCH")
+            continue
+        if ((prior_row.get("observation") and prior_row.get("observation") != "PRESENT")
+                or (prior_row.get("mapping") and prior_row.get("mapping") != "CONFIRMED")
+                or (prior_row.get("file_qualification") and prior_row.get("file_qualification") != "QUALIFIED")
+                or (prior_row.get("srr_completeness") and prior_row.get("srr_completeness") != "COMPLETE")):
+            errors.append("INHERITED_ARTIFACT_PRIOR_QUALIFICATION_INVALID")
             continue
         relative = prior_row.get("observed_relative_path", "") or ("02_fastq/" + prior_row.get("expected_basename", ""))
-        source_path = (prior_root / relative).resolve()
+        raw_path = prior_root / relative
+        source_path = raw_path.resolve()
+        if not relative or pathlib.Path(relative).is_absolute() or raw_path.is_symlink():
+            errors.append("INHERITED_ARTIFACT_PATH_UNSAFE")
+            continue
         try:
             source_path.relative_to(prior_root)
         except ValueError:
-            errors.append("INHERITED_ARTIFACT_REQUALIFICATION_FAILED")
+            errors.append("INHERITED_ARTIFACT_PATH_UNSAFE")
             continue
         if not source_path.is_file() or not source_path.stat().st_mode & 0o100000:
-            errors.append("INHERITED_ARTIFACT_REQUALIFICATION_FAILED")
+            errors.append("INHERITED_ARTIFACT_MISSING")
+            continue
+        actual_basename = source_path.name
+        prior_basename = prior_row.get("expected_basename", "") or prior_row.get("basename", "") or prior_row.get("local_basename", "")
+        if prior_basename and prior_basename != actual_basename:
+            errors.append("INHERITED_ARTIFACT_PATH_MAPPING_AMBIGUOUS")
+            continue
+        if len(prior_by_path.get(relative, [])) != 1:
+            errors.append("INHERITED_ARTIFACT_PATH_MAPPING_AMBIGUOUS")
+            continue
+        if len(prior_by_basename.get(actual_basename, [])) != 1:
+            errors.append("INHERITED_ARTIFACT_BASENAME_MAPPING_AMBIGUOUS")
             continue
         data = source_path.read_bytes()
         observed_bytes = len(data)
@@ -761,16 +970,25 @@ def requalify_inherited_artifacts(current_expected_rows, prior, current_gse, del
         expected_bytes = str(expected.get("expected_bytes", ""))
         remote_md5 = expected.get("source_md5", "")
         ok = bool(expected_bytes) and str(observed_bytes) == expected_bytes and gzip_state == "PASS"
+        if prior_row.get("expected_bytes") and str(prior_row.get("expected_bytes")) != str(observed_bytes):
+            ok = False
+        if prior_row.get("observed_bytes") and str(prior_row.get("observed_bytes")) != str(observed_bytes):
+            ok = False
+        if prior_row.get("remote_md5") and remote_md5 and prior_row.get("remote_md5").lower() != remote_md5.lower():
+            ok = False
+        if prior_row.get("local_md5") and prior_row.get("local_md5").lower() != local_md5.lower():
+            ok = False
         if remote_md5:
             ok = ok and local_md5.lower() == remote_md5.lower()
         if prior_row.get("local_sha256") and prior_row.get("local_sha256") != local_sha:
             ok = False
         if not ok:
-            errors.append("INHERITED_ARTIFACT_REQUALIFICATION_FAILED")
+            errors.append("INHERITED_ARTIFACT_INTEGRITY_FAILED")
+        expected_bytes_value = int(expected_bytes) if expected_bytes.isdigit() else expected_bytes
         inherited.append({
             "srr": srr, "srr_accession": srr, "basename": expected.get("expected_local_basename", ""),
             "relative_path": relative, "path": str(source_path), "actual_bytes": observed_bytes,
-            "expected_bytes": expected_bytes, "remote_md5": remote_md5, "local_md5": local_md5,
+            "expected_bytes": expected_bytes_value, "remote_md5": remote_md5, "local_md5": local_md5,
             "sha256": local_sha, "gzip": gzip_state, "state": "DELIVERED" if ok else "FAILED",
             "reasons": "" if ok else "INHERITED_ARTIFACT_REQUALIFICATION_FAILED",
             "object_role": "EXPECTED_OBJECT", "library_layout": expected.get("library_layout", ""),
