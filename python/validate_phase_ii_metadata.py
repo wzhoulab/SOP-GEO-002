@@ -10,16 +10,22 @@ import json
 import pathlib
 import re
 import sys
+from datetime import datetime, timezone
 
 from deliver import FetchngsRuntimeRunner, TechnicalFailure, validate_execution_trace
-from delivery_core import expected_file_facts, parse_resolved_sets, validate_approved, write_execution_input
+from delivery_core import (build_expected_artifacts, expected_file_facts, parse_resolved_sets,
+                           validate_approved, write_execution_input, write_expected_artifacts)
 from phase_ii_provenance import compare_file_facts, parse_ena_source_facts, topology_audit_join
 from run_topology import evaluate_delivery_branches, summarize_run_file_facts
 
-SCHEMA = "0.2.0-dev"
+SCHEMA = "0.3.0-dev"
 PASS, STOPPED, FAILURE = "PASS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {PASS: 0, STOPPED: 2, FAILURE: 1}
 FETCHNGS_PROCESS = "NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO"
+
+
+def utc_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def sha256_file(path):
@@ -115,6 +121,8 @@ class MetadataValidationController:
     def __init__(self, preflight_runner, download_runner):
         self.preflight_runner = preflight_runner
         self.download_runner = download_runner
+        self.expected_rows = []
+        self.expected_hash = ""
 
     def run(self, identity_dir, validation_root):
         root = pathlib.Path(validation_root)
@@ -123,6 +131,7 @@ class MetadataValidationController:
         except (FileExistsError, OSError):
             return FAILURE
         state, reasons, approved = FAILURE, [], None
+        self.expected_rows, self.expected_hash = [], ""
         summaries, resolution_rows, comparison_rows, audit_rows, branch_rows = [], [], [], [], []
         evidence_rows, observations = [], []
         preflight_exit, start, end, command, input_hash = "NOT_STARTED", "", "", [], ""
@@ -166,11 +175,17 @@ class MetadataValidationController:
             summaries = summarize_run_file_facts(fetchngs_facts)
             comparison_rows = compare_file_facts(source_facts, fetchngs_facts)
             audit_rows = topology_audit_join(approved["manifest"], source_facts, fetchngs_facts, comparison_rows)
+            self.expected_rows = build_expected_artifacts(
+                approved["summary"].get("gse_accession", ""), approved["manifest"],
+                source_facts, fetchngs_facts, comparison_rows, utc_now()
+            )
             mismatches = sorted({reason for row in comparison_rows + audit_rows
                                  for reason in row["reason_codes"].split(";") if reason})
             state, delivery_reasons, branch_rows = evaluate_delivery_branches(approved["manifest"], summaries)
             reasons = sorted(set(mismatches + delivery_reasons))
             if mismatches: state = STOPPED
+            frozen = state == PASS and not reasons and all(row.get("expectation_disposition") == "EXPECTED" for row in self.expected_rows)
+            self.expected_hash = write_expected_artifacts(root, self.expected_rows, freeze=frozen)
             return self._persist(root, state, reasons, approved, summaries, resolution_rows,
                                  comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
                                  preflight_exit, start, end, command, input_hash, provenance)
@@ -193,12 +208,12 @@ class MetadataValidationController:
         resolution_fields = ["schema_version","srr_accession","approval_state","resolution_state","reason_code"]
         write_tsv(root / "metadata_resolution.tsv", resolution_fields,
                   [dict(row,schema_version=SCHEMA) for row in resolution_rows])
-        comparison_fields = ["schema_version","srr_accession","source_remote_path","source_remote_basename",
-                             "fetchngs_remote_path","fetchngs_remote_basename","fetchngs_local_basename","source_layout",
-                             "fetchngs_layout","source_mate","fetchngs_mate","source_md5","fetchngs_md5","source_bytes","fetchngs_bytes",
-                             "comparison_state","reason_codes"]
-        write_tsv(root / "file_fact_comparison.tsv", comparison_fields,
-                  [dict(row, schema_version=SCHEMA) for row in comparison_rows])
+        # expected_artifacts.tsv is the only active pre-acquisition artifact
+        # record.  topology_audit.tsv remains a diagnostic projection of the
+        # independent source assertions and is not an execution authority.
+        if self.expected_rows:
+            write_expected_artifacts(root, self.expected_rows,
+                                     freeze=bool(self.expected_hash))
         audit_fields = ["schema_version","gse_accession","gsm_accession","srx_accession","srr_accession",
                         "identity_state","approval_state","source_layout","fetchngs_layout",
                         "source_mates","fetchngs_mates",
@@ -256,6 +271,9 @@ class MetadataValidationController:
                    "validated_branch_count":len(branch_rows),
                    "expected_file_count":sum(row["expected_fastq_count"] for row in summaries),
                    "expected_bytes":sum(row["expected_bytes"] for row in summaries),
+                   "expected_artifact_count":len(self.expected_rows),
+                   "expected_artifact_hash":self.expected_hash,
+                   "expected_artifacts_frozen":str(bool(self.expected_hash)).upper(),
                    "reason_codes":";".join(sorted(set(reasons)))}
         write_tsv(root / "metadata_validation_summary.tsv", list(summary), [summary])
         return state

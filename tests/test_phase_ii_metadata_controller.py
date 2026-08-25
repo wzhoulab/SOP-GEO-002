@@ -122,9 +122,10 @@ assert summary["validated_gsm_count"]==summary["validated_srx_count"]==summary["
 branch=read_one(root/"phase_ii_branch_validation.tsv")
 assert branch["gsm_accession"]=="GSM1" and branch["srx_accession"]=="SRX1"
 assert branch["approved_srrs"]=="SRR1;SRR2" and branch["branch_validation_state"]=="PASS"
-comparisons=list(csv.DictReader((root/"file_fact_comparison.tsv").open(),delimiter="\t")); assert len(comparisons)==2 and all(row["comparison_state"]=="MATCH" for row in comparisons)
-assert comparisons[0]["source_remote_basename"]==comparisons[0]["fetchngs_remote_basename"]=="SRR1.fastq.gz"
-assert comparisons[0]["fetchngs_local_basename"]=="SRX1_SRR1.fastq.gz"
+expected=list(csv.DictReader((root/"expected_artifacts.tsv").open(),delimiter="\t")); assert len(expected)==2 and all(row["expectation_disposition"]=="EXPECTED" for row in expected)
+assert expected[0]["source_basename"]==expected[0]["fetchngs_remote_basename"]=="SRR1.fastq.gz"
+assert expected[0]["expected_local_basename"]=="SRX1_SRR1.fastq.gz"
+assert len((root/"expected_artifacts.sha256").read_text().split())==2
 audit=list(csv.DictReader((root/"topology_audit.tsv").open(),delimiter="\t")); assert len(audit)==2 and all(row["file_fact_comparison_state"]=="MATCH" for row in audit)
 assert audit[0]["source_remote_basenames"]==audit[0]["fetchngs_remote_basenames"]=="SRR1.fastq.gz"
 assert audit[0]["fetchngs_local_basenames"]=="SRX1_SRR1.fastq.gz"
@@ -185,7 +186,7 @@ for label,mutation in mutations.items():
     if label in {"layout","extra","local_missing","local_duplicate","count"}: assert state=="FAILURE",label
     else:
         assert state=="STOPPED_FOR_REVIEW",label
-        assert any(row["comparison_state"]=="MISMATCH" for row in csv.DictReader((root/"file_fact_comparison.tsv").open(),delimiter="\t"))
+        assert any(row["expectation_disposition"] != "EXPECTED" for row in csv.DictReader((root/"expected_artifacts.tsv").open(),delimiter="\t"))
     assert download.calls==0; h.cleanup()
 
 # A true remote-basename disagreement stops, while PE local mate names remain independent facts.

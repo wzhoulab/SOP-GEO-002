@@ -40,7 +40,7 @@ The existing fetchngs exact-set guard remains unchanged: approved, metadata-reso
 
 ## Machine records
 
-All v0.2 TSV outputs use `schema_version = 0.2.0-dev`:
+All v0.3 TSV outputs use `schema_version = 0.3.0-dev`:
 
 - `sample_metadata.tsv`: all GEO preliminary GSM facts;
 - `gsm_selection.tsv`: selected GSMs, mode, and UTC;
@@ -50,4 +50,4 @@ All v0.2 TSV outputs use `schema_version = 0.2.0-dev`:
 - `accession_manifest.tsv`: full GSM/SRX/SRR paths with eligibility, scope, identity, availability, selection, approval, and reasons;
 - `identity_summary.tsv`: final GSM counts, selected denominator, SRX scope counts, source observation counts, approved-set hash, and freeze state.
 
-`run_summary.tsv` and `README.md` are projections. They do not produce v0.3 delivery-completeness conclusions.
+`run_summary.tsv` and `README.md` are projections. Delivery-completeness conclusions come only from `delivery_completeness.tsv`.

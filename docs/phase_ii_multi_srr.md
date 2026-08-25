@@ -2,7 +2,7 @@
 
 ## Status and boundary
 
-This document retains the Phase II-A offline contract and metadata-only validation matrix for Issue #5. It does not claim that the complete v0.2 schema or reason-code dictionary is frozen.
+This document retains the Phase II-A offline contract and metadata-only validation matrix for Issue #5. v0.3 evolves its physical-file comparison into the canonical `expected_artifacts.tsv/.sha256` record; this document remains a metadata/preflight evidence description, not a second expected-artifact authority.
 
 The validation slice is:
 
@@ -71,7 +71,7 @@ In metadata-only mode, fetchngs intentionally leaves the remote FTP values in th
 
 For aggregate runinfo identity, every individual fetchngs artifact must be non-empty, well-formed, free of duplicate run rows, accession-named for its submitted context, and exact-set equal to the complete SRX branch established by the samplesheet. Only after each artifact passes independently is a deterministic union formed. When multiple submitted SRRs belong to one SRX, valid artifacts may contain the same complete sibling-run set; overlap is not a conflict. The samplesheet, `id_mappings`, and aggregate union must still be exact-set equal, so sibling artifacts cannot repair one another's omissions.
 
-`metadata_validation_summary.tsv` stores the validation state, authorization boundary, and validated GSM/SRX/branch counts; `metadata_resolution.tsv` retains one explicit MATCHED/MISSING/EXTRA run row; `source_file_fact_evidence.tsv` records checked ENA response paths and hashes; `file_fact_comparison.tsv` records each physical comparison with separate remote/local names; `run_topology_validation.tsv` stores independent per-SRR summaries; `phase_ii_branch_validation.tsv` records each approved GSM/SRX branch, its sorted SRRs, layout, file count, bytes, state, and reasons; and `topology_audit.tsv` joins canonical identity references to both fact sources. These are validation and audit views, not identity summaries or delivery manifests.
+`metadata_validation_summary.tsv` stores the validation state, authorization boundary, and validated GSM/SRX/branch counts; `metadata_resolution.tsv` retains one explicit MATCHED/MISSING/EXTRA run row; `source_file_fact_evidence.tsv` records checked ENA response paths and hashes; `expected_artifacts.tsv/.sha256` retains the reconciled physical expectations and the frozen execution facts; `run_topology_validation.tsv` stores independent per-SRR summaries; `phase_ii_branch_validation.tsv` records each approved GSM/SRX branch, its sorted SRRs, layout, file count, bytes, state, and reasons; and `topology_audit.tsv` joins canonical identity references to both fact sources. These are validation and audit views, not identity summaries or delivery manifests.
 
 Production probing reuses the accepted Issue #4 observed-versus-expected runtime contract, including exact executable paths, the R stack supplied by the unified entry, fetchngs tag `1.12.0`, and asset commit `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`. The command manifest preserves the byte-identical input hash, validation-root identity, timestamps, exit code, and explicit isolated work, trace, report, timeline, and DAG paths.
 

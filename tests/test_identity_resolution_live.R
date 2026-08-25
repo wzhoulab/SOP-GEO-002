@@ -12,7 +12,7 @@ runs <- file.path(output_root, c("run1", "run2"))
 for (run in runs) {
   status <- system2(
     command = file.path(R.home("bin"), "Rscript"),
-    args = c(shQuote(file.path(root, "SOP_GEO_002_v0.2.0.R")), "--gse", "GSE148465", "--outdir", shQuote(run)),
+    args = c(shQuote(file.path(root, "SOP_GEO_002_v0.3.0.R")), "--gse", "GSE148465", "--outdir", shQuote(run)),
     input = "ALL\n",
     stdout = TRUE,
     stderr = TRUE
@@ -54,7 +54,7 @@ stopifnot(
   identical(manifest1$srr_accession, expected_srr),
   all(manifest1$assay_eligibility == "ELIGIBLE"),
   all(manifest1$identity_state == "CONFIRMED"),
-  all(manifest1$availability_state == "FILE_FACTS_PRESENT"),
+    all(manifest1$availability_state == "AVAILABLE"),
   all(manifest1$approval_state == "APPROVED"),
   all(manifest1$gsm_srx_equality == "EQUAL"),
   all(manifest1$sra_ena_srr_equality == "EQUAL"),

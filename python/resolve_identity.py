@@ -34,7 +34,7 @@ from identity_core import (
     selection_record_rows,
 )
 
-SCHEMA = "0.2.0-dev"
+SCHEMA = "0.3.0-dev"
 NCBI_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 ENA_BASE = "https://www.ebi.ac.uk/ena/portal/api/filereport"
 ENA_FIELDS = [
@@ -90,7 +90,7 @@ class MetadataClient:
                 wait = self.ncbi_interval - (time.monotonic() - self.last_ncbi_request)
                 if wait > 0:
                     time.sleep(wait)
-            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.2.0 metadata-only"})
+            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.3.0 metadata-only"})
             try:
                 if is_ncbi:
                     self.last_ncbi_request = time.monotonic()
@@ -101,7 +101,10 @@ class MetadataClient:
                 last_error = error
                 retryable = error.code == 429 or 500 <= error.code <= 599
                 if not retryable or attempt == self.attempts:
-                    raise RuntimeError(f"HTTP request failed ({error.code}) for {url}") from error
+                    failure = RuntimeError(f"HTTP request failed ({error.code}) for {url}")
+                    failure.status_code = error.code
+                    failure.retryable = retryable
+                    raise failure from error
                 retry_after = error.headers.get("Retry-After")
                 delay = min(float(retry_after), 8.0) if retry_after and retry_after.isdigit() else min(2 ** (attempt - 1), 8)
                 time.sleep(delay)
@@ -258,10 +261,22 @@ def ena_availability(rows):
         if len(facts) > 1:
             states[srr] = "CONFLICT"
         elif any(all(value.strip() for value in fact) for fact in facts):
-            states[srr] = "FILE_FACTS_PRESENT"
+            states[srr] = "AVAILABLE"
         else:
-            states[srr] = "FILE_FACTS_ABSENT"
+            states[srr] = "NOT_AVAILABLE"
     return states
+
+
+def source_failure_observation(error):
+    """Keep permanent archive responses distinct from transient transport errors."""
+    status = getattr(error, "status_code", None)
+    if status == 404:
+        return "PERMANENT_NOT_FOUND", "ABSENT"
+    if status in {401, 403}:
+        return "RESTRICTED", "RESTRICTED"
+    if status == 410:
+        return "WITHDRAWN", "WITHDRAWN"
+    return "TEMPORARY_UNAVAILABLE", "TEMPORARY_UNAVAILABLE"
 
 
 def _observation_row(source_system, query, url, retrieved, record_type, accession, field_name, raw_value, observation_kind, note=""):
@@ -367,8 +382,9 @@ def resolve(gse, outdir):
             query, ids, pages = retrieve_all_sra_uids(client, gsm)
             sra_status_by_gsm[gsm] = "SUCCESS"
         except RuntimeError as error:
-            sra_status_by_gsm[gsm] = "TEMPORARY_UNAVAILABLE"
-            identity_evidence.append(_observation_row("NCBI_SRA", gsm, "", utc_now(), "GSM_SRX_RELATIONSHIP", gsm, "SRA query", str(error), "TEMPORARY_UNAVAILABLE", "bounded retry exhausted"))
+            failure_state, observation_kind = source_failure_observation(error)
+            sra_status_by_gsm[gsm] = failure_state
+            identity_evidence.append(_observation_row("NCBI_SRA", gsm, "", utc_now(), "GSM_SRX_RELATIONSHIP", gsm, "SRA query", str(error), observation_kind, "bounded retry exhausted"))
             continue
         global_index = 0
         for page in pages:
@@ -387,8 +403,9 @@ def resolve(gse, outdir):
         try:
             xml_data, status = client.get(efetch_url)
         except RuntimeError as error:
-            sra_status_by_gsm[gsm] = "TEMPORARY_UNAVAILABLE"
-            identity_evidence.append(_observation_row("NCBI_SRA", gsm, efetch_url, retrieved, "GSM_SRX_RELATIONSHIP", gsm, "EFetch", str(error), "TEMPORARY_UNAVAILABLE", "bounded retry exhausted"))
+            failure_state, observation_kind = source_failure_observation(error)
+            sra_status_by_gsm[gsm] = failure_state
+            identity_evidence.append(_observation_row("NCBI_SRA", gsm, efetch_url, retrieved, "GSM_SRX_RELATIONSHIP", gsm, "EFetch", str(error), observation_kind, "bounded retry exhausted"))
             continue
         xml_rel = pathlib.Path("source") / "sra" / f"{gsm}.efetch.xml"
         save_response(outdir, xml_rel, xml_data)
@@ -417,8 +434,9 @@ def resolve(gse, outdir):
             ena_data, status = client.get(ena_url)
             ena_status_by_srx[requested_srx] = "SUCCESS"
         except RuntimeError as error:
-            ena_status_by_srx[requested_srx] = "TEMPORARY_UNAVAILABLE"
-            identity_evidence.append(_observation_row("ENA", requested_srx, ena_url, retrieved, "SRX_SRR_RELATIONSHIP", requested_srx, "read_run", str(error), "TEMPORARY_UNAVAILABLE", "bounded retry exhausted"))
+            failure_state, observation_kind = source_failure_observation(error)
+            ena_status_by_srx[requested_srx] = failure_state
+            identity_evidence.append(_observation_row("ENA", requested_srx, ena_url, retrieved, "SRX_SRR_RELATIONSHIP", requested_srx, "read_run", str(error), observation_kind, "bounded retry exhausted"))
             continue
         ena_rel = pathlib.Path("source") / "ena" / f"{requested_srx}.read_run.tsv"
         save_response(outdir, ena_rel, ena_data)
@@ -526,7 +544,7 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
         approved_hash = approved_sha256(result["approved_srrs"])
         (outdir / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n", encoding="ascii", newline="\n")
 
-    manifest_fields = ["schema_version", "gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "preliminary_eligibility", "scope_disposition", "gsm_srx_equality", "sra_ena_srr_equality", "identity_state", "availability_state", "library_layout", "selection_state", "approval_state", "reason_codes"]
+    manifest_fields = ["schema_version", "gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "preliminary_eligibility", "scope_disposition", "gsm_srx_equality", "sra_ena_srr_equality", "identity_state", "availability_state", "availability_reason", "library_layout", "selection_state", "approval_state", "reason_codes"]
     manifest_rows = [dict(row, schema_version=SCHEMA) for row in result["manifest"]]
     write_tsv(outdir / "accession_manifest.tsv", manifest_fields, manifest_rows)
 
@@ -576,8 +594,8 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
         "gsm_count": len(result["gsm_results"]), "srx_count": len(result["srx_results"]), "srr_count": len(srrs),
         "eligible_count": assay_counts["ELIGIBLE"], "excluded_count": assay_counts["NOT_ELIGIBLE"], "review_count": assay_counts["REVIEW_REQUIRED"],
         "confirmed_identity_count": identity_counts["CONFIRMED"], "conflict_identity_count": identity_counts["CONFLICT"], "missing_identity_count": identity_counts["MISSING"],
-        "file_facts_present_count": availability_counts["FILE_FACTS_PRESENT"], "file_facts_absent_count": availability_counts["FILE_FACTS_ABSENT"],
-        "availability_unknown_count": availability_counts["UNKNOWN"], "availability_conflict_count": availability_counts["CONFLICT"],
+        "file_facts_present_count": availability_counts["AVAILABLE"], "file_facts_absent_count": availability_counts["NOT_AVAILABLE"],
+        "availability_unknown_count": availability_counts["UNRESOLVED"], "availability_conflict_count": availability_counts["CONFLICT"],
         "final_eligible_gsm_count": len(result["final_eligible_gsms"]), "selected_gsm_count": len(result["selected_gsms"]), "selected_srx_count": len({row["srx_accession"] for row in manifest_rows if row["selection_state"] == "SELECTED" and row["scope_disposition"] == "IN_SCOPE" and row["srx_accession"]}), "selected_srr_count": len({row["srr_accession"] for row in manifest_rows if row["selection_state"] == "SELECTED" and row["scope_disposition"] == "IN_SCOPE" and row["approval_state"] == "APPROVED" and row["srr_accession"]}), "selection_mode": result["selection_mode"], "selection_utc": result["selection_utc"],
         "approved_gsm_count": len(approved_gsms), "approved_srx_count": len(approved_srxs),
         "approved_srr_count": len(result["approved_srrs"]), "approved_population_frozen": str(result["approved_population_frozen"]).upper(), "approved_set_sha256": approved_hash,

@@ -1,4 +1,4 @@
-"""Pure gates and reconciliation helpers retained for the v0.2 delivery integration."""
+"""Pure gates and reconciliation helpers for the v0.3 delivery integration."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pathlib
 import re
 import urllib.parse
 
-SCHEMA = "0.2.0-dev"
+SCHEMA = "0.3.0-dev"
 SRR_RE = re.compile(r"^SRR[0-9]+$")
 EXPERIMENT_RE = re.compile(r"^[SED]RX[0-9]+$")
 SRR_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])SRR[0-9]+(?![A-Za-z0-9])")
@@ -17,6 +17,219 @@ SRR_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])SRR[0-9]+(?![A-Za-z0-9])")
 
 class GateError(RuntimeError):
     pass
+
+
+EXPECTED_ARTIFACT_FIELDS = [
+    "schema_version", "gse_accession", "gsm_accession", "srx_accession", "srr_accession",
+    "artifact_id", "library_layout", "artifact_role", "acquisition_route",
+    "source_url", "source_basename", "expected_local_basename", "source_md5", "expected_bytes",
+    "fetchngs_remote_path", "fetchngs_remote_basename", "fetchngs_local_basename",
+    "source_comparison_state", "expectation_disposition", "reason_codes",
+    "evidence_reference", "freeze_utc",
+]
+
+RECONCILIATION_FIELDS = [
+    "schema_version", "expected_artifact_hash", "artifact_id", "gse_accession", "gsm_accession",
+    "srx_accession", "srr_accession", "library_layout", "artifact_role", "expected_basename",
+    "observed_relative_path", "observation", "expected_bytes", "observed_bytes", "remote_md5",
+    "local_md5", "local_sha256", "gzip_integrity", "mapping", "file_qualification",
+    "srr_completeness", "publication_disposition", "attempt", "reason_codes", "validation_utc",
+]
+
+
+def _canonical_tsv_bytes(fields, rows, volatile=()):
+    """Serialize records deterministically for a per-run fact hash."""
+    import io
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=[field for field in fields if field not in volatile],
+                            delimiter="\t", lineterminator="\n", extrasaction="ignore")
+    writer.writeheader()
+    for row in sorted(rows, key=lambda item: tuple(str(item.get(field, "")) for field in fields if field not in volatile)):
+        writer.writerow({field: row.get(field, "") for field in fields if field not in volatile})
+    return buffer.getvalue().encode("utf-8")
+
+
+def expected_artifact_hash(rows):
+    """Hash stable expected facts, excluding only the observation timestamp."""
+    return sha256_bytes(_canonical_tsv_bytes(EXPECTED_ARTIFACT_FIELDS, rows, volatile=("freeze_utc",)))
+
+
+def write_expected_artifacts(root, rows, freeze=True):
+    """Write the sole pre-acquisition expected-artifact record and its hash."""
+    root = pathlib.Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    rows = sorted((dict(row, schema_version=row.get("schema_version", SCHEMA)) for row in rows),
+                  key=lambda item: item.get("artifact_id", ""))
+    digest = expected_artifact_hash(rows)
+    temporary = root / "expected_artifacts.tsv.tmp"
+    with temporary.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, EXPECTED_ARTIFACT_FIELDS, delimiter="\t", lineterminator="\n", extrasaction="ignore")
+        writer.writeheader(); writer.writerows(rows)
+    temporary.replace(root / "expected_artifacts.tsv")
+    hash_path = root / "expected_artifacts.sha256"
+    if freeze:
+        hash_tmp = root / "expected_artifacts.sha256.tmp"
+        hash_tmp.write_text(f"{digest}  expected_artifacts.tsv\n", encoding="ascii", newline="\n")
+        hash_tmp.replace(hash_path)
+    elif hash_path.exists():
+        hash_path.unlink()
+    return digest
+
+
+def read_expected_artifacts(root, approved_srrs=None):
+    """Read and validate the frozen expected-artifact record."""
+    root = pathlib.Path(root)
+    path = root / "expected_artifacts.tsv"
+    rows = read_tsv(path)
+    if not rows:
+        raise GateError("expected artifact record is empty")
+    if any(row.get("schema_version") != SCHEMA for row in rows):
+        raise GateError("expected artifact schema is not accepted")
+    checksum = (root / "expected_artifacts.sha256").read_text(encoding="ascii").strip().split()
+    if len(checksum) != 2 or checksum[1] != "expected_artifacts.tsv" or checksum[0] != expected_artifact_hash(rows):
+        raise GateError("expected artifact checksum does not match canonical bytes")
+    ids = [row.get("artifact_id", "") for row in rows]
+    basenames = [row.get("expected_local_basename", "") for row in rows]
+    if not ids or any(not value for value in ids) or len(ids) != len(set(ids)):
+        raise GateError("expected artifact identifiers are missing or duplicated")
+    if any(not value for value in basenames) or len(basenames) != len(set(basenames)):
+        raise GateError("expected local basenames are missing or duplicated")
+    if any(row.get("expectation_disposition") != "EXPECTED" for row in rows):
+        raise GateError("expected artifact record contains unresolved or unsupported facts")
+    if approved_srrs is not None:
+        approved = sorted(approved_srrs)
+        observed = sorted({row.get("srr_accession", "") for row in rows})
+        if observed != approved:
+            raise GateError("expected artifact record does not cover the approved SRR set")
+        for srr in approved:
+            own = [row for row in rows if row.get("srr_accession") == srr]
+            layout = {row.get("library_layout") for row in own}
+            roles = sorted(row.get("artifact_role") for row in own)
+            if layout == {"SINGLE"} and roles == ["SINGLE"]:
+                continue
+            if layout == {"PAIRED"} and roles == ["R1", "R2"]:
+                continue
+            raise GateError(f"expected artifact cardinality is unsupported for {srr}")
+    return rows, checksum[0]
+
+
+def build_expected_artifacts(gse_accession, manifest, source_facts, fetchngs_facts, comparisons, freeze_utc):
+    """Combine independent source assertions into canonical expected objects."""
+    approved = {row.get("srr_accession"): row for row in manifest if row.get("approval_state") == "APPROVED"}
+    source_by = {(row.get("srr", ""), row.get("mate", "")): row for row in source_facts}
+    fetch_by = {(row.get("srr", ""), row.get("mate", "")): row for row in fetchngs_facts}
+    comparison_by = {}
+    for row in comparisons:
+        key = (row.get("srr_accession", ""), row.get("source_mate", "") or row.get("fetchngs_mate", ""))
+        comparison_by.setdefault(key, []).append(row)
+    rows = []
+    for key in sorted(set(source_by) | set(fetch_by)):
+        srr, role = key
+        source = source_by.get(key, {})
+        fetched = fetch_by.get(key, {})
+        identity = approved.get(srr, {})
+        comparisons_for_key = comparison_by.get(key, [])
+        comparison = next((item for item in comparisons_for_key
+                           if item.get("source_remote_basename", "") == source.get("source_remote_basename", "")
+                           or item.get("fetchngs_remote_basename", "") == fetched.get("remote_basename", "")),
+                          comparisons_for_key[0] if comparisons_for_key else {})
+        reasons = [reason for reason in comparison.get("reason_codes", "").split(";") if reason]
+        if not identity:
+            reasons.append("NO_CANONICAL_APPROVED_IDENTITY_ROW")
+        if not source or not fetched:
+            reasons.append("SOURCE_OR_FETCHNGS_FILE_FACT_MISSING")
+        if source and fetched and source.get("library_layout") != fetched.get("library_layout"):
+            reasons.append("FILE_FACT_LAYOUT_MISMATCH")
+        if source and fetched and source.get("mate") != fetched.get("mate"):
+            reasons.append("FILE_FACT_MATE_MISMATCH")
+        source_url = source.get("url", "")
+        source_basename = source.get("source_remote_basename", "")
+        route = "DIRECT_FASTQ_FTP" if source_url.lower().startswith(("ftp://", "ftp.")) else ""
+        if not source_url:
+            reasons.append("SOURCE_URL_MISSING")
+        elif not route:
+            reasons.append("UNSUPPORTED_ACQUISITION_ROUTE")
+        local_basename = fetched.get("local_basename", "")
+        if not local_basename or not local_basename.endswith(".fastq.gz") or not source_basename.endswith(".fastq.gz"):
+            reasons.append("UNSUPPORTED_ARTIFACT_EXTENSION")
+        if not source.get("remote_md5") or not fetched.get("remote_md5"):
+            reasons.append("REMOTE_CHECKSUM_MISSING")
+        if source and fetched and (source.get("remote_md5") != fetched.get("remote_md5")
+                                   or source.get("expected_bytes") != fetched.get("expected_bytes")):
+            reasons.append("FILE_FACT_VALUE_MISMATCH")
+        reasons = sorted(set(reasons))
+        if not reasons:
+            disposition = "EXPECTED"
+        elif any(code in reasons for code in ("FILE_FACT_VALUE_MISMATCH", "FILE_FACT_LAYOUT_MISMATCH",
+                                               "FILE_FACT_MATE_MISMATCH", "REMOTE_FILE_BASENAME_MISMATCH")):
+            disposition = "CONFLICT"
+        elif any(code.startswith("UNSUPPORTED_") or code == "REMOTE_CHECKSUM_MISSING" for code in reasons):
+            disposition = "UNSUPPORTED"
+        else:
+            disposition = "UNRESOLVED"
+        artifact_id = f"{srr}|{role}|{source_basename or fetched.get('remote_basename', '')}"
+        rows.append({
+            "schema_version": SCHEMA, "gse_accession": gse_accession,
+            "gsm_accession": identity.get("gsm_accession", ""), "srx_accession": identity.get("srx_accession", ""),
+            "srr_accession": srr, "artifact_id": artifact_id,
+            "library_layout": source.get("library_layout", fetched.get("library_layout", "")),
+            "artifact_role": role, "acquisition_route": route,
+            "source_url": source_url, "source_basename": source_basename,
+            "expected_local_basename": local_basename, "source_md5": source.get("remote_md5", ""),
+            "expected_bytes": source.get("expected_bytes", ""),
+            "fetchngs_remote_path": fetched.get("remote_path", ""),
+            "fetchngs_remote_basename": fetched.get("remote_basename", ""),
+            "fetchngs_local_basename": local_basename,
+            "source_comparison_state": comparison.get("comparison_state", "MISMATCH"),
+            "expectation_disposition": disposition, "reason_codes": ";".join(reasons),
+            "evidence_reference": source.get("evidence_path", ""), "freeze_utc": freeze_utc,
+        })
+    return sorted(rows, key=lambda row: row["artifact_id"])
+
+
+def artifact_reconciliation_rows(gse_accession, identity_manifest, expected_rows, file_rows,
+                                 expected_hash, attempt=1, validation_utc="", publication_srrs=None):
+    """Project every expected and observed object into the canonical reconciliation record."""
+    identities = {row.get("srr_accession", ""): row for row in identity_manifest}
+    expected_by = {row.get("basename", row.get("expected_local_basename", "")): row for row in expected_rows}
+    publication_srrs = set(publication_srrs or [])
+    completeness_by_srr = {}
+    for srr in {row.get("srr_accession", "") for row in expected_rows}:
+        own = [row for row in file_rows if row.get("srr") == srr and row.get("object_role") == "EXPECTED_OBJECT"]
+        layouts = {row.get("library_layout", "") for row in own}
+        roles = sorted(row.get("mate", "") for row in own)
+        complete = ((layouts == {"SINGLE"} and roles == ["SINGLE"])
+                    or (layouts == {"PAIRED"} and roles == ["R1", "R2"])) and own and all(row.get("state") == "DELIVERED" for row in own)
+        completeness_by_srr[srr] = "COMPLETE" if complete else "PARTIAL" if any(row.get("state") == "DELIVERED" for row in own) else "NONE"
+    result = []
+    for item in file_rows:
+        expected = expected_by.get(item.get("basename", ""), {})
+        identity = identities.get(item.get("srr", ""), {})
+        expected_object = item.get("object_role") == "EXPECTED_OBJECT"
+        srr = expected.get("srr_accession", item.get("srr", ""))
+        srr_state = completeness_by_srr.get(srr, "UNRESOLVED")
+        result.append({
+            "schema_version": SCHEMA, "expected_artifact_hash": expected_hash,
+            "artifact_id": expected.get("artifact_id", f"OBSERVED|{item.get('relative_path', item.get('basename', ''))}"),
+            "gse_accession": gse_accession, "gsm_accession": identity.get("gsm_accession", ""),
+            "srx_accession": identity.get("srx_accession", ""), "srr_accession": srr,
+            "library_layout": expected.get("library_layout", item.get("library_layout", "")),
+            "artifact_role": expected.get("artifact_role", item.get("mate", "")),
+            "expected_basename": expected.get("expected_local_basename", expected.get("basename", "")),
+            "observed_relative_path": item.get("relative_path", item.get("path", "")),
+            "observation": ("MISSING" if item.get("state") == "MISSING" else "EXTRA" if item.get("state") == "EXTRA"
+                            else "AMBIGUOUS" if "AMBIGUOUS" in item.get("reasons", "") else "PRESENT"),
+            "expected_bytes": expected.get("expected_bytes", item.get("expected_bytes", "")),
+            "observed_bytes": item.get("actual_bytes", ""), "remote_md5": expected.get("source_md5", expected.get("remote_md5", "")),
+            "local_md5": item.get("local_md5", ""), "local_sha256": item.get("sha256", ""),
+            "gzip_integrity": item.get("gzip", "NOT_EVALUATED"),
+            "mapping": "CONFIRMED" if expected_object and srr in identities and srr else "UNAPPROVED" if item.get("state") == "EXTRA" else "UNRESOLVED",
+            "file_qualification": "QUALIFIED" if item.get("state") == "DELIVERED" else "FAILED" if expected_object else "WITHHELD",
+            "srr_completeness": srr_state,
+            "publication_disposition": "PUBLISH" if srr_state == "COMPLETE" and srr in publication_srrs and item.get("state") == "DELIVERED" else "WITHHOLD" if expected_object else "NOT_APPLICABLE",
+            "attempt": attempt, "reason_codes": item.get("reasons", ""), "validation_utc": validation_utc,
+        })
+    return sorted(result, key=lambda row: (row["observation"], row["artifact_id"], row["observed_relative_path"]))
 
 
 def extract_unique_srr_token(basename):
@@ -301,8 +514,8 @@ def reconcile_files(approved, facts, fastq_root):
             continue
         item = matches[0]; path = item["path"]
         resolved = path.resolve()
-        if root not in resolved.parents or path.stat().st_size == 0:
-            raise GateError("FASTQ is outside controlled root or empty")
+        if root not in resolved.parents:
+            raise GateError("FASTQ is outside controlled root")
         data_size = path.stat().st_size
         md5 = hashlib.md5()
         sha = hashlib.sha256()
@@ -315,6 +528,7 @@ def reconcile_files(approved, facts, fastq_root):
             gzip_state = "PASS"
         except (OSError, EOFError):
             gzip_state = "FAIL"; reason.append("GZIP_INTEGRITY_FAILURE")
+        if data_size == 0: reason.append("ZERO_BYTE_FILE")
         if data_size != fact["expected_bytes"]: reason.append("BYTE_SIZE_MISMATCH")
         if md5.hexdigest() != fact["remote_md5"]: reason.append("MD5_MISMATCH")
         state = "DELIVERED" if not reason else "FAILED"

@@ -1,4 +1,4 @@
-"""Pure population, scope, and identity reconciliation for SOP-GEO-002 v0.2."""
+"""Pure population, scope, and identity reconciliation for SOP-GEO-002 v0.3."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ SRX_RE = re.compile(r"^SRX[0-9]+$")
 SRR_RE = re.compile(r"^SRR[0-9]+$")
 
 IDENTITY_STATES = {"CONFIRMED", "CONFLICT", "MISSING"}
-AVAILABILITY_STATES = {"FILE_FACTS_PRESENT", "FILE_FACTS_ABSENT", "UNKNOWN", "CONFLICT"}
+AVAILABILITY_STATES = {"AVAILABLE", "NOT_AVAILABLE", "UNRESOLVED", "CONFLICT"}
 ASSAY_STATES = {"ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED"}
 SCOPE_STATES = {"IN_SCOPE", "OUT_OF_SCOPE", "UNRESOLVED"}
 SOURCE_SUCCESS = "SUCCESS"
@@ -206,7 +206,7 @@ def selection_record_rows(gse, selected_gsms, mode, selection_utc):
     if not selected_gsms:
         raise ValueError("selection record cannot be empty")
     return [{
-        "schema_version": "0.2.0-dev",
+        "schema_version": "0.3.0-dev",
         "gse_accession": gse,
         "gsm_accession": gsm,
         "selection_mode": mode,
@@ -264,6 +264,7 @@ def reconcile_identity(gse, samples, experiments, selected_gsms=None, selection_
             "geo_srx": normalized(sample.get("geo_srx", [])),
             "sra_srx": normalized(sample.get("sra_srx", [])),
             "observed_srx": relation["values"],
+            "source_status": dict(sample.get("source_status", {})),
             "eligibility": preliminary,
             "preliminary_eligibility": preliminary,
             "source_observations": relation,
@@ -355,7 +356,8 @@ def reconcile_identity(gse, samples, experiments, selected_gsms=None, selection_
         srx_values = gsm_result["observed_srx"]
         if not srx_values:
             approval = "SELECTED_NO_SRR" if gsm in selected_set else "NOT_SELECTED"
-            manifest.append(_manifest_row(gse, gsm, "", "", gsm_result, None, "UNKNOWN", "", approval, gsm in selected_set, gsm_result["final_reasons"]))
+            availability = "NOT_AVAILABLE" if gsm_result.get("source_status") and all(value == SOURCE_SUCCESS for value in gsm_result["source_status"].values()) else "UNRESOLVED"
+            manifest.append(_manifest_row(gse, gsm, "", "", gsm_result, None, availability, "", approval, gsm in selected_set, gsm_result["final_reasons"]))
             continue
         for srx in srx_values:
             srx_result = srx_results.get(srx)
@@ -371,10 +373,13 @@ def reconcile_identity(gse, samples, experiments, selected_gsms=None, selection_
                 else:
                     approval = "WITHHELD"
                 reasons = gsm_result["final_reasons"] + list((srx_result or {}).get("reasons", []))
-                manifest.append(_manifest_row(gse, gsm, srx, "", gsm_result, srx_result, "UNKNOWN", "", approval, gsm in selected_set, reasons))
+                source_status = (srx_result or {}).get("source_status", {})
+                availability = "NOT_AVAILABLE" if source_status and all(value == SOURCE_SUCCESS for value in source_status.values()) else "UNRESOLVED"
+                manifest.append(_manifest_row(gse, gsm, srx, "", gsm_result, srx_result, availability, "", approval, gsm in selected_set, reasons))
                 continue
             for srr in srr_values:
-                availability = (srx_result or {}).get("availability", {}).get(srr, "UNKNOWN")
+                availability = (srx_result or {}).get("availability", {}).get(srr, "UNRESOLVED")
+                availability = {"FILE_FACTS_PRESENT": "AVAILABLE", "FILE_FACTS_ABSENT": "NOT_AVAILABLE", "UNKNOWN": "UNRESOLVED"}.get(availability, availability)
                 layout = (srx_result or {}).get("layouts", {}).get(srr, "").strip().upper()
                 if availability not in AVAILABILITY_STATES:
                     raise ValueError(f"invalid availability state: {availability}")
@@ -449,6 +454,12 @@ def _manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, layo
         "sra_ena_srr_equality": (srx_result or {}).get("equality", "MISSING"),
         "identity_state": identity_state,
         "availability_state": availability,
+        "availability_reason": {
+            "AVAILABLE": "PUBLIC_DIRECT_FASTQ",
+            "NOT_AVAILABLE": "NO_PUBLIC_FASTQ_OBSERVED",
+            "UNRESOLVED": "SOURCE_FACTS_INCOMPLETE",
+            "CONFLICT": "SOURCE_FACT_CONFLICT",
+        }.get(availability, "SOURCE_FACTS_INCOMPLETE"),
         "library_layout": layout,
         "selection_state": "SELECTED" if selected else "UNSELECTED",
         "approval_state": approval,

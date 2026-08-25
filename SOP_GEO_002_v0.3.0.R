@@ -13,7 +13,7 @@ parse_cli <- function(args) {
   if (sum(args == "--execute-download") > 1L) stop("--execute-download may be provided only once", call. = FALSE)
   args <- args[args != "--execute-download"]
   allowed <- c("--gse", "--outdir")
-  if (length(args) == 0L || length(args) %% 2L != 0L) stop("Usage: Rscript SOP_GEO_002_v0.2.0.R --gse GSE<number> --outdir <path> [--execute-download]", call. = FALSE)
+  if (length(args) == 0L || length(args) %% 2L != 0L) stop("Usage: Rscript SOP_GEO_002_v0.3.0.R --gse GSE<number> --outdir <path> [--execute-download]", call. = FALSE)
   keys <- args[seq.int(1L, length(args), by = 2L)]
   values <- args[seq.int(2L, length(args), by = 2L)]
   if (any(!keys %in% allowed)) stop("Unknown argument: ", keys[which(!keys %in% allowed)[1L]], call. = FALSE)
@@ -80,18 +80,23 @@ main <- function() {
     return(2L)
   }
   if (!identical(status, 0L)) stop("Identity resolution failed; acquired source evidence has been retained in --outdir", call. = FALSE)
-  if (args$execute_download && !file.exists(file.path(identity_out, "approved_srrs.txt"))) {
-    message("Selected GSM population is frozen but has no approved SRR; acquisition was not entered")
-    return(2L)
-  }
   if (args$execute_download) {
+    deliver <- file.path(project_root, "python", "deliver.py")
+    if (!file.exists(file.path(identity_out, "approved_srrs.txt"))) {
+      delivery_status <- system2(python, args = c(shQuote(deliver), "--gse", gse, "--identity-dir", shQuote(identity_out), "--metadata-validation-dir", shQuote(identity_out), "--authorized-download", "--candidate", shQuote(candidate), "--work", shQuote(work), "--formal", shQuote(requested), "--project-root", shQuote(project_root)), env = resolver_env)
+      if (identical(delivery_status, 2L)) {
+        message("Selected population has no conclusive direct FASTQ delivery; review evidence at ", candidate, " ; ", work)
+        quit(save = "no", status = 2L, runLast = FALSE)
+      }
+      if (!identical(delivery_status, 0L)) stop("Metadata-only delivery failed; evidence retained", call. = FALSE)
+      return(invisible(0L))
+    }
     tool_root <- Sys.getenv("SOP_GEO_002_TOOL_ROOT", unset = "")
     if (!nzchar(tool_root)) stop("SOP_GEO_002_TOOL_ROOT is required for an authorized delivery", call. = FALSE)
     metadata_validation <- file.path(work, "metadata-validation")
     validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")
     metadata_status <- system2(python, args = c(shQuote(validator), "--maintainer-metadata-only", "--identity-dir", shQuote(identity_out), "--validation-root", shQuote(metadata_validation), "--tool-root", shQuote(tool_root)), env = resolver_env)
     if (!identical(metadata_status, 0L)) stop("Fresh metadata validation did not authorize delivery; evidence retained", call. = FALSE)
-    deliver <- file.path(project_root, "python", "deliver.py")
     delivery_status <- system2(python, args = c(shQuote(deliver), "--gse", gse, "--identity-dir", shQuote(identity_out), "--metadata-validation-dir", shQuote(metadata_validation), "--authorized-download", "--candidate", shQuote(candidate), "--work", shQuote(work), "--formal", shQuote(requested), "--project-root", shQuote(project_root)), env = resolver_env)
     if (identical(delivery_status, 2L)) {
       message("Delivery stopped for review; candidate and work evidence were retained: ", candidate, " ; ", work)

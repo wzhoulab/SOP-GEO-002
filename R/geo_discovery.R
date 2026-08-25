@@ -40,7 +40,7 @@ parse_soft <- function(lines, gse_accession) {
     candidate <- recognize_supplementary_candidate(value)
     if (is.null(candidate)) return(invisible(NULL))
     supplementary_rows[[length(supplementary_rows) + 1L]] <<- data.frame(
-      schema_version = "0.2.0-dev", gse_accession = gse_accession,
+      schema_version = "0.3.0-dev", gse_accession = gse_accession,
       gsm_accession = gsm, source_level = source_level,
       original_source_field = field_name, original_url_or_name = value,
       recognized_candidate_kind = candidate$recognized_candidate_kind, compression = candidate$compression,
@@ -71,7 +71,7 @@ parse_soft <- function(lines, gse_accession) {
       occurrence[[field_name]] <- current
       row_number <- row_number + 1L
       evidence_rows[[row_number]] <- data.frame(
-        schema_version = "0.2.0-dev",
+        schema_version = "0.3.0-dev",
         gse_accession = gse_accession,
         gsm_accession = gsm,
         field_name = field_name,
@@ -135,7 +135,7 @@ make_sample_metadata <- function(evidence, gse_accession, roster, series_summary
     assessment <- assess_eligibility(fields, series_context = series_summary)
     sra_relations <- fields$relation[grepl("(^|[[:space:]])SRA:", fields$relation, ignore.case = TRUE)]
     data.frame(
-      schema_version = "0.2.0-dev",
+      schema_version = "0.3.0-dev",
       gse_accession = gse_accession,
       gsm_accession = gsm,
       title = first_or_empty(fields$title),
@@ -219,7 +219,7 @@ discover_geo <- function(gse_accession, outdir) {
   )
   if (!is.null(geo_query_error)) {
     summary <- data.frame(
-      schema_version = "0.2.0-dev", gse_accession = gse_accession, retrieval_utc = retrieval_utc,
+      schema_version = "0.3.0-dev", gse_accession = gse_accession, retrieval_utc = retrieval_utc,
       source_url = "", source_file = "", series_roster_count = 0L, geoquery_roster_count = 0L,
       final_roster_count = 0L, series_vs_geoquery_equal = FALSE, geoquery_vs_final_equal = FALSE,
       series_vs_final_equal = FALSE, roster_resolution_state = "UNRESOLVED", roster_source_asymmetry = FALSE,
@@ -273,7 +273,7 @@ discover_geo <- function(gse_accession, outdir) {
   source_url <- sprintf("https://ftp.ncbi.nlm.nih.gov/geo/series/%snnn/%s/soft/%s_family.soft.gz", substr(gse_accession, 1L, nchar(gse_accession) - 3L), gse_accession, gse_accession)
 
   summary <- data.frame(
-    schema_version = "0.2.0-dev",
+    schema_version = "0.3.0-dev",
     gse_accession = gse_accession,
     retrieval_utc = retrieval_utc,
     source_url = source_url,

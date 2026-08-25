@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auditable pinned fetchngs controller retained for SOP-GEO-002 v0.2."""
+"""Auditable pinned fetchngs controller for SOP-GEO-002 v0.3."""
 
 from __future__ import annotations
 
@@ -8,8 +8,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from delivery_core import SCHEMA, GateError, complete_delivered_srrs, expected_file_facts, expansion_gate, parse_resolved_sets, reconcile_files, validate_approved, write_execution_input
+from delivery_core import (RECONCILIATION_FIELDS, SCHEMA, GateError, artifact_reconciliation_rows,
+                           complete_delivered_srrs, expected_file_facts, expansion_gate,
+                           parse_resolved_sets, read_expected_artifacts, reconcile_files,
+                           validate_approved, write_execution_input)
 from run_summary import write_run_summary
+from run_topology import delivery_completeness_rows, write_delivery_completeness
 
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
@@ -54,6 +58,7 @@ class Context:
     metadata: pathlib.Path | None = None; authorized: bool = False
     stages: dict = field(default_factory=lambda:{"identity_state":SUCCESS,"preflight_state":"NOT_STARTED","authorization_state":"NOT_STARTED","download_state":"NOT_STARTED","reconciliation_state":"NOT_STARTED","publication_state":"NOT_STARTED"})
     start: str = ""; preflight_exit: str = ""; download_exit: str = ""; approved: dict | None = None; observations: list = field(default_factory=list); input_hash: str = ""; preflight_resolved: list = field(default_factory=list); full_resolved: list = field(default_factory=list)
+    expected_rows: list = field(default_factory=list); expected_hash: str = ""; publication_srrs: list = field(default_factory=list); audit_file_rows: list = field(default_factory=list); attempts: list = field(default_factory=list)
 
 
 def utc(): return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -286,7 +291,8 @@ class FetchngsRuntimeRunner:
         start,end,code=self.execute_nextflow(command,root,logs/"download.stdout.log",logs/"download.stderr.log")
         return {"exit_code":code,"start_utc":start,"end_utc":end,"command":command,
                 "observations":observations,"provenance":provenance,"trace_path":logs/"download.trace.txt",
-                "nextflow_log":root/".nextflow.log"}
+                "nextflow_log":root/".nextflow.log","stdout_path":logs/"download.stdout.log",
+                "stderr_path":logs/"download.stderr.log"}
 
 
 def validate_metadata_authorization(ctx):
@@ -312,9 +318,14 @@ def validate_metadata_authorization(ctx):
     if (len(ctx.approved["srrs"])>PHASE_II_MAX_SRRS or len(facts)>PHASE_II_MAX_FASTQS
             or expected_bytes>PHASE_II_MAX_BYTES):
         raise TechnicalFailure(["PHASE_II_DOWNLOAD_BOUNDS_EXCEEDED"])
-    comparisons=read_tsv(root/"file_fact_comparison.tsv")
+    try:
+        expected_rows, expected_hash = read_expected_artifacts(root, ctx.approved["srrs"])
+    except (OSError, GateError) as error:
+        raise TechnicalFailure(["EXPECTED_ARTIFACT_FREEZE_INVALID"]) from error
+    if summary.get("expected_artifact_hash") != expected_hash or summary.get("expected_artifacts_frozen") != "TRUE":
+        raise TechnicalFailure(["EXPECTED_ARTIFACT_FREEZE_INVALID"])
     branches=read_tsv(root/"phase_ii_branch_validation.tsv")
-    if (len(comparisons)!=len(facts) or any(row.get("comparison_state")!="MATCH" or row.get("reason_codes") for row in comparisons)
+    if (len(expected_rows)!=len(facts) or any(row.get("expectation_disposition")!="EXPECTED" or row.get("reason_codes") for row in expected_rows)
             or not branches or any(row.get("branch_validation_state")!="PASS" or row.get("reason_codes") for row in branches)):
         raise TechnicalFailure(["METADATA_AUTHORIZATION_INVALID"])
     return summary,pre,resolved,facts,branches
@@ -378,12 +389,36 @@ def accession_rows(approved, stages, negative=None, file_rows=None):
 
 def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     manifests=ctx.candidate/"09_manifest"; manifests.mkdir(parents=True,exist_ok=True)
-    expected_rows=[item for item in (file_rows or []) if item.get("object_role","EXPECTED_OBJECT" if item.get("state")!="EXTRA" else "NEGATIVE_OBJECT")=="EXPECTED_OBJECT"]
-    complete_srrs=complete_delivered_srrs(ctx.approved["srrs"],file_rows or [])
-    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"download_authorized":str(ctx.authorized).upper(),"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":len(ctx.preflight_resolved),"full_resolved_srr_count":len(ctx.full_resolved),"delivered_srr_count":len(complete_srrs),"expected_file_count":len(expected_rows),"delivered_file_count":sum(item.get("state")=="DELIVERED" for item in expected_rows),"expected_bytes":sum(item.get("expected_bytes",0) for item in expected_rows),"delivered_bytes":sum(item.get("actual_bytes",0) for item in expected_rows if item.get("state")=="DELIVERED"),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name}
+    audit_file_rows = ctx.audit_file_rows or file_rows or []
+    observed_expected_rows=[item for item in audit_file_rows if item.get("object_role","EXPECTED_OBJECT" if item.get("state")!="EXTRA" else "NEGATIVE_OBJECT")=="EXPECTED_OBJECT"]
+    expected_rows = ctx.expected_rows or observed_expected_rows
+    complete_srrs=complete_delivered_srrs(ctx.approved["srrs"],audit_file_rows)
+    publication_srrs = sorted(set(ctx.publication_srrs or (complete_srrs if top == SUCCESS else [])))
+    selected_gsms = []
+    selection_path = ctx.identity / "gsm_selection.tsv"
+    if selection_path.is_file():
+        selected_gsms = [row.get("gsm_accession", "") for row in read_tsv(selection_path) if row.get("gsm_accession")]
+    if not selected_gsms:
+        selected_gsms = sorted({row.get("gsm_accession", "") for row in ctx.approved.get("manifest", []) if row.get("gsm_accession")})
+    if ctx.authorized:
+        reconciliation = artifact_reconciliation_rows(ctx.gse, ctx.approved.get("manifest", []), ctx.expected_rows,
+                                                      audit_file_rows, ctx.expected_hash, validation_utc=utc(),
+                                                      publication_srrs=publication_srrs)
+        write_tsv(manifests / "artifact_reconciliation.tsv", RECONCILIATION_FIELDS, reconciliation)
+    completeness_rows = delivery_completeness_rows(
+            ctx.gse, ctx.approved.get("manifest", []), ctx.expected_rows, audit_file_rows, selected_gsms,
+            expected_hash=ctx.expected_hash, acquisition_requested=ctx.authorized,
+            publication_srrs=publication_srrs)
+    write_delivery_completeness(
+        manifests / "delivery_completeness.tsv",
+        completeness_rows)
+    complete_row = next((row for row in completeness_rows if row.get("entity_level") == "GSE"), {})
+    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"download_authorized":str(ctx.authorized).upper(),"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":len(ctx.preflight_resolved),"full_resolved_srr_count":len(ctx.full_resolved),"delivered_srr_count":len(complete_srrs),"publication_approved_srr_count":len(publication_srrs),"selected_gsm_count":len(selected_gsms),"expected_artifact_hash":ctx.expected_hash,"delivery_completeness":complete_row.get("completeness", "NOT_EVALUATED"),"acquisition_attempt_count":len(ctx.attempts),"acquisition_attempts_json":json.dumps(ctx.attempts,sort_keys=True,separators=(",",":")),"expected_file_count":len(expected_rows),"delivered_file_count":sum(item.get("state")=="DELIVERED" for item in expected_rows),"expected_bytes":sum(int(item.get("expected_bytes",0) or 0) for item in expected_rows),"delivered_bytes":sum(int(item.get("actual_bytes",0) or 0) for item in expected_rows if item.get("state")=="DELIVERED"),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name}
     write_tsv(manifests/"workflow_manifest.tsv",list(workflow),[workflow])
-    rows=accession_rows(ctx.approved,ctx.stages,negative,file_rows); write_tsv(manifests/"accession_manifest.tsv",list(rows[0]),rows)
-    branches=branch_delivery_rows(ctx.approved,file_rows or [])
+    rows=accession_rows(ctx.approved,ctx.stages,negative,audit_file_rows); write_tsv(manifests/"accession_manifest.tsv",list(rows[0]),rows)
+    branches=branch_delivery_rows(ctx.approved,audit_file_rows)
+    # Compatibility projection only; delivery_completeness.tsv is the sole
+    # completeness authority and is what summaries consume.
     if branches: write_tsv(manifests/"branch_delivery.tsv",list(branches[0]),branches)
     observations=ctx.observations or [{"schema_version":SCHEMA,"component":"runtime_probe","expected":"COMPLETE","observed":"NOT_COMPLETED","executable_path":"","probe_exit_code":"","sanitized_raw_evidence":""}]
     write_tsv(manifests/"configuration_snapshot.tsv",list(observations[0]),observations)
@@ -395,28 +430,76 @@ def verify_boundary(root):
     if not root.is_dir() or (root/"work").exists() or (root/"conda-cache").exists() or (root/".nextflow").exists(): raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
 
 
+def classify_acquisition_failure(result):
+    """Classify only explicit transfer failures as controller-retryable."""
+    paths = [result.get("stderr_path"), result.get("stdout_path"), result.get("nextflow_log")]
+    text = "\n".join(pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
+                         for path in paths if path and pathlib.Path(path).is_file()).lower()
+    permanent = ("404", "not found", "403", "restricted", "withdrawn", "checksum mismatch",
+                 "gzip", "identity", "unsupported", "disk")
+    transient = ("timeout", "timed out", "connection reset", "connection refused", "temporary",
+                 "network", "service unavailable", "429", "5xx")
+    if any(token in text for token in permanent):
+        return False, "NON_RETRYABLE_ACQUISITION_FAILURE"
+    if any(token in text for token in transient):
+        return True, "TRANSIENT_ACQUISITION_FAILURE"
+    # wget exit 4 is its explicit network-failure code. fetchngs reports it
+    # through the process trace rather than copying the wording into stderr.
+    if "sra_fastq_ftp" in text and re.search(r"command exit status:\s*4", text):
+        return True, "TRANSIENT_ACQUISITION_FAILURE"
+    return False, "UNCLASSIFIED_ACQUISITION_FAILURE"
+
+
 class DeliveryController:
     def __init__(self, workflow_runner=None, copier=shutil.copy2, renamer=None, boundary=verify_boundary): self.workflow_runner=workflow_runner; self.copier=copier; self.renamer=renamer or atomic_rename_noreplace; self.boundary=boundary
     def run(self, ctx):
         ctx.start=utc(); ctx.candidate.mkdir(parents=True,exist_ok=True); ctx.work.mkdir(parents=True,exist_ok=True)
         try:
             if ctx.formal.exists(): raise TechnicalFailure(["PUBLICATION_TARGET_EXISTS"])
+            if not (ctx.identity / "approved_srrs.txt").is_file():
+                if not ctx.authorized:
+                    raise TechnicalFailure(["DOWNLOAD_NOT_AUTHORIZED"])
+                return self._publish_none(ctx)
             ctx.approved=validate_approved(ctx.identity); input_path=ctx.work/"execution_input.csv"; ctx.input_hash=write_execution_input(input_path,ctx.approved)
             summary,pre,resolved,facts,_=validate_metadata_authorization(ctx)
+            ctx.expected_rows, ctx.expected_hash = read_expected_artifacts(ctx.metadata, ctx.approved["srrs"])
             ctx.preflight_exit=summary["preflight_exit_code"]; ctx.preflight_resolved=resolved
             ctx.stages["preflight_state"]=SUCCESS; ctx.stages["authorization_state"]=SUCCESS
             expected_bytes=sum(item["expected_bytes"] for item in facts); free=shutil.disk_usage(ctx.work).free
             full=ctx.work/"full-out"; runtime_root=ctx.work/"full-runtime"
             if full.exists() or runtime_root.exists(): raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
-            runtime_root.mkdir()
             runner=self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
-            ctx.observations=runner.probe(runtime_root)
+            control_observations=[]
             for component,expected,observed in (("profile","conda","conda"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
-                ctx.observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
+                control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
             for component,value in (("safety_limit_bytes",PHASE_II_MAX_BYTES),("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_free_bytes",free),("required_free_bytes",3*expected_bytes+20*1024**3)):
-                ctx.observations.append({"schema_version":SCHEMA,"component":component,"expected":str(value),"observed":str(value),"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":str(value)})
+                control_observations.append({"schema_version":SCHEMA,"component":component,"expected":str(value),"observed":str(value),"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":str(value)})
             if expected_bytes>PHASE_II_MAX_BYTES or free<3*expected_bytes+20*1024**3: raise TechnicalFailure(["DISK_GATE_FAILED"])
-            result=runner.run_full(input_path,full,runtime_root); code=result["exit_code"]; ctx.download_exit=str(code)
+            result = None; code = 1
+            for attempt in range(1, 4):
+                attempt_full = full if attempt == 1 else ctx.work / f"attempt-{attempt}" / "full-out"
+                attempt_runtime = runtime_root if attempt == 1 else ctx.work / f"attempt-{attempt}" / "full-runtime"
+                if attempt_full.exists() or attempt_runtime.exists():
+                    raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
+                attempt_runtime.mkdir(parents=True, exist_ok=True)
+                ctx.observations = runner.probe(attempt_runtime) + control_observations
+                result = runner.run_full(input_path, attempt_full, attempt_runtime)
+                code = result["exit_code"]
+                ctx.download_exit = str(code)
+                retryable, retry_reason = (False, "") if code == 0 else classify_acquisition_failure(result)
+                ctx.attempts.append({"attempt": attempt, "start_utc": result.get("start_utc", ""), "end_utc": result.get("end_utc", ""),
+                                     "approved_set_sha256": ctx.approved["sha256"], "expected_artifact_hash": ctx.expected_hash,
+                                     "outcome": "SUCCESS" if code == 0 else "FAILURE", "retryable": "YES" if retryable else "NO",
+                                     "reason": "" if code == 0 else retry_reason})
+                if code == 0:
+                    full, runtime_root = attempt_full, attempt_runtime
+                    break
+                if not retryable or attempt == 3:
+                    ctx.stages["download_state"] = FAILURE
+                    reasons = ["FETCHNGS_EXIT_NONZERO"]
+                    if retryable and attempt == 3:
+                        reasons.append("ACQUISITION_RETRY_EXHAUSTED")
+                    raise TechnicalFailure(reasons)
             provenance=result.get("provenance",{})
             for component,value in (("full_override_sha256",provenance.get("override_config_sha256","")),
                                     ("full_workflow_path_sha256",provenance.get("workflow_path_sha256","")),
@@ -432,12 +515,19 @@ class DeliveryController:
             full_facts=expected_file_facts(full/"samplesheet/samplesheet.csv")
             if file_fact_signature(full_facts)!=file_fact_signature(facts): raise TechnicalFailure(["FULL_RUN_FILE_FACT_MISMATCH"])
             source_rows,source_delivered,source_state=reconcile_files(ctx.approved["srrs"],full_facts,full)
-            if source_state!=SUCCESS: self._delivery_failure(source_rows)
+            ctx.audit_file_rows = source_rows
+            negative_rows = [row for row in source_rows if row.get("object_role") == "NEGATIVE_OBJECT" or row.get("state") == "EXTRA"]
+            if negative_rows:
+                self._delivery_failure(source_rows)
+            if not source_delivered:
+                if any(row.get("state") == "MISSING" for row in source_rows):
+                    self._delivery_failure(source_rows)
+                raise TechnicalFailure(sorted({reason for row in source_rows for reason in row.get("reasons", "").split(";") if reason}) or ["NO_QUALIFIED_FASTQ"] , file_rows=source_rows)
             for name in ("00_source","01_metadata","02_fastq","07_reports","08_logs","09_manifest"): (ctx.candidate/name).mkdir(parents=True,exist_ok=True)
             copytree_contents(ctx.identity/"source",ctx.candidate/"00_source/identity")
             copytree_contents(pre,ctx.candidate/"00_source/fetchngs_preflight")
             metadata_evidence=ctx.candidate/"00_source/phase_ii_metadata_validation"; metadata_evidence.mkdir(parents=True)
-            for name in ("metadata_validation_summary.tsv","metadata_resolution.tsv","file_fact_comparison.tsv",
+            for name in ("metadata_validation_summary.tsv","metadata_resolution.tsv","expected_artifacts.tsv","expected_artifacts.sha256",
                          "phase_ii_branch_validation.tsv","run_topology_validation.tsv","runtime_observations.tsv",
                          "command_manifest.tsv","phase_ii_metadata_override.config"):
                 source=pathlib.Path(ctx.metadata)/name
@@ -451,11 +541,19 @@ class DeliveryController:
             for name in ("sample_metadata.tsv","metadata_evidence.tsv","supplementary_candidates.tsv","gsm_selection.tsv","identity_nodes.tsv","identity_edges.tsv","identity_evidence.tsv","identity_summary.tsv"):
                 if (ctx.identity/name).is_file(): shutil.copy2(ctx.identity/name,ctx.candidate/"01_metadata"/name)
             for name in ("approved_srrs.txt","approved_srrs.sha256"): shutil.copy2(ctx.identity/name,ctx.candidate/"09_manifest"/name)
+            for name in ("expected_artifacts.tsv", "expected_artifacts.sha256"):
+                source = pathlib.Path(ctx.metadata) / name
+                if source.is_file(): shutil.copy2(source, ctx.candidate / "09_manifest" / name)
             shutil.copy2(input_path,ctx.candidate/"09_manifest/execution_input.csv")
             fastq=ctx.candidate/"02_fastq"; fastq.mkdir(parents=True,exist_ok=True)
-            for row in source_rows: self.copier(pathlib.Path(row["path"]),fastq/row["basename"])
-            candidate_rows,candidate_delivered,candidate_state=reconcile_files(ctx.approved["srrs"],full_facts,fastq)
-            if candidate_state!=SUCCESS: self._delivery_failure(candidate_rows)
+            complete_srrs = sorted(source_delivered)
+            ctx.publication_srrs = complete_srrs
+            publish_facts = [row for row in full_facts if row.get("srr") in complete_srrs]
+            for row in source_rows:
+                if row.get("object_role") == "EXPECTED_OBJECT" and row.get("state") == "DELIVERED" and row.get("srr") in complete_srrs:
+                    self.copier(pathlib.Path(row["path"]),fastq/row["basename"])
+            candidate_rows,candidate_delivered,candidate_state=reconcile_files(complete_srrs,publish_facts,fastq)
+            if candidate_state!=SUCCESS or candidate_delivered!=complete_srrs: self._delivery_failure(candidate_rows)
             ctx.stages["reconciliation_state"]=SUCCESS
             persist_status(ctx,STOPPED,["PUBLICATION_NOT_COMPLETED"],file_rows=candidate_rows)
             try: self.renamer(ctx.candidate,ctx.formal)
@@ -464,8 +562,8 @@ class DeliveryController:
                 persist_status(ctx,FAILURE,[reason],file_rows=candidate_rows); raise TechnicalFailure([reason],file_rows=candidate_rows) from error
             try:
                 self.boundary(ctx.formal)
-                formal_rows,formal_delivered,formal_state=reconcile_files(ctx.approved["srrs"],full_facts,ctx.formal/"02_fastq")
-                if formal_state!=SUCCESS or formal_delivered!=ctx.approved["srrs"]: raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
+                formal_rows,formal_delivered,formal_state=reconcile_files(complete_srrs,publish_facts,ctx.formal/"02_fastq")
+                if formal_state!=SUCCESS or formal_delivered!=complete_srrs: raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
                 ctx.candidate=ctx.formal; ctx.stages["publication_state"]=SUCCESS
                 persist_status(ctx,SUCCESS,[],file_rows=formal_rows)
                 self._inventory(ctx,formal_rows)
@@ -484,13 +582,56 @@ class DeliveryController:
                 raise TechnicalFailure(reasons,file_rows=formal_rows if "formal_rows" in locals() else []) from error
             return SUCCESS
         except ReviewStop as error:
-            stage="preflight_state" if any(code.startswith("PREFLIGHT") for code in error.reasons) else "download_state" if any(code.startswith("FULL_RUN") for code in error.reasons) else "reconciliation_state"; ctx.stages[stage]=STOPPED; persist_status(ctx,STOPPED,error.reasons,error.negative,error.file_rows); return STOPPED
+            stage="preflight_state" if any(code.startswith("PREFLIGHT") for code in error.reasons) else "download_state" if any(code.startswith("FULL_RUN") for code in error.reasons) else "reconciliation_state"; ctx.stages[stage]=STOPPED
+            if ctx.approved:
+                persist_status(ctx,STOPPED,error.reasons,error.negative,error.file_rows)
+            return STOPPED
         except TechnicalFailure as error:
             if error.observations: ctx.observations=error.observations
             if ctx.approved: persist_status(ctx,FAILURE,error.reasons,file_rows=error.file_rows); return FAILURE
             return FAILURE
         except Exception:
             if ctx.approved: persist_status(ctx,FAILURE,["UNEXPECTED_TECHNICAL_FAILURE"])
+            return FAILURE
+
+    def _publish_none(self, ctx):
+        """Publish a metadata-only NONE project only for conclusive absence."""
+        summary_rows = read_tsv(ctx.identity / "identity_summary.tsv")
+        manifest = read_tsv(ctx.identity / "accession_manifest.tsv")
+        if len(summary_rows) != 1 or summary_rows[0].get("schema_version") != SCHEMA:
+            raise TechnicalFailure(["NONE_IDENTITY_RECORD_INVALID"])
+        summary = summary_rows[0]
+        selected = [row for row in manifest if row.get("selection_state") == "SELECTED"]
+        if not selected or any(row.get("srr_accession") for row in selected):
+            raise ReviewStop(["NONE_CONCLUSION_NOT_CONCLUSIVE"], file_rows=[])
+        if any(row.get("availability_state") != "NOT_AVAILABLE" for row in selected):
+            raise ReviewStop(["NONE_CONCLUSION_NOT_CONCLUSIVE"], file_rows=[])
+        ctx.approved = {"srrs": [], "sha256": "", "bytes": b"", "manifest": manifest, "summary": summary}
+        ctx.expected_rows = []; ctx.expected_hash = ""; ctx.publication_srrs = []
+        ctx.input_hash = ""; ctx.preflight_exit = "NOT_RUN"; ctx.download_exit = "NOT_RUN"
+        ctx.stages.update({"preflight_state": SUCCESS, "authorization_state": SUCCESS,
+                           "download_state": SUCCESS, "reconciliation_state": SUCCESS})
+        for name in ("00_source", "01_metadata", "02_fastq", "07_reports", "08_logs", "09_manifest"):
+            (ctx.candidate / name).mkdir(parents=True, exist_ok=True)
+        if (ctx.identity / "source").is_dir():
+            copytree_contents(ctx.identity / "source", ctx.candidate / "00_source/identity")
+        for name in ("sample_metadata.tsv", "metadata_evidence.tsv", "supplementary_candidates.tsv", "gsm_selection.tsv",
+                     "identity_nodes.tsv", "identity_edges.tsv", "identity_evidence.tsv", "identity_summary.tsv", "accession_manifest.tsv"):
+            source = ctx.identity / name
+            if source.is_file(): shutil.copy2(source, ctx.candidate / "01_metadata" / name)
+        persist_status(ctx, STOPPED, ["PUBLICATION_NOT_COMPLETED"])
+        try:
+            self.renamer(ctx.candidate, ctx.formal)
+            self.boundary(ctx.formal)
+            ctx.candidate = ctx.formal; ctx.stages["publication_state"] = SUCCESS
+            persist_status(ctx, SUCCESS, [])
+            self._inventory(ctx, [])
+            return SUCCESS
+        except Exception as error:
+            reason = getattr(error, "reason", "PUBLICATION_RENAME_FAILED")
+            ctx.stages["publication_state"] = FAILURE
+            if ctx.candidate.exists():
+                persist_status(ctx, FAILURE, [reason])
             return FAILURE
     def _delivery_failure(self, rows):
         reasons=sorted({reason for row in rows for reason in row.get("reasons","").split(";") if reason})

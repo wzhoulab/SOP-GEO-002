@@ -1,6 +1,6 @@
-# SOP-GEO-002 v0.2 Scientific Contract
+# SOP-GEO-002 v0.3 Scientific Contract
 
-This document records the active v0.2 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release.
+This document records the active v0.3 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release.
 
 ## Population and eligibility
 
@@ -31,7 +31,7 @@ GEO supplies the complete roster and GSM semantics. SRA supplies SRX identity an
 
 ## Source proof, asymmetry, and conflict
 
-Identity resolution is relationship-level. One qualified positive proof confirms a relationship. A missing or successful-empty cross-check source is an absence/asymmetry observation, not a conflict. A bounded retry failure is recorded as `TEMPORARY_UNAVAILABLE`; it is never rewritten as archive absence, withdrawal, or conflict. Other sufficient positive proof may allow continuation; without sufficient proof the relationship remains unresolved.
+Identity resolution is relationship-level. One qualified positive proof confirms a relationship. A missing or successful-empty cross-check source is an absence/asymmetry observation, not a conflict. A bounded retry failure is recorded as `TEMPORARY_UNAVAILABLE`; permanent not-found, restricted, and withdrawn responses retain their distinct evidence. Other sufficient positive proof may allow continuation; without sufficient proof the relationship remains unresolved.
 
 True conflict is fail-closed and requires contradictory qualified positive assertions, such as one SRR with incompatible SRX parents, one SRX with incompatible GSM parents, or incompatible qualified values for the same technical fact. A source asserting an additional edge that another source does not report is not automatically conflict.
 
@@ -43,8 +43,8 @@ GEO SOFT series/sample supplementary-file fields are scanned case-insensitively 
 
 Candidates are never downloaded, used as fallback, used for eligibility, added to selected or approved sets, used to infer GSM/SRX/SRR or R1/R2, or used to patch missing descendants.
 
-## Acquisition boundary and v0.3 deferrals
+## Acquisition and completeness boundary
 
-The existing optional acquisition path remains protected: `approved_srrs.txt` contains only selected, confirmed, in-scope descendants; approved, fetchngs execution-resolved, and delivered sets must remain exact; delivery checksum, mate, and publication responsibilities are unchanged. A selected GSM with zero approved SRR remains recorded but does not fabricate execution input.
+The optional acquisition path supports only public direct archive `.fastq.gz` through the pinned fetchngs FTP route. `expected_artifacts.tsv/.sha256` freezes one `SINGLE` object or `R1`+`R2` per approved SRR before acquisition. `artifact_reconciliation.tsv` retains every expected, missing, extra, and ambiguous object; `delivery_completeness.tsv` independently aggregates SRR, GSM, and GSE conclusions. Approved, fetchngs execution-resolved, preflight, and full-run SRR sets remain exact. A selected GSM with zero approved SRR remains recorded and can publish metadata-only `NONE` only with conclusive absence; it never fabricates execution input.
 
-v0.2 does not produce delivery-completeness denominators or conclusions, partial/BRS/snapshot/read semantics, batch orchestration, downstream analysis, installer/CI work, or formal release artifacts. Those are deferred to v0.3+ or later governed stages.
+SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, snapshot/state frameworks, batch orchestration, downstream analysis, installer/CI work, and formal release artifacts remain deferred to later governed stages.

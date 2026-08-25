@@ -1,12 +1,12 @@
-# v0.2 implementation and validation record
+# v0.3 implementation and validation record
 
-The v0.2 path is deliberately an in-place extension of the v0.1 control layer:
+The v0.3 path is deliberately an in-place extension of the closed v0.2 control layer:
 
 1. R/GEOquery obtains the complete SOFT roster and retains every GSM's biological evidence.
 2. Existing metadata-only SRA/ENA clients resolve SRX/SRR relationships and preserve raw technical facts.
 3. `identity_core.py` classifies each observed SRX, aggregates final GSM eligibility, parses the one GSM-only selection, and freezes the selected denominator.
 4. Existing approved-set generation and delivery gates consume only selected, confirmed, in-scope SRR descendants.
-5. `run_summary.py` projects selected population and identity-freeze facts without asserting v0.3 delivery completeness.
+5. `expected_artifacts.tsv` freezes direct FASTQ object facts before acquisition; `artifact_reconciliation.tsv` and `delivery_completeness.tsv` project observed qualification and hierarchical delivery conclusions.
 
 The implementation does not add a generalized graph/rule/state engine, a second identity authority, an alternate acquisition route, or a temporary public selector interface.
 
@@ -18,4 +18,4 @@ The live tests remain metadata-only and bounded. They are not the sole regressio
 
 ## Deferred
 
-v0.3+ owns delivery-completeness denominators and conclusions, generalized partial/BRS/snapshot/read semantics, and future workflow capabilities. Installer, CI, downstream analysis, and formal release operations remain outside this stage.
+The stage remains limited to direct FTP `.fastq.gz`, supported SE/PE, complete SRR publication units, and bounded retry. SRA conversion, orphan/technical reads, generalized snapshot/state frameworks, BRS, installer, CI, downstream analysis, and formal release operations remain outside this stage.

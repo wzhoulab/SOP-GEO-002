@@ -7,8 +7,8 @@ import argparse
 import csv
 import pathlib
 
-SCHEMA = "0.2.0-dev"
-PRODUCT_VERSION = "0.2.0"
+SCHEMA = "0.3.0-dev"
+PRODUCT_VERSION = "0.3.0"
 ELIGIBILITY_STATES = ("ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED")
 SUMMARY_FIELDS = [
     "schema_version", "gse_accession", "sop_version", "run_identifier", "run_mode",
@@ -17,6 +17,9 @@ SUMMARY_FIELDS = [
     "layout_summary", "expected_fastq_count", "delivered_srr_count", "delivered_fastq_count",
     "identity_reconciliation_state", "authorization_state", "download_authorized", "file_integrity_state", "delivery_reconciliation_state", "publication_state",
     "top_level_result", "primary_reason_code", "reason_codes", "affected_objects", "partial_delivery_state",
+    "delivery_completeness", "expected_artifact_hash", "complete_selected_gsm_count",
+    "partial_selected_gsm_count", "none_selected_gsm_count", "unresolved_selected_gsm_count",
+    "published_complete_srr_count", "withheld_srr_count", "analysis_fastq_ready",
     "final_data_ready", "formal_project_published", "formal_project_location",
 ]
 
@@ -146,6 +149,8 @@ def render_readme(summary, objects):
         "## Actual delivery", "",
         f"- Delivered SRR / expected SRR: {summary['delivered_srr_count']} / {summary['approved_srr_count']}",
         f"- Delivered FASTQ / expected FASTQ: {summary['delivered_fastq_count']} / {summary['expected_fastq_count'] or 'not yet known'}", "",
+        f"- Delivery completeness: {summary['delivery_completeness']}",
+        f"- Analysis FASTQ ready: {summary['analysis_fastq_ready']}", "",
         "## Control states", "",
         f"- Identity reconciliation: {summary['identity_reconciliation_state']}",
         f"- Read authorization: {summary['authorization_state']} (download authorized: {summary['download_authorized']})",
@@ -264,6 +269,27 @@ def build_summary(root, identity_root=None):
     if declared_layout and layout_summary and declared_layout != layout_summary:
         raise ValueError("layout summary disagrees with accession manifest")
 
+    completeness = "NOT_EVALUATED"
+    expected_hash = ""
+    complete_gsms = partial_gsms = none_gsms = unresolved_gsms = published_srrs = withheld_srrs = 0
+    completeness_path = root / "09_manifest" / "delivery_completeness.tsv"
+    if completeness_path.is_file():
+        completeness_rows = read_tsv(completeness_path)
+        gse_row = next((item for item in completeness_rows if item.get("entity_level") == "GSE"), {})
+        completeness = gse_row.get("completeness", "UNRESOLVED")
+        expected_hash = gse_row.get("expected_artifact_hash", "")
+        gsm_rows = [item for item in completeness_rows if item.get("entity_level") == "GSM"]
+        complete_gsms = sum(item.get("completeness") == "COMPLETE" for item in gsm_rows)
+        partial_gsms = sum(item.get("completeness") == "PARTIAL" for item in gsm_rows)
+        none_gsms = sum(item.get("completeness") == "NONE" for item in gsm_rows)
+        unresolved_gsms = sum(item.get("completeness") == "UNRESOLVED" for item in gsm_rows)
+        published_srrs = sum(item.get("entity_level") == "SRR" and item.get("publication_disposition") == "PUBLISH" for item in completeness_rows)
+        withheld_srrs = sum(item.get("entity_level") == "SRR" and item.get("publication_disposition") == "WITHHOLD" for item in completeness_rows)
+    elif mode == "AUTHORIZED_DELIVERY" and top == "SUCCESS" and controller.get("download_state") == "SUCCESS":
+        # Compatibility for hand-built v0.2 evidence; the v0.3 controller
+        # always writes delivery_completeness.tsv before publication.
+        completeness = "COMPLETE"
+
     delivery_chain_complete = mode == "AUTHORIZED_DELIVERY" and all((
         controller.get("identity_state") == "SUCCESS",
         authorization_state == "SUCCESS",
@@ -274,13 +300,15 @@ def build_summary(root, identity_root=None):
     ))
     final_ready = top == "SUCCESS" and delivery_chain_complete
     if top == "SUCCESS" and mode == "AUTHORIZED_DELIVERY":
-        if delivered_srr != len(approved_srrs) or delivered_fastq != integer(expected_fastq, "expected_fastq_count") or not final_ready or integrity_state != "PASS":
-            raise ValueError("delivery SUCCESS disagrees with delivery, integrity, or publication facts")
-    partial_state = "NOT_APPLICABLE"
-    if mode == "AUTHORIZED_DELIVERY" and integer(expected_fastq, "expected_fastq_count"):
-        partial_state = "INCOMPLETE" if delivered_fastq < integer(expected_fastq, "expected_fastq_count") and controller.get("download_state") != "NOT_STARTED" else "NONE"
-        if partial_state == "INCOMPLETE" and top == "SUCCESS":
-            raise ValueError("partial delivery cannot be SUCCESS")
+        if not final_ready or completeness not in {"COMPLETE", "PARTIAL", "NONE"}:
+            raise ValueError("delivery SUCCESS disagrees with delivery, completeness, or publication facts")
+        if completeness == "COMPLETE" and (delivered_srr != len(approved_srrs) or delivered_fastq != integer(expected_fastq, "expected_fastq_count") or integrity_state != "PASS"):
+            raise ValueError("delivery SUCCESS disagrees with complete approved/file facts")
+    partial_state = completeness if mode == "AUTHORIZED_DELIVERY" else "NOT_APPLICABLE"
+    analysis_ready = ("NOT_EVALUATED" if mode != "AUTHORIZED_DELIVERY" else
+                      "COMPLETE" if completeness == "COMPLETE" else
+                      "PARTIAL" if completeness == "PARTIAL" else
+                      "NO" if completeness == "NONE" else "UNRESOLVED")
 
     affected = [item["gsm"] for item in objects]
     if mode == "AUTHORIZED_DELIVERY":
@@ -302,6 +330,11 @@ def build_summary(root, identity_root=None):
         "delivery_reconciliation_state": delivery_state, "publication_state": publication_state,
         "top_level_result": top, "primary_reason_code": reasons[0] if reasons else "", "reason_codes": ";".join(reasons),
         "affected_objects": ";".join(affected), "partial_delivery_state": partial_state,
+        "delivery_completeness": completeness, "expected_artifact_hash": expected_hash,
+        "complete_selected_gsm_count": complete_gsms, "partial_selected_gsm_count": partial_gsms,
+        "none_selected_gsm_count": none_gsms, "unresolved_selected_gsm_count": unresolved_gsms,
+        "published_complete_srr_count": published_srrs, "withheld_srr_count": withheld_srrs,
+        "analysis_fastq_ready": analysis_ready,
         "final_data_ready": "YES" if final_ready else "NO", "formal_project_published": "YES" if final_ready else "NO",
         "formal_project_location": str(root) if final_ready else "",
     }

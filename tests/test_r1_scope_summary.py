@@ -20,7 +20,7 @@ def sample(gsm, state, number):
 def experiment(number, layout="SINGLE"):
     return {
         "sra_srr": [f"SRR{number}"], "ena_srr": [f"SRR{number}"],
-        "availability": {f"SRR{number}": "FILE_FACTS_PRESENT"},
+        "availability": {f"SRR{number}": "AVAILABLE"},
         "layouts": {f"SRR{number}": layout},
         "technical_facts": [{"source_system": "ENA", "library_strategy": "RNA-Seq", "library_source": "TRANSCRIPTOMIC", "library_selection": "cDNA", "instrument_model": "Illumina HiSeq 2000", "library_layout": layout}],
     }
@@ -36,7 +36,7 @@ def write_tsv(path, fields, rows):
 
 def sample_rows(specification):
     return [{
-        "schema_version": "0.2.0-dev", "gse_accession": "GSE1", "gsm_accession": gsm,
+        "schema_version": "0.3.0-dev", "gse_accession": "GSE1", "gsm_accession": gsm,
         "eligibility_state": state, "eligibility_reason_code": code, "eligibility_explanation": explanation,
     } for gsm, state, code, explanation in specification]
 
@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory() as temporary:
     write_tsv(metadata / "sample_metadata.tsv", list(samples[0]), samples)
     identity_fields = ["schema_version", "gse_accession", "retrieval_utc", "gsm_count", "eligible_count", "excluded_count", "review_count", "approved_srr_count", "layout_summary", "expected_fastq_count", "top_level_result", "reason_codes"]
     write_tsv(metadata / "identity_summary.tsv", identity_fields, [{
-        "schema_version": "0.2.0-dev", "gse_accession": "GSE1", "retrieval_utc": "2026-01-01 UTC",
+        "schema_version": "0.3.0-dev", "gse_accession": "GSE1", "retrieval_utc": "2026-01-01 UTC",
         "gsm_count": 2, "eligible_count": 1, "excluded_count": 1, "review_count": 0,
         "approved_srr_count": 1, "layout_summary": "SINGLE=1", "expected_fastq_count": 1,
         "top_level_result": "SUCCESS", "reason_codes": "",
@@ -149,7 +149,7 @@ with tempfile.TemporaryDirectory() as temporary:
     write_tsv(stopped / "sample_metadata.tsv", list(stopped_samples[0]), stopped_samples)
     discovery_fields = ["schema_version", "gse_accession", "retrieval_utc", "final_roster_count", "eligible_count", "not_eligible_count", "review_required_count", "run_result", "reason_codes"]
     write_tsv(stopped / "discovery_summary.tsv", discovery_fields, [{
-        "schema_version": "0.2.0-dev", "gse_accession": "GSE1", "retrieval_utc": "2026-01-02 UTC",
+        "schema_version": "0.3.0-dev", "gse_accession": "GSE1", "retrieval_utc": "2026-01-02 UTC",
         "final_roster_count": 2, "eligible_count": 1, "not_eligible_count": 0, "review_required_count": 1,
         "run_result": "STOPPED_FOR_REVIEW", "reason_codes": "ELIGIBILITY_REVIEW_REQUIRED",
     }])
@@ -166,7 +166,7 @@ with tempfile.TemporaryDirectory() as temporary:
     delivery_manifest = delivery / "09_manifest"
     workflow_fields = ["schema_version", "gse_accession", "run_identifier", "identity_state", "authorization_state", "download_authorized", "download_state", "reconciliation_state", "publication_state", "approved_srr_count", "expected_file_count", "delivered_srr_count", "delivered_file_count", "top_level_result", "reason_codes"]
     write_tsv(delivery_manifest / "workflow_manifest.tsv", workflow_fields, [{
-        "schema_version": "0.2.0-dev", "gse_accession": "GSE1", "run_identifier": "run-success",
+        "schema_version": "0.3.0-dev", "gse_accession": "GSE1", "run_identifier": "run-success",
         "identity_state": "SUCCESS", "authorization_state": "SUCCESS", "download_authorized": "TRUE", "download_state": "SUCCESS", "reconciliation_state": "SUCCESS", "publication_state": "SUCCESS",
         "approved_srr_count": 1, "expected_file_count": 1, "delivered_srr_count": 1, "delivered_file_count": 1,
         "top_level_result": "SUCCESS", "reason_codes": "",

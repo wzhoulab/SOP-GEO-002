@@ -3,6 +3,147 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import datetime, timezone
+
+from delivery_core import SCHEMA
+
+
+COMPLETENESS_FIELDS = [
+    "schema_version", "entity_level", "entity_accession", "parent_gse_accession", "parent_gsm_accession",
+    "parent_srx_accession", "selected_denominator", "expected_artifact_count", "qualified_artifact_count",
+    "complete_srr_count", "total_approved_srr_count", "availability_state", "availability_reason",
+    "acquisition_result", "completeness", "publication_disposition", "reason_codes",
+    "expected_artifact_hash", "calculation_utc",
+]
+
+
+def _utc():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _aggregate(states, not_evaluated=False):
+    if not_evaluated:
+        return "NOT_EVALUATED"
+    states = list(states)
+    if not states:
+        return "NONE"
+    if "UNRESOLVED" in states:
+        return "UNRESOLVED"
+    if all(state == "COMPLETE" for state in states):
+        return "COMPLETE"
+    if any(state in {"COMPLETE", "PARTIAL"} for state in states):
+        return "PARTIAL"
+    return "NONE"
+
+
+def delivery_completeness_rows(gse_accession, manifest, expected_rows, file_rows, selected_gsms,
+                               expected_hash="", acquisition_requested=True, publication_srrs=None,
+                               calculation_utc=None):
+    """Calculate one auditable GSM→SRX→SRR completeness hierarchy."""
+    calculation_utc = calculation_utc or _utc()
+    publication_srrs = set(publication_srrs or [])
+    selected_gsms = sorted(set(selected_gsms))
+    approved = [row for row in manifest if row.get("approval_state") == "APPROVED"]
+    approved_by_srr = {row.get("srr_accession", ""): row for row in approved}
+    expected_by_srr = defaultdict(list)
+    for row in expected_rows:
+        expected_by_srr[row.get("srr_accession", "")].append(row)
+    files_by_srr = defaultdict(list)
+    for row in file_rows:
+        files_by_srr[row.get("srr", "")].append(row)
+    rows = []
+    srr_state = {}
+    for srr in sorted(approved_by_srr):
+        expected = expected_by_srr.get(srr, [])
+        observed = [row for row in files_by_srr.get(srr, []) if row.get("object_role") == "EXPECTED_OBJECT"]
+        qualified = [row for row in observed if row.get("state") == "DELIVERED"]
+        layout = {row.get("library_layout", "") for row in expected}
+        roles = sorted(row.get("mate", "") for row in expected)
+        shape_ok = ((layout == {"SINGLE"} and roles == ["SINGLE"])
+                    or (layout == {"PAIRED"} and roles == ["R1", "R2"]))
+        if not acquisition_requested:
+            state = "NOT_EVALUATED"
+        elif not expected_hash or not expected:
+            state = "UNRESOLVED"
+        elif shape_ok and len(qualified) == len(expected) and all(row.get("state") == "DELIVERED" for row in expected):
+            state = "COMPLETE"
+        elif qualified:
+            state = "PARTIAL"
+        else:
+            state = "NONE"
+        srr_state[srr] = state
+        identity = approved_by_srr[srr]
+        reasons = sorted({reason for row in observed for reason in row.get("reasons", "").split(";") if reason})
+        rows.append({"schema_version": SCHEMA, "entity_level": "SRR", "entity_accession": srr,
+                     "parent_gse_accession": gse_accession, "parent_gsm_accession": identity.get("gsm_accession", ""),
+                     "parent_srx_accession": identity.get("srx_accession", ""), "selected_denominator": "TRUE",
+                     "expected_artifact_count": len(expected), "qualified_artifact_count": len(qualified),
+                     "complete_srr_count": 1 if state == "COMPLETE" else 0, "total_approved_srr_count": 1,
+                     "availability_state": identity.get("availability_state", ""), "availability_reason": identity.get("availability_reason", ""),
+                     "acquisition_result": "NOT_REQUESTED" if not acquisition_requested else "OBSERVED",
+                     "completeness": state, "publication_disposition": "PUBLISH" if srr in publication_srrs and state == "COMPLETE" else "WITHHOLD",
+                     "reason_codes": ";".join(reasons), "expected_artifact_hash": expected_hash, "calculation_utc": calculation_utc})
+
+    srx_keys = sorted({(row.get("gsm_accession", ""), row.get("srx_accession", "")) for row in approved})
+    for gsm, srx in srx_keys:
+        own = [srr for srr, row in approved_by_srr.items() if row.get("gsm_accession") == gsm and row.get("srx_accession") == srx]
+        state = _aggregate([srr_state.get(srr, "UNRESOLVED") for srr in own], not_evaluated=not acquisition_requested)
+        rows.append({"schema_version": SCHEMA, "entity_level": "SRX", "entity_accession": srx,
+                     "parent_gse_accession": gse_accession, "parent_gsm_accession": gsm, "parent_srx_accession": "",
+                     "selected_denominator": "TRUE", "expected_artifact_count": sum(len(expected_by_srr.get(srr, [])) for srr in own),
+                     "qualified_artifact_count": sum(sum(row.get("state") == "DELIVERED" for row in files_by_srr.get(srr, [])) for srr in own),
+                     "complete_srr_count": sum(srr_state.get(srr) == "COMPLETE" for srr in own),
+                     "total_approved_srr_count": len(own), "availability_state": "", "availability_reason": "",
+                     "acquisition_result": "NOT_REQUESTED" if not acquisition_requested else "OBSERVED",
+                     "completeness": state, "publication_disposition": "PUBLISH" if any(srr in publication_srrs for srr in own) else "WITHHOLD",
+                     "reason_codes": "", "expected_artifact_hash": expected_hash, "calculation_utc": calculation_utc})
+
+    gsm_states = {}
+    for gsm in selected_gsms:
+        own_srrs = [srr for srr, row in approved_by_srr.items() if row.get("gsm_accession") == gsm]
+        identity_rows = [row for row in manifest if row.get("gsm_accession") == gsm]
+        if not acquisition_requested:
+            state = "NOT_EVALUATED"
+        elif not own_srrs:
+            availability = {row.get("availability_state", "") for row in identity_rows}
+            state = "NONE" if "NOT_AVAILABLE" in availability or "NO_PUBLIC_SRR_OBSERVED" in availability else "UNRESOLVED"
+        else:
+            state = _aggregate([srr_state.get(srr, "UNRESOLVED") for srr in own_srrs])
+        gsm_states[gsm] = state
+        rows.append({"schema_version": SCHEMA, "entity_level": "GSM", "entity_accession": gsm,
+                     "parent_gse_accession": gse_accession, "parent_gsm_accession": "", "parent_srx_accession": "",
+                     "selected_denominator": "TRUE", "expected_artifact_count": sum(len(expected_by_srr.get(srr, [])) for srr in own_srrs),
+                     "qualified_artifact_count": sum(sum(row.get("state") == "DELIVERED" for row in files_by_srr.get(srr, [])) for srr in own_srrs),
+                     "complete_srr_count": sum(srr_state.get(srr) == "COMPLETE" for srr in own_srrs),
+                     "total_approved_srr_count": len(own_srrs), "availability_state": "", "availability_reason": "",
+                     "acquisition_result": "NOT_REQUESTED" if not acquisition_requested else "OBSERVED",
+                     "completeness": state, "publication_disposition": "PUBLISH" if any(srr in publication_srrs for srr in own_srrs) else "WITHHOLD",
+                     "reason_codes": "", "expected_artifact_hash": expected_hash, "calculation_utc": calculation_utc})
+
+    gse_state = _aggregate([gsm_states[gsm] for gsm in selected_gsms], not_evaluated=not acquisition_requested)
+    rows.append({"schema_version": SCHEMA, "entity_level": "GSE", "entity_accession": gse_accession,
+                 "parent_gse_accession": "", "parent_gsm_accession": "", "parent_srx_accession": "",
+                 "selected_denominator": "TRUE", "expected_artifact_count": len(expected_rows),
+                 "qualified_artifact_count": sum(row.get("state") == "DELIVERED" for row in file_rows if row.get("object_role") == "EXPECTED_OBJECT"),
+                 "complete_srr_count": sum(value == "COMPLETE" for value in srr_state.values()),
+                 "total_approved_srr_count": len(approved), "availability_state": "", "availability_reason": "",
+                 "acquisition_result": "NOT_REQUESTED" if not acquisition_requested else "OBSERVED",
+                 "completeness": gse_state, "publication_disposition": "PUBLISH" if publication_srrs else "WITHHOLD",
+                 "reason_codes": "", "expected_artifact_hash": expected_hash, "calculation_utc": calculation_utc})
+    order = {"GSE": 0, "GSM": 1, "SRX": 2, "SRR": 3}
+    return sorted(rows, key=lambda row: (order[row["entity_level"]], row["entity_accession"], row["parent_gsm_accession"], row["parent_srx_accession"]))
+
+
+def write_delivery_completeness(path, rows):
+    import csv
+    import pathlib
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, COMPLETENESS_FIELDS, delimiter="\t", lineterminator="\n", extrasaction="ignore")
+        writer.writeheader(); writer.writerows(rows)
+    temporary.replace(path)
 
 
 def summarize_run_file_facts(facts):

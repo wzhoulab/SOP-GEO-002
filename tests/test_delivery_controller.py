@@ -5,7 +5,7 @@ from unittest import mock
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT/"python"))
 import deliver
-from delivery_core import SCHEMA, extract_unique_srr_token, reconcile_files
+from delivery_core import SCHEMA, extract_unique_srr_token, reconcile_files, write_expected_artifacts
 
 
 def write_tsv(path,fields,rows):
@@ -46,8 +46,8 @@ def case_setup(tmp):
     source=base/"source/SRR1.fastq.gz"; fact=gzip_file(source)
     metadata=base/"metadata"; pre=metadata/"preflight"; pre.mkdir(parents=True)
     approved=(ident/"approved_srrs.txt").read_bytes(); (metadata/"execution_input.csv").write_bytes(approved)
-    write_tsv(metadata/"metadata_validation_summary.tsv",["validation_state","download_authorized","preflight_exit_code","approved_srr_count","approved_set_sha256","validated_srr_count","reason_codes"],[{"validation_state":"PASS","download_authorized":"FALSE","preflight_exit_code":"0","approved_srr_count":"1","approved_set_sha256":hashlib.sha256(approved).hexdigest(),"validated_srr_count":"1","reason_codes":""}])
-    write_tsv(metadata/"file_fact_comparison.tsv",["comparison_state","reason_codes"],[{"comparison_state":"MATCH","reason_codes":""}])
+    expected_hash = write_expected_artifacts(metadata, [{"gse_accession":"GSE1","gsm_accession":"GSM1","srx_accession":"SRX1","srr_accession":"SRR1","artifact_id":"SRR1|SINGLE|SRR1.fastq.gz","library_layout":"SINGLE","artifact_role":"SINGLE","acquisition_route":"DIRECT_FASTQ_FTP","source_url":"ftp://host/SRR1.fastq.gz","source_basename":"SRR1.fastq.gz","expected_local_basename":fact["basename"],"source_md5":fact["remote_md5"],"expected_bytes":fact["expected_bytes"],"fetchngs_remote_path":"ftp://host/SRR1.fastq.gz","fetchngs_remote_basename":"SRR1.fastq.gz","fetchngs_local_basename":fact["basename"],"source_comparison_state":"MATCH","expectation_disposition":"EXPECTED","reason_codes":"","evidence_reference":"fixture","freeze_utc":"2026-01-01T00:00:00Z"}])
+    write_tsv(metadata/"metadata_validation_summary.tsv",["validation_state","download_authorized","preflight_exit_code","approved_srr_count","approved_set_sha256","validated_srr_count","expected_artifact_hash","expected_artifacts_frozen","reason_codes"],[{"validation_state":"PASS","download_authorized":"FALSE","preflight_exit_code":"0","approved_srr_count":"1","approved_set_sha256":hashlib.sha256(approved).hexdigest(),"validated_srr_count":"1","expected_artifact_hash":expected_hash,"expected_artifacts_frozen":"TRUE","reason_codes":""}])
     write_tsv(metadata/"phase_ii_branch_validation.tsv",["branch_validation_state","reason_codes"],[{"branch_validation_state":"PASS","reason_codes":""}])
     ctx=deliver.Context("GSE1",ident,candidate,work,formal,ROOT,base/"tools",metadata,True)
     return ctx,fact,source
@@ -241,8 +241,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The unified production entry obtains fresh metadata PASS before invoking the
 # explicitly authorized delivery controller with that exact validation root.
-entry=(ROOT/"SOP_GEO_002_v0.2.0.R").read_text()
-assert entry.index("validate_phase_ii_metadata.py") < entry.index('file.path(project_root, "python", "deliver.py")')
+entry=(ROOT/"SOP_GEO_002_v0.3.0.R").read_text()
+assert entry.index('validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")') < entry.index("metadata_status <-") < entry.rindex("delivery_status <-")
 for token in ("--maintainer-metadata-only","--metadata-validation-dir","--authorized-download"):
     assert token in entry
 

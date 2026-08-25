@@ -53,12 +53,19 @@ with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("off
         raise AssertionError("network failure was not raised")
     except RuntimeError as error:
         assert "transient request failure" in str(error)
+headers = {"Retry-After": "0"}
+with mock.patch("urllib.request.urlopen", side_effect=urllib.error.HTTPError("https://example.org/metadata", 404, "missing", headers, None)) as request:
+    try:
+        client.get("https://example.org/metadata")
+        raise AssertionError("permanent 404 was not raised")
+    except RuntimeError as error:
+        assert getattr(error, "status_code", None) == 404 and request.call_count == 1
 
 # Availability remains independent from assay eligibility and approval.
 absent = next(case for case in load_cases() if case["name"] == "file_facts_absent")
 absent_result = reconcile_identity("GSE1", absent["samples"], absent["experiments"])
 assert absent_result["manifest"][0]["assay_eligibility"] == "ELIGIBLE"
-assert absent_result["manifest"][0]["availability_state"] == "FILE_FACTS_ABSENT"
+assert absent_result["manifest"][0]["availability_state"] == "NOT_AVAILABLE"
 assert absent_result["manifest"][0]["approval_state"] == "APPROVED"
 
 # Frozen set bytes are sorted, unique, newline-normalized, and reproducibly hashed.
