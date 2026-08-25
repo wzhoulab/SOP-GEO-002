@@ -994,6 +994,10 @@ class DeliveryController:
             expected_rows, expected_hash = read_expected_artifacts(manifests, approved_srrs)
             if expected_hash != row["expected_artifacts_sha256"]:
                 raise TechnicalFailure(["RECOVERY_EXPECTED_HASH_INVALID"])
+            canonical_scope = current_scope(row["gse_accession"], candidate / "01_metadata", manifests, [])
+            for field in ("selected_gsm_set_sha256", "identity_scope_sha256", "approved_srrs_sha256", "expected_artifacts_sha256"):
+                if canonical_scope.get(field) != row.get(field):
+                    raise TechnicalFailure(["RECOVERY_CANONICAL_SCOPE_DRIFT"])
             physical_name = row.get("physical_execution_input_file", "")
             physical_input = manifests / physical_name
             if not physical_name or not physical_input.is_file() or file_hash(physical_input) != row.get("physical_input_sha256", ""):
@@ -1001,8 +1005,7 @@ class DeliveryController:
             full_input = manifests / "execution_input.csv"
             if not full_input.is_file() or file_hash(full_input) != row.get("full_execution_input_sha256", ""):
                 raise TechnicalFailure(["RECOVERY_EXECUTION_INPUT_INVALID"])
-            selection_file = candidate / "01_metadata" / "gsm_selection.tsv"
-            selected_gsms = [item.get("gsm_accession", "") for item in read_tsv(selection_file) if item.get("gsm_accession")] if selection_file.is_file() else sorted({item.get("gsm_accession", "") for item in manifest_rows if item.get("gsm_accession")})
+            selected_gsms = canonical_scope.get("selected_gsms", [])
             ctx = Context(row["gse_accession"], candidate / "01_metadata", candidate, paths["work"], paths["formal"], pathlib.Path(project_root).resolve(), pathlib.Path(tool_root or os.environ.get("SOP_GEO_002_TOOL_ROOT", ".")).resolve(), manifests, True)
             ctx.resume_mode = True; ctx.start = row.get("start_utc", "") or utc(); ctx.formal_root = root
             ctx.operation_occurrence_id = row["operation_occurrence_id"]; ctx.observation_id = row["observation_id"]; ctx.comparison_id = row["comparison_id"]
