@@ -3,7 +3,7 @@ script <- sub("^--file=", "", grep("^--file=", args, value = TRUE))
 root <- normalizePath(file.path(dirname(script), ".."), mustWork = TRUE)
 source(file.path(root, "R", "eligibility.R"))
 Sys.setenv(SOP_GEO_002_ROOT = root)
-source(file.path(root, "SOP_GEO_002_v0.1.0.R"))
+source(file.path(root, "SOP_GEO_002_v0.2.0.R"))
 Sys.unsetenv("SOP_GEO_002_ROOT")
 
 expect_error <- function(expression) {
@@ -93,3 +93,32 @@ if (!identical(observed, fixture$expected_state)) {
 cat(sprintf("PASS: %d offline eligibility cases\n", nrow(fixture)))
 cat("PASS: 2 repeated library strategy cases\n")
 cat("PASS: 4 GSE-level eligibility aggregation cases\n")
+
+supplementary <- parse_soft(c(
+  "!Series_sample_id = GSM1",
+  "!Series_supplementary_file = https://example.org/series.FASTQ.GZ",
+  "!Series_supplementary_file = https://example.org/container.tar.gz",
+  "^SAMPLE = GSM1",
+  "!Sample_supplementary_file = ftp://example.org/sample.fq",
+  "!Sample_supplementary_file = ftp://example.org/sample.Fq.Gz",
+  "!Sample_relation = SRA:SRX1"
+), "GSE1")
+stopifnot(nrow(supplementary$supplementary_candidates) == 3L)
+stopifnot(all(supplementary$supplementary_candidates$disposition == "DISCOVERY_ONLY"))
+stopifnot(any(supplementary$supplementary_candidates$source_level == "series" & supplementary$supplementary_candidates$gsm_accession == ""))
+stopifnot(any(supplementary$supplementary_candidates$source_level == "sample" & supplementary$supplementary_candidates$gsm_accession == "GSM1"))
+stopifnot(!any(grepl("tar", supplementary$supplementary_candidates$original_url_or_name, ignore.case = TRUE)))
+stopifnot(all(supplementary$supplementary_candidates$size == "UNKNOWN"))
+cat("PASS: supplementary FASTQ/FQ candidate discovery is direct, case-insensitive, and discovery-only\n")
+
+roster_asymmetry <- resolve_complete_roster(list(
+  list(source = "qualified", state = "POSITIVE", complete = TRUE, values = c("GSM1", "GSM2")),
+  list(source = "cross-check", state = "EMPTY", complete = FALSE, values = character())
+))
+stopifnot(roster_asymmetry$state == "CONFIRMED", roster_asymmetry$asymmetry, identical(roster_asymmetry$roster, c("GSM1", "GSM2")))
+roster_conflict <- resolve_complete_roster(list(
+  list(source = "route1", state = "POSITIVE", complete = TRUE, values = "GSM1"),
+  list(source = "route2", state = "POSITIVE", complete = TRUE, values = "GSM2")
+))
+stopifnot(roster_conflict$state == "REVIEW_REQUIRED", "GEO_COMPLETE_ROSTER_CONFLICT" %in% roster_conflict$reason_codes)
+cat("PASS: complete-roster positive proof, asymmetry, and contradictory-route review\n")

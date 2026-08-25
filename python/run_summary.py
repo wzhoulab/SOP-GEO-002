@@ -7,13 +7,13 @@ import argparse
 import csv
 import pathlib
 
-SCHEMA = "0.1.0-dev"
-PRODUCT_VERSION = "0.1.0"
+SCHEMA = "0.2.0-dev"
+PRODUCT_VERSION = "0.2.0"
 ELIGIBILITY_STATES = ("ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED")
 SUMMARY_FIELDS = [
     "schema_version", "gse_accession", "sop_version", "run_identifier", "run_mode",
     "total_gsm_count", "eligible_gsm_count", "not_eligible_gsm_count", "review_required_gsm_count",
-    "excluded_or_unresolved_objects", "approved_gsm_count", "approved_srx_count", "approved_srr_count",
+    "excluded_or_unresolved_objects", "final_eligible_gsm_count", "selected_gsm_count", "selected_srx_count", "selected_srr_count", "selection_mode", "selection_utc", "approved_gsm_count", "approved_srx_count", "approved_srr_count",
     "layout_summary", "expected_fastq_count", "delivered_srr_count", "delivered_fastq_count",
     "identity_reconciliation_state", "authorization_state", "download_authorized", "file_integrity_state", "delivery_reconciliation_state", "publication_state",
     "top_level_result", "primary_reason_code", "reason_codes", "affected_objects", "partial_delivery_state",
@@ -64,8 +64,17 @@ def sample_facts(identity_root, declared):
         "total": len(rows), "eligible": states["ELIGIBLE"],
         "excluded": states["NOT_ELIGIBLE"], "review": states["REVIEW_REQUIRED"],
     }
+    nodes = read_tsv(pathlib.Path(identity_root) / "identity_nodes.tsv")
+    final_by_gsm = {row.get("accession", ""): row for row in nodes if row.get("object_type") == "GSM"}
+    for row in rows:
+        final = final_by_gsm.get(row.get("gsm_accession", ""))
+        if final and final.get("eligibility_state"):
+            row["eligibility_state"] = final["eligibility_state"]
+            row["eligibility_reason_code"] = (final.get("reason_code", "").split(";", 1)[0])
+            row["eligibility_explanation"] = final.get("reason_code", "")
+    observed = {"total": len(rows), "eligible": sum(row.get("eligibility_state") == "ELIGIBLE" for row in rows), "excluded": sum(row.get("eligibility_state") == "NOT_ELIGIBLE" for row in rows), "review": sum(row.get("eligibility_state") == "REVIEW_REQUIRED" for row in rows)}
     for key, value in declared.items():
-        if key in observed and value is not None and observed[key] != value:
+        if key == "total" and value is not None and observed[key] != value:
             raise ValueError(f"sample eligibility count disagrees with controller fact: {key}")
     return rows, observed
 
@@ -125,6 +134,10 @@ def render_readme(summary, objects):
     lines.extend([
         "", "A `NOT_ELIGIBLE` GSM is excluded before approval and is not a partial delivery.", "",
         "## Expected scientific and delivery population", "",
+        f"- Final ELIGIBLE GSM: {summary['final_eligible_gsm_count']}",
+        f"- Selected GSM: {summary['selected_gsm_count']} ({summary['selection_mode'] or 'none'})",
+        f"- Selected SRX: {summary['selected_srx_count']}",
+        f"- Selected SRR: {summary['selected_srr_count']}",
         f"- Approved GSM: {summary['approved_gsm_count']}",
         f"- Approved SRX: {summary['approved_srx_count']}",
         f"- Approved SRR: {summary['approved_srr_count']}",
@@ -167,6 +180,9 @@ def build_summary(root, identity_root=None):
             "excluded": integer(identity_summary.get("excluded_count"), "excluded_count"),
             "review": integer(identity_summary.get("review_count"), "review_count"),
         }
+        selected_counts = {key: integer(identity_summary.get(key), key) for key in ("final_eligible_gsm_count", "selected_gsm_count", "selected_srx_count", "selected_srr_count")}
+        selection_mode = identity_summary.get("selection_mode", "")
+        selection_utc = identity_summary.get("selection_utc", "")
         top = controller.get("top_level_result", "FAILURE")
         reasons = split_codes(controller.get("reason_codes"))
         run_identifier = controller.get("run_identifier", root.name)
@@ -195,6 +211,9 @@ def build_summary(root, identity_root=None):
             "excluded": integer(controller.get("excluded_count"), "excluded_count"),
             "review": integer(controller.get("review_count"), "review_count"),
         }
+        selected_counts = {key: integer(controller.get(key), key) for key in ("final_eligible_gsm_count", "selected_gsm_count", "selected_srx_count", "selected_srr_count")}
+        selection_mode = controller.get("selection_mode", "")
+        selection_utc = controller.get("selection_utc", "")
         top = controller.get("top_level_result", "FAILURE")
         reasons = split_codes(controller.get("reason_codes"))
         run_identifier = f"{controller.get('gse_accession', '')}|{controller.get('retrieval_utc', '')}"
@@ -222,6 +241,8 @@ def build_summary(root, identity_root=None):
         authorization_state, download_authorized = "NOT_AUTHORIZED", "FALSE"
         expected_fastq = ""
         delivered_srr = delivered_fastq = 0
+        selected_counts = {"final_eligible_gsm_count": 0, "selected_gsm_count": 0, "selected_srx_count": 0, "selected_srr_count": 0}
+        selection_mode = selection_utc = ""
 
     sample_rows, counts = sample_facts(identity_root, declared)
     objects = eligibility_objects(sample_rows)
@@ -272,6 +293,7 @@ def build_summary(root, identity_root=None):
         "total_gsm_count": counts["total"], "eligible_gsm_count": counts["eligible"],
         "not_eligible_gsm_count": counts["excluded"], "review_required_gsm_count": counts["review"],
         "excluded_or_unresolved_objects": ";".join(f"{item['gsm']}|{item['state']}|{item['code']}" for item in objects),
+        "final_eligible_gsm_count": selected_counts["final_eligible_gsm_count"], "selected_gsm_count": selected_counts["selected_gsm_count"], "selected_srx_count": selected_counts["selected_srx_count"], "selected_srr_count": selected_counts["selected_srr_count"], "selection_mode": selection_mode, "selection_utc": selection_utc,
         "approved_gsm_count": len(approved_gsms), "approved_srx_count": len(approved_srxs), "approved_srr_count": len(approved_srrs),
         "layout_summary": layout_summary or controller.get("layout_summary", ""), "expected_fastq_count": expected_fastq,
         "delivered_srr_count": delivered_srr, "delivered_fastq_count": delivered_fastq,

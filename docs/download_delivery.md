@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-The v0.1 delivery controller is implemented and validated for the first `GSE148465` vertical and the bounded `GSE18156` Phase II multiple-SRR slice. The unified R entry requires the explicit development safety switch `--execute-download`; without it, the accepted identity-only behavior remains unchanged and cannot start fetchngs. An authorized execution now performs and consumes a fresh Phase II metadata-validation root before it can enter the full-run controller.
+The retained delivery controller is implemented and validated for the first `GSE148465` vertical and the bounded `GSE18156` Phase II multiple-SRR slice. The v0.2 unified R entry requires the explicit development safety switch `--execute-download`; without it, the metadata-only population/identity path cannot start fetchngs. An authorized execution still performs and consumes a fresh Phase II metadata-validation root before it can enter the full-run controller.
 
 The formal delivery contains four approved SRRs and four unmodified single-end FASTQ files. This is technical delivery validation, not read-content, scientific-suitability, or downstream-analysis QC.
 
@@ -30,7 +30,7 @@ Candidate manifests cannot claim publication or top-level success. After candida
 
 Top-level states remain `SUCCESS`, `STOPPED_FOR_REVIEW`, and `FAILURE`, with process exits 0, 2, and 1 respectively. Set expansion/subset and delivered-set extra/missing are review stops. Runtime, command, parsing, disk, MD5, byte, gzip, and publication failures are technical failures. Before any non-success exit, the controller writes workflow, accession, and configuration evidence when possible. MD5, byte-size, and gzip failures remain attached to the approved SRR row as `delivery_state=FAILED`, `checksum_verification_state=FAIL`, and an exact reason code; a physically observed failed file is not counted as successfully delivered.
 
-Scope exclusions are not delivery deficits: a `NOT_ELIGIBLE` GSM is excluded before the approved population freezes and was never expected. Partial delivery begins only after an eligible GSM/SRX/SRR is approved and expected but is not delivered completely. v0.1 has complete-delivery-only `SUCCESS`; generalized formal partial delivery is deferred.
+Scope exclusions are not delivery deficits: a `NOT_ELIGIBLE` GSM is retained in the complete roster but cannot be selected or approved. Partial delivery begins only after an eligible, selected GSM/SRX/SRR is approved and expected but is not delivered completely. The retained controller has complete-delivery-only `SUCCESS`; v0.3 delivery-completeness population conclusions and generalized formal partial delivery are deferred.
 
 Every physical FASTQ is enumerated in deterministic root-relative path order. The root-relative path is its audit identity; basename is used only to match an expected file fact. Expected basenames must be globally unique. If one expected basename matches multiple physical paths, reconciliation records `AMBIGUOUS_FASTQ_BASENAME`, retains every candidate path as a separate negative object, and stops for review without selecting a delivery.
 
@@ -42,7 +42,7 @@ Before preflight, the controller probes the absolute Nextflow, Java, Conda, Pyth
 
 ## Minimal schemas
 
-All TSV outputs use the frozen machine-contract identifier `schema_version = 0.1.0-dev`, which is distinct from the `0.1.0` product version. `workflow_manifest.tsv` records stage states and totals; `accession_manifest.tsv` keeps eligibility, scope, layout, identity, and delivery dimensions separate; `configuration_snapshot.tsv` is allowlisted; and `artifact_inventory.tsv` records formal artifacts in deterministic path order. The inventory intentionally excludes itself to avoid a self-referential hash contract.
+All v0.2 TSV outputs use `schema_version = 0.2.0-dev`, distinct from the `0.2.0` development product version. `workflow_manifest.tsv` records stage states and totals; `accession_manifest.tsv` keeps eligibility, scope, selection, layout, identity, and delivery dimensions separate; `configuration_snapshot.tsv` is allowlisted; and `artifact_inventory.tsv` records formal artifacts in deterministic path order. The inventory intentionally excludes itself to avoid a self-referential hash contract. The existing approved/execution-resolved/delivered exact-set and no-clobber gates are unchanged.
 
 `09_manifest/run_summary.tsv` and the top-level `README.md` are generated from the workflow, accession, identity-summary, and sample-metadata facts. They report eligibility counts and affected GSMs, approved GSM/SRX/SRR and layout/FASTQ expectations, authorization, actual delivery, integrity/reconciliation/publication states, and one unambiguous final readiness answer. The summary rejects inconsistent machine `SUCCESS`; it does not independently classify eligibility or recalculate an alternative approved set.
 
@@ -56,4 +56,4 @@ The bounded Phase II-B2 delivery used fresh `GSE18156` identity and metadata evi
 
 Phase II-A adds a separate maintainer-only metadata validation boundary and policy-neutral run/file-fact summaries; see [Phase II validation](phase_ii_multi_srr.md). That boundary never enters this full download/publication controller and cannot record delivery success.
 
-Both target layouts are scientifically in scope, and mixed SINGLE/PAIRED identity facts are representable. R2 completes paired-end branch/project accounting under offline, synthetic, and controlled integration evidence, including mixed layout and 3+ SRRs. Release acceptance requires real paired-end formal qualification on the exact candidate tree; historical accepted formal delivery is SINGLE-end. Product version identity does not establish release readiness or cross-host support. Doctor and Methods generation are not part of v0.1; polished installation/interaction UX is deferred to a later pre-v1.0 minor.
+Both target layouts are scientifically in scope, and mixed SINGLE/PAIRED identity facts are representable. R2 completes paired-end branch/project accounting under offline, synthetic, and controlled integration evidence, including mixed layout and 3+ SRRs. Release acceptance requires real paired-end formal qualification on the exact candidate tree; historical accepted formal delivery is SINGLE-end. Product version identity does not establish release readiness or cross-host support. Doctor, Methods generation, installer/product-lifecycle work, and polished final UX remain deferred.

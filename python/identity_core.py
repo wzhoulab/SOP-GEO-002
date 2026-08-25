@@ -1,4 +1,4 @@
-"""Pure identity reconciliation for SOP-GEO-002 v0.1."""
+"""Pure population, scope, and identity reconciliation for SOP-GEO-002 v0.2."""
 
 from __future__ import annotations
 
@@ -13,27 +13,224 @@ SRR_RE = re.compile(r"^SRR[0-9]+$")
 IDENTITY_STATES = {"CONFIRMED", "CONFLICT", "MISSING"}
 AVAILABILITY_STATES = {"FILE_FACTS_PRESENT", "FILE_FACTS_ABSENT", "UNKNOWN", "CONFLICT"}
 ASSAY_STATES = {"ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED"}
+SCOPE_STATES = {"IN_SCOPE", "OUT_OF_SCOPE", "UNRESOLVED"}
+SOURCE_SUCCESS = "SUCCESS"
+SOURCE_EMPTY = "EMPTY"
+SOURCE_TEMPORARY_FAILURE = "TEMPORARY_UNAVAILABLE"
+
+
+class SelectionError(ValueError):
+    """A user selection is invalid without changing any persistent record."""
 
 
 def normalized(values):
-    return sorted(set(value for value in values if value))
+    return sorted(set(str(value).strip() for value in values if str(value).strip()))
 
 
-def compare_sets(left, right, pattern, missing_reason, mismatch_reason, invalid_reason):
-    left_set = normalized(left)
-    right_set = normalized(right)
-    invalid = sorted(value for value in set(left_set + right_set) if not pattern.fullmatch(value))
-    if invalid:
-        return "NOT_EQUAL", "CONFLICT", [invalid_reason], left_set, right_set
-    if not left_set or not right_set:
-        return "MISSING", "MISSING", [missing_reason], left_set, right_set
-    if left_set != right_set:
-        return "NOT_EQUAL", "CONFLICT", [mismatch_reason], left_set, right_set
-    return "EQUAL", "CONFIRMED", [], left_set, right_set
+def _source_status(statuses, source):
+    value = statuses.get(source, SOURCE_SUCCESS)
+    return str(value or SOURCE_SUCCESS).strip().upper()
 
 
-def reconcile_identity(gse, samples, experiments):
-    """Reconcile structured GEO/SRA/ENA sets without network or file I/O."""
+def _relationship_observation(source_values, source_statuses=None):
+    """Resolve positive relationship edges without treating set mismatch as conflict."""
+    source_values = {str(source): normalized(values) for source, values in source_values.items()}
+    statuses = source_statuses or {}
+    positive = {source: values for source, values in source_values.items() if values}
+    all_values = sorted({value for values in positive.values() for value in values})
+    reasons = []
+    temporary_sources = sorted(source for source in source_values if _source_status(statuses, source) == SOURCE_TEMPORARY_FAILURE)
+    if temporary_sources:
+        reasons.append("SOURCE_TEMPORARY_UNAVAILABLE:" + ",".join(temporary_sources))
+    empty_sources = sorted(source for source in source_values if not source_values[source] and _source_status(statuses, source) in {SOURCE_SUCCESS, SOURCE_EMPTY})
+    if positive and (empty_sources or len(positive) > 1 and len({tuple(values) for values in positive.values()}) > 1):
+        reasons.append("SOURCE_ASYMMETRY")
+    if positive and temporary_sources:
+        reasons.append("SOURCE_ASYMMETRY")
+    if not positive:
+        if temporary_sources:
+            reasons.append("RELATIONSHIP_TEMPORARILY_UNAVAILABLE")
+        else:
+            reasons.append("RELATIONSHIP_ABSENT")
+        return {
+            "values": [],
+            "state": "MISSING",
+            "comparison": "TEMPORARY_UNAVAILABLE" if temporary_sources else "MISSING",
+            "reasons": sorted(set(reasons)),
+            "sources": {},
+            "temporary_sources": temporary_sources,
+        }
+    return {
+        "values": all_values,
+        "state": "CONFIRMED",
+        "comparison": "EQUAL" if not reasons else "ASYMMETRIC",
+        "reasons": sorted(set(reasons)),
+        "sources": {source: values for source, values in positive.items()},
+        "temporary_sources": temporary_sources,
+    }
+
+
+def resolve_relationship(source_values, source_statuses=None):
+    """Public deterministic relationship resolver used by focused tests."""
+    return _relationship_observation(source_values, source_statuses)
+
+
+def _fact_values(fact, *names):
+    for name in names:
+        value = fact.get(name)
+        if isinstance(value, (list, tuple, set)):
+            values = normalized(value)
+        else:
+            values = normalized([value]) if value is not None else []
+        if values:
+            return values
+    return []
+
+
+def _fact_source(fact):
+    return str(fact.get("source_system", fact.get("source", "UNKNOWN")) or "UNKNOWN")
+
+
+def _fact_map(record):
+    facts = record.get("technical_facts", [])
+    if isinstance(facts, dict):
+        facts = [facts]
+    facts = list(facts or [])
+    if not facts:
+        for source_key, source_name in (("sra_facts", "NCBI_SRA"), ("ena_facts", "ENA")):
+            values = record.get(source_key, [])
+            if isinstance(values, dict):
+                values = [values]
+            for value in values or []:
+                fact = dict(value)
+                fact.setdefault("source_system", source_name)
+                facts.append(fact)
+    if not facts and any(key in record for key in ("library_strategy", "library_source", "library_selection", "instrument_platform", "instrument_model", "platform")):
+        fact = dict(record)
+        fact.setdefault("source_system", "UNKNOWN")
+        facts.append(fact)
+    result = []
+    for raw in facts:
+        if not isinstance(raw, dict):
+            continue
+        fact = dict(raw)
+        fact["source_system"] = _fact_source(fact)
+        result.append(fact)
+    return result
+
+
+def assess_srx_scope(record):
+    """Classify one SRX from finite technical metadata facts.
+
+    Layout, read length, instrument model, and library-prep differences among
+    otherwise supported short-read RNA-seq facts are not equality requirements.
+    """
+    facts = _fact_map(record or {})
+    if not facts:
+        return {"disposition": "UNRESOLVED", "reason_codes": ["SRX_TECHNICAL_FACTS_MISSING"], "facts": [], "source_conflict": False}
+
+    normalized_facts = []
+    for fact in facts:
+        strategy = _fact_values(fact, "library_strategy", "strategy")
+        source = _fact_values(fact, "library_source", "source")
+        selection = _fact_values(fact, "library_selection", "selection")
+        platform = _fact_values(fact, "instrument_platform", "platform", "instrument_model", "instrument")
+        model = _fact_values(fact, "instrument_model", "instrument")
+        all_text = " ".join(strategy + source + selection + platform + model).lower()
+        long_read = bool(re.search(r"pacbio|sequel|revio|oxford nanopore|minion|promethion|gridion|long[- ]read", all_text))
+        explicit_non_rnaseq = bool(strategy and any(value.upper() not in {"RNA-SEQ", "RNA_SEQ"} for value in strategy))
+        explicit_non_transcriptomic = bool(source and all(value.upper() not in {"TRANSCRIPTOMIC", "TRANSCRIPTOME"} for value in source))
+        unsupported_selection = bool(re.search(r"small[ -]?rna|mirna|micro[- ]?rna|targeted|repertoire|3['’]?|5['’]?|tag", " ".join(selection).lower()))
+        short_read = bool(re.search(r"illumina|nextseq|novaseq|hiseq|miseq|iseq|bgiseq|dnbseq|short[- ]read", all_text))
+        required_missing = not strategy or not source or not platform
+        if long_read or explicit_non_rnaseq or explicit_non_transcriptomic or unsupported_selection:
+            disposition = "OUT_OF_SCOPE"
+        elif not required_missing and short_read and any(value.upper() in {"RNA-SEQ", "RNA_SEQ"} for value in strategy) and any(value.upper() in {"TRANSCRIPTOMIC", "TRANSCRIPTOME"} for value in source):
+            disposition = "IN_SCOPE"
+        else:
+            disposition = "UNRESOLVED"
+        normalized_facts.append({
+            "source_system": _fact_source(fact),
+            "raw_values": {key: fact.get(key, "") for key in ("library_strategy", "library_source", "library_selection", "instrument_platform", "instrument_model", "library_layout") if key in fact},
+            "provenance": fact.get("provenance", {}),
+            "normalized": {"library_strategy": [value.upper() for value in strategy], "library_source": [value.upper() for value in source], "library_selection": [value.upper() for value in selection], "platform": [value.upper() for value in platform]},
+            "disposition": disposition,
+        })
+
+    source_conflict = False
+    for field in ("library_strategy", "library_source"):
+        observed = {tuple(item["normalized"][field]) for item in normalized_facts if item["normalized"][field]}
+        if len(observed) > 1:
+            source_conflict = True
+    dispositions = {item["disposition"] for item in normalized_facts}
+    if source_conflict or {"IN_SCOPE", "OUT_OF_SCOPE"}.issubset(dispositions):
+        return {"disposition": "UNRESOLVED", "reason_codes": ["SRX_TECHNICAL_FACT_CONFLICT"], "facts": normalized_facts, "source_conflict": True}
+    if "IN_SCOPE" in dispositions:
+        return {"disposition": "IN_SCOPE", "reason_codes": ["SRX_IN_SCOPE_CONFIRMED"], "facts": normalized_facts, "source_conflict": False}
+    if dispositions == {"OUT_OF_SCOPE"}:
+        return {"disposition": "OUT_OF_SCOPE", "reason_codes": ["SRX_OUT_OF_SCOPE_CONFIRMED"], "facts": normalized_facts, "source_conflict": False}
+    return {"disposition": "UNRESOLVED", "reason_codes": ["SRX_TECHNICAL_SCOPE_UNRESOLVED"], "facts": normalized_facts, "source_conflict": False}
+
+
+classify_srx_scope = assess_srx_scope
+
+
+def parse_gsm_selection(response, roster, eligible):
+    """Parse only GSM accessions for the single user selection point."""
+    roster_set = set(normalized(roster))
+    eligible_set = set(normalized(eligible))
+    if not eligible_set:
+        raise SelectionError("NO_SELECTABLE_ELIGIBLE_GSM")
+    text = str(response or "").strip().upper()
+    if text in {"Q", "QUIT"}:
+        return {"mode": "QUIT", "selected_gsms": []}
+    if text == "ALL":
+        return {"mode": "ALL", "selected_gsms": sorted(eligible_set)}
+    tokens = [token for token in re.split(r"[\s,]+", text) if token]
+    if not tokens or any(not GSM_RE.fullmatch(token) for token in tokens):
+        raise SelectionError("SELECTION_ACCEPTS_GSM_ACCESSIONS_ONLY")
+    if len(tokens) != len(set(tokens)):
+        raise SelectionError("DUPLICATE_GSM_SELECTION")
+    unknown = sorted(set(tokens) - roster_set)
+    if unknown:
+        raise SelectionError("GSM_NOT_IN_ROSTER:" + ",".join(unknown))
+    ineligible = sorted(set(tokens) - eligible_set)
+    if ineligible:
+        raise SelectionError("GSM_NOT_FINAL_ELIGIBLE:" + ",".join(ineligible))
+    return {"mode": "SUBSET", "selected_gsms": sorted(tokens)}
+
+
+def selection_record_rows(gse, selected_gsms, mode, selection_utc):
+    if mode not in {"ALL", "SUBSET"}:
+        raise ValueError("selection record requires ALL or SUBSET")
+    if not selected_gsms:
+        raise ValueError("selection record cannot be empty")
+    return [{
+        "schema_version": "0.2.0-dev",
+        "gse_accession": gse,
+        "gsm_accession": gsm,
+        "selection_mode": mode,
+        "selection_utc": selection_utc,
+    } for gsm in sorted(set(selected_gsms))]
+
+
+def _final_gsm_state(preliminary, srx_values, srx_results):
+    if preliminary == "NOT_ELIGIBLE":
+        return "NOT_ELIGIBLE", ["ASSAY_NOT_ELIGIBLE"]
+    if preliminary == "REVIEW_REQUIRED":
+        return "REVIEW_REQUIRED", ["GSM_BIOLOGICAL_REVIEW_REQUIRED"]
+    observed = [srx_results.get(srx) for srx in srx_values if srx in srx_results]
+    if any(item.get("scope_disposition") == "UNRESOLVED" for item in observed):
+        return "REVIEW_REQUIRED", ["SRX_SCOPE_UNRESOLVED"]
+    if any(item.get("scope_disposition") == "IN_SCOPE" for item in observed):
+        return "ELIGIBLE", ["TARGET_ASSAY_CONFIRMED"]
+    if observed and all(item.get("scope_disposition") == "OUT_OF_SCOPE" for item in observed):
+        return "NOT_ELIGIBLE", ["ALL_OBSERVED_SRX_OUT_OF_SCOPE"]
+    return preliminary, ["NO_OBSERVED_SRX_RELATIONSHIP"] if not observed else ["SRX_SCOPE_UNRESOLVED"]
+
+
+def reconcile_identity(gse, samples, experiments, selected_gsms=None, selection_mode=None, selection_utc=""):
+    """Reconcile complete GSM facts and per-SRX identity without network I/O."""
     if not re.fullmatch(r"GSE[0-9]+", gse):
         raise ValueError("invalid GSE accession")
 
@@ -43,55 +240,77 @@ def reconcile_identity(gse, samples, experiments):
         gsm = sample["gsm"]
         if not GSM_RE.fullmatch(gsm):
             raise ValueError(f"invalid GSM accession: {gsm}")
-        assay = sample["eligibility"]
-        if assay not in ASSAY_STATES:
-            raise ValueError(f"invalid eligibility state: {assay}")
-        equality, state, reasons, geo_set, sra_set = compare_sets(
-            sample.get("geo_srx", []),
-            sample.get("sra_srx", []),
-            SRX_RE,
-            "GSM_SRX_EVIDENCE_MISSING",
-            "GEO_SRA_SRX_SET_MISMATCH",
-            "INVALID_SRX_ACCESSION",
+        if gsm in gsm_results:
+            raise ValueError(f"duplicate GSM accession: {gsm}")
+        preliminary = sample.get("eligibility", sample.get("preliminary_eligibility", ""))
+        if preliminary not in ASSAY_STATES:
+            raise ValueError(f"invalid eligibility state: {preliminary}")
+        relation = _relationship_observation(
+            {"GEO": sample.get("geo_srx", []), "NCBI_SRA": sample.get("sra_srx", [])},
+            sample.get("source_status", {}),
         )
-        for srx in set(geo_set + sra_set):
-            srx_claims[srx].add(gsm)
+        invalid_srx = [value for value in relation["values"] if not SRX_RE.fullmatch(value)]
+        if invalid_srx:
+            relation["state"] = "CONFLICT"
+            relation["comparison"] = "CONFLICT"
+            relation["reasons"] = sorted(set(relation["reasons"] + ["INVALID_SRX_ACCESSION"]))
+        for srx in relation["values"]:
+            if SRX_RE.fullmatch(srx):
+                srx_claims[srx].add(gsm)
         gsm_results[gsm] = {
-            "state": state,
-            "equality": equality,
-            "reasons": reasons,
-            "geo_srx": geo_set,
-            "sra_srx": sra_set,
-            "eligibility": assay,
+            "state": "MISSING" if not relation["values"] else relation["state"],
+            "equality": relation["comparison"],
+            "reasons": relation["reasons"],
+            "geo_srx": normalized(sample.get("geo_srx", [])),
+            "sra_srx": normalized(sample.get("sra_srx", [])),
+            "observed_srx": relation["values"],
+            "eligibility": preliminary,
+            "preliminary_eligibility": preliminary,
+            "source_observations": relation,
         }
 
     srx_results = {}
     srr_claims = defaultdict(set)
     all_srx = sorted(set(srx_claims) | set(experiments))
     for srx in all_srx:
-        record = experiments.get(srx, {})
-        equality, state, reasons, sra_set, ena_set = compare_sets(
-            record.get("sra_srr", []),
-            record.get("ena_srr", []),
-            SRR_RE,
-            "SRX_SRR_EVIDENCE_MISSING",
-            "SRA_ENA_SRR_SET_MISMATCH",
-            "INVALID_SRR_ACCESSION",
+        record = experiments.get(srx, {}) or {}
+        run_relation = _relationship_observation(
+            {"NCBI_SRA": record.get("sra_srr", []), "ENA": record.get("ena_srr", [])},
+            record.get("source_status", {}),
         )
-        for srr in set(sra_set + ena_set):
-            srr_claims[srr].add(srx)
-        if len(srx_claims.get(srx, set())) > 1:
-            state = "CONFLICT"
-            reasons.append("SRX_MULTIPLE_GSM_PARENTS")
+        invalid_srr = [value for value in run_relation["values"] if not SRR_RE.fullmatch(value)]
+        if invalid_srr:
+            run_relation["state"] = "CONFLICT"
+            run_relation["comparison"] = "CONFLICT"
+            run_relation["reasons"] = sorted(set(run_relation["reasons"] + ["INVALID_SRR_ACCESSION"]))
+        for srr in run_relation["values"]:
+            if SRR_RE.fullmatch(srr):
+                srr_claims[srr].add(srx)
+        scope = assess_srx_scope(record)
+        identity_state = "MISSING" if not run_relation["values"] else run_relation["state"]
+        reasons = list(run_relation["reasons"]) + list(scope["reason_codes"])
+        if scope["source_conflict"]:
+            identity_state = "CONFLICT"
         srx_results[srx] = {
-            "state": state,
-            "equality": equality,
+            "state": identity_state,
+            "equality": run_relation["comparison"],
             "reasons": sorted(set(reasons)),
-            "sra_srr": sra_set,
-            "ena_srr": ena_set,
+            "sra_srr": normalized(record.get("sra_srr", [])),
+            "ena_srr": normalized(record.get("ena_srr", [])),
+            "run_observations": run_relation,
             "availability": dict(record.get("availability", {})),
             "layouts": dict(record.get("layouts", {})),
+            "scope_disposition": scope["disposition"],
+            "scope": scope["disposition"],
+            "scope_reason_codes": scope["reason_codes"],
+            "technical_facts": scope["facts"],
+            "source_conflict": scope["source_conflict"],
         }
+
+    for srx, parents in srx_claims.items():
+        if len(parents) > 1:
+            srx_results[srx]["state"] = "CONFLICT"
+            srx_results[srx]["reasons"] = sorted(set(srx_results[srx]["reasons"] + ["SRX_MULTIPLE_GSM_PARENTS"]))
 
     conflicting_srrs = {srr for srr, parents in srr_claims.items() if len(parents) > 1}
     for srr in conflicting_srrs:
@@ -99,68 +318,97 @@ def reconcile_identity(gse, samples, experiments):
             srx_results[srx]["state"] = "CONFLICT"
             srx_results[srx]["reasons"] = sorted(set(srx_results[srx]["reasons"] + ["SRR_MULTIPLE_SRX_PARENTS"]))
 
-    eligibility_counts = {state: 0 for state in ASSAY_STATES}
-    for sample in samples:
-        eligibility_counts[sample["eligibility"]] += 1
-    if eligibility_counts["REVIEW_REQUIRED"]:
-        eligibility_reasons = ["ELIGIBILITY_REVIEW_REQUIRED"]
-    elif not eligibility_counts["ELIGIBLE"]:
-        eligibility_reasons = ["NO_ELIGIBLE_GSM", "OUTSIDE_SUPPORTED_ASSAY_SCOPE"]
+    for gsm, result in gsm_results.items():
+        if result["state"] == "CONFLICT":
+            final_state, final_reasons = "REVIEW_REQUIRED", ["GSM_IDENTITY_CONFLICT"]
+        else:
+            final_state, final_reasons = _final_gsm_state(result["eligibility"], result["observed_srx"], srx_results)
+        result["eligibility"] = final_state
+        result["final_eligibility"] = final_state
+        result["final_reasons"] = final_reasons
+        result["state"] = "CONFLICT" if any(srx_results[srx]["state"] == "CONFLICT" for srx in result["observed_srx"]) else result["state"]
+
+    final_eligible = sorted(gsm for gsm, result in gsm_results.items() if result["eligibility"] == "ELIGIBLE")
+    roster = sorted(gsm_results)
+    if selected_gsms is None:
+        selected = final_eligible
+        explicit_selection = False
+        selection_mode = ""
     else:
-        eligibility_reasons = []
-    freeze_allowed = not eligibility_reasons
+        selected = normalized(selected_gsms)
+        explicit_selection = True
+        if selection_mode == "QUIT":
+            selected = []
+        elif selection_mode not in {"ALL", "SUBSET", "NONE"}:
+            selection_mode = "ALL" if selected == final_eligible else "SUBSET"
+        if any(gsm not in roster for gsm in selected):
+            raise SelectionError("selected GSM is not in complete roster")
+        if any(gsm not in final_eligible for gsm in selected):
+            raise SelectionError("selected GSM is not final ELIGIBLE")
+    selected_set = set(selected)
 
     manifest = []
     approved = set()
     for sample in sorted(samples, key=lambda item: item["gsm"]):
         gsm = sample["gsm"]
         gsm_result = gsm_results[gsm]
-        srx_values = sorted(set(gsm_result["geo_srx"] + gsm_result["sra_srx"]))
+        srx_values = gsm_result["observed_srx"]
         if not srx_values:
-            manifest.append(_manifest_row(gse, gsm, "", "", gsm_result, None, "UNKNOWN", "", "WITHHELD", gsm_result["reasons"] + eligibility_reasons))
+            approval = "SELECTED_NO_SRR" if gsm in selected_set else "NOT_SELECTED"
+            manifest.append(_manifest_row(gse, gsm, "", "", gsm_result, None, "UNKNOWN", "", approval, gsm in selected_set, gsm_result["final_reasons"]))
             continue
         for srx in srx_values:
             srx_result = srx_results.get(srx)
             srr_values = sorted(set((srx_result or {}).get("sra_srr", []) + (srx_result or {}).get("ena_srr", [])))
+            scope = (srx_result or {}).get("scope_disposition", "UNRESOLVED")
             if not srr_values:
-                reasons = gsm_result["reasons"] + ((srx_result or {}).get("reasons", ["SRX_SRR_EVIDENCE_MISSING"]))
-                manifest.append(_manifest_row(gse, gsm, srx, "", gsm_result, srx_result, "UNKNOWN", "", "WITHHELD", reasons + eligibility_reasons))
+                if gsm_result["eligibility"] == "NOT_ELIGIBLE":
+                    approval = "EXCLUDED"
+                elif gsm in selected_set and scope == "IN_SCOPE":
+                    approval = "SELECTED_NO_SRR"
+                elif gsm not in selected_set:
+                    approval = "NOT_SELECTED"
+                else:
+                    approval = "WITHHELD"
+                reasons = gsm_result["final_reasons"] + list((srx_result or {}).get("reasons", []))
+                manifest.append(_manifest_row(gse, gsm, srx, "", gsm_result, srx_result, "UNKNOWN", "", approval, gsm in selected_set, reasons))
                 continue
             for srr in srr_values:
                 availability = (srx_result or {}).get("availability", {}).get(srr, "UNKNOWN")
                 layout = (srx_result or {}).get("layouts", {}).get(srr, "").strip().upper()
                 if availability not in AVAILABILITY_STATES:
                     raise ValueError(f"invalid availability state: {availability}")
-                reasons = list(gsm_result["reasons"]) + list((srx_result or {}).get("reasons", []))
-                if srr in conflicting_srrs:
-                    reasons.append("SRR_MULTIPLE_SRX_PARENTS")
-                identity_confirmed = (
-                    gsm_result["state"] == "CONFIRMED"
-                    and srx_result is not None
-                    and srx_result["state"] == "CONFIRMED"
-                    and srr not in conflicting_srrs
-                    and SRR_RE.fullmatch(srr)
-                )
+                reasons = list(gsm_result["final_reasons"]) + list((srx_result or {}).get("reasons", []))
+                identity_confirmed = gsm_result["state"] == "CONFIRMED" and srx_result["state"] == "CONFIRMED" and srr not in conflicting_srrs
                 if gsm_result["eligibility"] == "NOT_ELIGIBLE":
                     approval = "EXCLUDED"
                     reasons.append("ASSAY_NOT_ELIGIBLE")
                 elif gsm_result["eligibility"] == "REVIEW_REQUIRED":
                     approval = "WITHHELD"
                     reasons.append("ASSAY_REVIEW_REQUIRED")
-                elif identity_confirmed and freeze_allowed:
+                elif gsm not in selected_set:
+                    approval = "NOT_SELECTED"
+                    reasons.append("GSM_NOT_SELECTED")
+                elif scope == "OUT_OF_SCOPE":
+                    approval = "EXCLUDED"
+                    reasons.append("SRX_OUT_OF_SCOPE")
+                elif scope == "UNRESOLVED":
+                    approval = "WITHHELD"
+                    reasons.append("SRX_SCOPE_UNRESOLVED")
+                elif identity_confirmed:
                     approval = "APPROVED"
                     approved.add(srr)
                 else:
                     approval = "WITHHELD"
-                    if identity_confirmed and not freeze_allowed:
-                        reasons.extend(eligibility_reasons)
-                manifest.append(_manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, layout, approval, reasons))
+                manifest.append(_manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, layout, approval, gsm in selected_set, reasons))
 
     approved_list = sorted(approved)
-    top_level_result = "SUCCESS" if freeze_allowed and approved_list else "STOPPED_FOR_REVIEW"
-    top_level_reasons = list(eligibility_reasons)
-    if freeze_allowed and not approved_list:
-        top_level_reasons.append("APPROVED_SET_EMPTY")
+    selected_identity_conflict = any(row["selection_state"] == "SELECTED" and row["identity_state"] == "CONFLICT" for row in manifest)
+    freeze_allowed = bool(selected_set) and all(gsm_results[gsm]["eligibility"] == "ELIGIBLE" for gsm in selected_set) and not selected_identity_conflict
+    top_level_result = "SUCCESS" if freeze_allowed else "STOPPED_FOR_REVIEW"
+    top_level_reasons = [] if freeze_allowed else (["NO_SELECTED_GSM"] if not selected_set else ["SELECTED_GSM_NOT_ELIGIBLE"])
+    if not selected and final_eligible:
+        top_level_reasons.append("SELECTION_REQUIRED")
     return {
         "gse": gse,
         "gsm_results": gsm_results,
@@ -169,13 +417,19 @@ def reconcile_identity(gse, samples, experiments):
         "conflicting_srrs": sorted(conflicting_srrs),
         "manifest": manifest,
         "approved_srrs": approved_list,
-        "approved_population_frozen": freeze_allowed and bool(approved_list),
+        "approved_population_frozen": freeze_allowed,
+        "selected_population_frozen": freeze_allowed,
+        "selected_gsms": sorted(selected),
+        "final_eligible_gsms": final_eligible,
+        "selection_mode": selection_mode or "",
+        "selection_utc": selection_utc,
+        "explicit_selection": explicit_selection,
         "top_level_result": top_level_result,
         "reason_codes": sorted(set(top_level_reasons)),
     }
 
 
-def _manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, layout, approval, reasons):
+def _manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, layout, approval, selected, reasons):
     srx_state = (srx_result or {}).get("state", "MISSING")
     if gsm_result["state"] == "CONFLICT" or srx_state == "CONFLICT":
         identity_state = "CONFLICT"
@@ -189,12 +443,14 @@ def _manifest_row(gse, gsm, srx, srr, gsm_result, srx_result, availability, layo
         "srx_accession": srx,
         "srr_accession": srr,
         "assay_eligibility": gsm_result["eligibility"],
-        "scope_disposition": "SCOPE_EXCLUDED" if gsm_result["eligibility"] == "NOT_ELIGIBLE" else "UNRESOLVED" if gsm_result["eligibility"] == "REVIEW_REQUIRED" else "IN_SCOPE",
+        "preliminary_eligibility": gsm_result["preliminary_eligibility"],
+        "scope_disposition": (srx_result or {}).get("scope_disposition", "NOT_OBSERVED"),
         "gsm_srx_equality": gsm_result["equality"],
         "sra_ena_srr_equality": (srx_result or {}).get("equality", "MISSING"),
         "identity_state": identity_state,
         "availability_state": availability,
         "library_layout": layout,
+        "selection_state": "SELECTED" if selected else "UNSELECTED",
         "approval_state": approval,
         "reason_codes": ";".join(sorted(set(reason for reason in reasons if reason))),
     }

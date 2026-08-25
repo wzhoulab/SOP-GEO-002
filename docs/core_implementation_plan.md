@@ -1,35 +1,21 @@
-# Core Implementation Plan
+# v0.2 implementation and validation record
 
-The first vertical implementation is limited to:
+The v0.2 path is deliberately an in-place extension of the v0.1 control layer:
 
-```text
-single GSE
-→ complete GSM roster
-→ minimal object-level eligibility
-→ GSE–GSM–SRX–SRR identity graph
-→ frozen approved accession set
-→ fetchngs execution
-→ delivered files
-→ minimal manifests
-```
+1. R/GEOquery obtains the complete SOFT roster and retains every GSM's biological evidence.
+2. Existing metadata-only SRA/ENA clients resolve SRX/SRR relationships and preserve raw technical facts.
+3. `identity_core.py` classifies each observed SRX, aggregates final GSM eligibility, parses the one GSM-only selection, and freezes the selected denominator.
+4. Existing approved-set generation and delivery gates consume only selected, confirmed, in-scope SRR descendants.
+5. `run_summary.py` projects selected population and identity-freeze facts without asserting v0.3 delivery completeness.
 
-Implementation order:
+The implementation does not add a generalized graph/rule/state engine, a second identity authority, an alternate acquisition route, or a temporary public selector interface.
 
-1. Pin and empirically probe exact Nextflow and nf-core/fetchngs versions. Completed for the initial toolchain; see [the toolchain probe](toolchain_probe.md). The observed SRR-set expansion is now guarded by exact-set control-layer reconciliation.
-2. Select one small positive GSE with a clear identity structure.
-3. Perform metadata-only discovery. Completed and validated for `GSE148465`.
-4. Establish the complete GSM roster. Completed with exact-set equality across raw Series IDs, GEOquery GSMs, and raw sample blocks for `GSE148465`.
-5. Implement per-GSM three-state eligibility and complete-roster aggregation. Completed for all-eligible, explicit mixed-assay exclusion, unresolved, and zero-eligible cases; explicit exclusion is not partial delivery.
-6. Resolve and freeze the identity graph. Completed and validated for `GSE148465` with GEO/SRA and SRA/ENA exact-set equality plus a deterministic approved-SRR file and SHA-256.
-7. Pass the approved accession set to fetchngs. Completed for `GSE148465` after checksum, manifest, execution-input, and metadata-only expansion gates.
-8. Reconcile expected, resolved, and delivered identities and files. Completed for four approved SRRs and four single-end FASTQ files, including bytes, MD5, SHA-256, and gzip integrity.
-9. Generate minimal manifests and a machine-derived user Run Summary/README. Completed as the v0.1.0 product surface; only complete formal delivery can report final data ready. The frozen `0.1.0-dev` schema identifier is distinct from product version identity.
-10. Consolidate mixed-assay aggregation and multiple-SRR behavior while deferring generalized partial delivery. R1 completes the scientific/product consolidation; Issue #5 completed the bounded multiple-SRR slice.
+## Offline evidence
 
-This document is an implementation route. Steps not marked completed remain unimplemented.
+Focused tests cover complete-roster ordering, every-GSM assessment, `ALL`/subset/Quit and rejection rules, zero-selectable handling, selected zero-SRR GSMs, multi-SRX/multi-SRR identity, supported technical heterogeneity, in-scope/out-of-scope/unresolved aggregation, relationship-level asymmetry, temporary source failure, true parent conflict, supplementary candidate recognition, approved-set exactness, fetchngs expansion guarding, delivery integrity, and existing Phase-II metadata/controller behavior.
 
-Issue #4 audit corrections add candidate/formal byte verification, observed runtime provenance, typed non-success results, and explicit negative-object records without changing the scientific or identity contracts.
+The live tests remain metadata-only and bounded. They are not the sole regression evidence and do not download FASTQ.
 
-Phase II-A froze and tested the offline one-SRX-to-multiple-SRR slice and maintainer-only metadata boundary. Phase II-B1.3 and B2 subsequently established bounded real GSE18156 metadata and SINGLE-end delivery evidence. The slice's 2–4-run and uniform-layout criteria are not global assay eligibility rules.
+## Deferred
 
-R1 does not establish release readiness. R2 supplies strict trace assurance, per-artifact runinfo completeness, mate-level paired-end reconciliation, mixed-layout accounting, and 3+ SRR synthetic evidence without real reads. Release acceptance additionally requires real PE qualification on the exact candidate tree, independent whole-release review, and governance acceptance. Generalized partial delivery and cross-host support are deferred; Doctor and Methods generation are not part of v0.1; polished installation/interaction UX is deferred to a later pre-v1.0 minor.
+v0.3+ owns delivery-completeness denominators and conclusions, generalized partial/BRS/snapshot/read semantics, and future workflow capabilities. Installer, CI, downstream analysis, and formal release operations remain outside this stage.

@@ -2,7 +2,7 @@
 
 ## Status and boundary
 
-This document freezes the Phase II-A offline contract and metadata-only validation matrix for Issue #5. It does not claim that the complete v0.1 schema or reason-code dictionary is frozen.
+This document retains the Phase II-A offline contract and metadata-only validation matrix for Issue #5. It does not claim that the complete v0.2 schema or reason-code dictionary is frozen.
 
 The validation slice is:
 

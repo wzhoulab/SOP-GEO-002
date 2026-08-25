@@ -22,6 +22,7 @@ def experiment(number, layout="SINGLE"):
         "sra_srr": [f"SRR{number}"], "ena_srr": [f"SRR{number}"],
         "availability": {f"SRR{number}": "FILE_FACTS_PRESENT"},
         "layouts": {f"SRR{number}": layout},
+        "technical_facts": [{"source_system": "ENA", "library_strategy": "RNA-Seq", "library_source": "TRANSCRIPTOMIC", "library_selection": "cDNA", "instrument_model": "Illumina HiSeq 2000", "library_layout": layout}],
     }
 
 
@@ -35,7 +36,7 @@ def write_tsv(path, fields, rows):
 
 def sample_rows(specification):
     return [{
-        "schema_version": "0.1.0-dev", "gse_accession": "GSE1", "gsm_accession": gsm,
+        "schema_version": "0.2.0-dev", "gse_accession": "GSE1", "gsm_accession": gsm,
         "eligibility_state": state, "eligibility_reason_code": code, "eligibility_explanation": explanation,
     } for gsm, state, code, explanation in specification]
 
@@ -59,20 +60,20 @@ mixed = reconcile_identity(
 )
 assert mixed["top_level_result"] == "SUCCESS" and mixed["approved_srrs"] == ["SRR1"]
 excluded = next(row for row in mixed["manifest"] if row["gsm_accession"] == "GSM2")
-assert excluded["approval_state"] == "EXCLUDED" and excluded["scope_disposition"] == "SCOPE_EXCLUDED"
+assert excluded["approval_state"] == "EXCLUDED" and excluded["scope_disposition"] == "IN_SCOPE"
 assert "ASSAY_NOT_ELIGIBLE" in excluded["reason_codes"]
 
-# TEST C: one unresolved GSM blocks the complete approved-population freeze,
-# including otherwise eligible siblings.
+# TEST C: one unresolved GSM is retained, but an explicit eligible GSM subset
+# can freeze without silently selecting the unresolved sibling.
 review = reconcile_identity(
     "GSE1",
     [sample("GSM1", "ELIGIBLE", 1), sample("GSM2", "REVIEW_REQUIRED", 2)],
-    {"SRX1": experiment(1), "SRX2": experiment(2)},
+    {"SRX1": experiment(1), "SRX2": {"sra_srr": ["SRR2"], "ena_srr": ["SRR2"], "technical_facts": [{"library_strategy": "RNA-Seq", "library_source": "TRANSCRIPTOMIC"}]}},
+    selected_gsms=["GSM1"], selection_mode="SUBSET",
 )
-assert review["top_level_result"] == "STOPPED_FOR_REVIEW"
-assert review["approved_population_frozen"] is False and review["approved_srrs"] == []
-assert review["reason_codes"] == ["ELIGIBILITY_REVIEW_REQUIRED"]
-assert all(row["approval_state"] != "APPROVED" for row in review["manifest"])
+assert review["top_level_result"] == "SUCCESS"
+assert review["approved_population_frozen"] is True and review["approved_srrs"] == ["SRR1"]
+assert all(row["approval_state"] != "APPROVED" for row in review["manifest"] if row["gsm_accession"] == "GSM2")
 
 # TEST D: zero eligible is a scientific/product review stop, not FAILURE.
 outside = reconcile_identity(
@@ -82,7 +83,7 @@ outside = reconcile_identity(
 )
 assert outside["top_level_result"] == "STOPPED_FOR_REVIEW"
 assert outside["approved_srrs"] == []
-assert set(outside["reason_codes"]) == {"NO_ELIGIBLE_GSM", "OUTSIDE_SUPPORTED_ASSAY_SCOPE"}
+assert "NO_SELECTED_GSM" in outside["reason_codes"]
 
 
 with tempfile.TemporaryDirectory() as temporary:
@@ -97,7 +98,10 @@ with tempfile.TemporaryDirectory() as temporary:
         ("GSM2", "REVIEW_REQUIRED", "ELIGIBILITY_EVIDENCE_INCOMPLETE", "Short-read evidence is missing."),
     ])
     write_tsv(review_root / "sample_metadata.tsv", list(review_samples[0]), review_samples)
-    write_outputs(review_root, "GSE1", review_samples, review, [], [], "2026-01-01 UTC")
+    review_stop = reconcile_identity(
+        "GSE1", [sample("GSM1", "ELIGIBLE", 1), sample("GSM2", "REVIEW_REQUIRED", 2)],
+        {"SRX1": experiment(1), "SRX2": experiment(2)}, selected_gsms=[], selection_mode="NONE")
+    write_outputs(review_root, "GSE1", review_samples, review_stop, [], [], "2026-01-01 UTC")
     review_identity_summary = read_tsv(review_root / "identity_summary.tsv")[0]
     assert review_identity_summary["top_level_result"] == "STOPPED_FOR_REVIEW"
     assert review_identity_summary["approved_population_frozen"] == "FALSE"
@@ -116,7 +120,7 @@ with tempfile.TemporaryDirectory() as temporary:
     write_tsv(metadata / "sample_metadata.tsv", list(samples[0]), samples)
     identity_fields = ["schema_version", "gse_accession", "retrieval_utc", "gsm_count", "eligible_count", "excluded_count", "review_count", "approved_srr_count", "layout_summary", "expected_fastq_count", "top_level_result", "reason_codes"]
     write_tsv(metadata / "identity_summary.tsv", identity_fields, [{
-        "schema_version": "0.1.0-dev", "gse_accession": "GSE1", "retrieval_utc": "2026-01-01 UTC",
+        "schema_version": "0.2.0-dev", "gse_accession": "GSE1", "retrieval_utc": "2026-01-01 UTC",
         "gsm_count": 2, "eligible_count": 1, "excluded_count": 1, "review_count": 0,
         "approved_srr_count": 1, "layout_summary": "SINGLE=1", "expected_fastq_count": 1,
         "top_level_result": "SUCCESS", "reason_codes": "",
@@ -145,7 +149,7 @@ with tempfile.TemporaryDirectory() as temporary:
     write_tsv(stopped / "sample_metadata.tsv", list(stopped_samples[0]), stopped_samples)
     discovery_fields = ["schema_version", "gse_accession", "retrieval_utc", "final_roster_count", "eligible_count", "not_eligible_count", "review_required_count", "run_result", "reason_codes"]
     write_tsv(stopped / "discovery_summary.tsv", discovery_fields, [{
-        "schema_version": "0.1.0-dev", "gse_accession": "GSE1", "retrieval_utc": "2026-01-02 UTC",
+        "schema_version": "0.2.0-dev", "gse_accession": "GSE1", "retrieval_utc": "2026-01-02 UTC",
         "final_roster_count": 2, "eligible_count": 1, "not_eligible_count": 0, "review_required_count": 1,
         "run_result": "STOPPED_FOR_REVIEW", "reason_codes": "ELIGIBILITY_REVIEW_REQUIRED",
     }])
@@ -162,7 +166,7 @@ with tempfile.TemporaryDirectory() as temporary:
     delivery_manifest = delivery / "09_manifest"
     workflow_fields = ["schema_version", "gse_accession", "run_identifier", "identity_state", "authorization_state", "download_authorized", "download_state", "reconciliation_state", "publication_state", "approved_srr_count", "expected_file_count", "delivered_srr_count", "delivered_file_count", "top_level_result", "reason_codes"]
     write_tsv(delivery_manifest / "workflow_manifest.tsv", workflow_fields, [{
-        "schema_version": "0.1.0-dev", "gse_accession": "GSE1", "run_identifier": "run-success",
+        "schema_version": "0.2.0-dev", "gse_accession": "GSE1", "run_identifier": "run-success",
         "identity_state": "SUCCESS", "authorization_state": "SUCCESS", "download_authorized": "TRUE", "download_state": "SUCCESS", "reconciliation_state": "SUCCESS", "publication_state": "SUCCESS",
         "approved_srr_count": 1, "expected_file_count": 1, "delivered_srr_count": 1, "delivered_file_count": 1,
         "top_level_result": "SUCCESS", "reason_codes": "",

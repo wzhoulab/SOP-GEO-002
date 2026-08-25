@@ -16,7 +16,7 @@ delivered=sorted(row["srr_accession"] for row in access if row["delivery_state"]
 approved=(formal/"09_manifest/approved_srrs.txt").read_text().splitlines()
 assert approved==sorted(set(approved))==pre==full==retained_pre==retained_full==delivered
 with (formal/"09_manifest/artifact_inventory.tsv").open(newline="") as f: artifacts=list(csv.DictReader(f,delimiter="\t"))
-assert all(row["schema_version"]=="0.1.0-dev" for row in artifacts)
+assert all(row["schema_version"]=="0.2.0-dev" for row in artifacts)
 assert "09_manifest/artifact_inventory.tsv" not in {row["relative_path"] for row in artifacts}
 assert [row["relative_path"] for row in artifacts]==sorted(row["relative_path"] for row in artifacts)
 actual_artifacts=sorted(str(path.relative_to(formal)) for path in formal.rglob("*") if path.is_file() and path != formal/"09_manifest/artifact_inventory.tsv")
@@ -41,7 +41,8 @@ for row in fastq:
 for path in formal.rglob("*"):
     lowered=path.name.lower()
     assert not lowered.endswith((".sra",".bam",".cram"))
-    assert "series_matrix" not in lowered and "supplementary" not in lowered
+    if lowered != "supplementary_candidates.tsv":
+        assert "series_matrix" not in lowered and "supplementary" not in lowered
 assert not (formal/"work").exists() and not (formal/".nextflow").exists() and not (formal/"conda-cache").exists()
 with (formal/"09_manifest/workflow_manifest.tsv").open(newline="") as handle: workflow=list(csv.DictReader(handle,delimiter="\t"))[0]
 with (formal/"09_manifest/branch_delivery.tsv").open(newline="") as handle: branches=list(csv.DictReader(handle,delimiter="\t"))

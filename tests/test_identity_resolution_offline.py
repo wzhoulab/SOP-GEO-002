@@ -94,8 +94,8 @@ nodes = build_node_rows("GSE1", mismatch_result, edges)
 by_accession = {row["accession"]: row for row in nodes}
 assert by_accession["SRR1"]["supporting_source"] == "NCBI_SRA"
 assert by_accession["SRR2"]["supporting_source"] == "ENA"
-assert "SRA_ENA_SRR_SET_MISMATCH" in by_accession["SRR1"]["reason_code"]
-assert "SRA_ENA_SRR_SET_MISMATCH" in by_accession["SRR2"]["reason_code"]
+assert all(row["identity_state"] == "CONFIRMED" for row in mismatch_result["manifest"])
+assert all("SOURCE_ASYMMETRY" in row["reason_codes"] for row in mismatch_result["manifest"])
 assert all(row["reason_code"] for row in nodes if row["resolution_state"] in {"CONFLICT", "MISSING"})
 assert all(row["reason_codes"] for row in mismatch_result["manifest"] if row["identity_state"] in {"CONFLICT", "MISSING"})
 

@@ -1,4 +1,4 @@
-"""Pure gates and reconciliation helpers for the v0.1 delivery stage."""
+"""Pure gates and reconciliation helpers retained for the v0.2 delivery integration."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pathlib
 import re
 import urllib.parse
 
-SCHEMA = "0.1.0-dev"
+SCHEMA = "0.2.0-dev"
 SRR_RE = re.compile(r"^SRR[0-9]+$")
 EXPERIMENT_RE = re.compile(r"^[SED]RX[0-9]+$")
 SRR_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])SRR[0-9]+(?![A-Za-z0-9])")

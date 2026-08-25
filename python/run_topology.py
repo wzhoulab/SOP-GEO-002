@@ -37,7 +37,7 @@ def summarize_run_file_facts(facts):
 
 
 def evaluate_delivery_branches(accession_manifest, summaries):
-    """Evaluate cardinality-independent v0.1 delivery branches."""
+    """Evaluate cardinality-independent delivery branches."""
     approved_rows = [row for row in accession_manifest if row.get("approval_state") == "APPROVED"]
     approved_srrs = [row.get("srr_accession", "") for row in approved_rows]
     global_reasons = []

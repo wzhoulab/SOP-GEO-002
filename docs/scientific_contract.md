@@ -1,31 +1,50 @@
-# Scientific Contract
+# SOP-GEO-002 v0.2 Scientific Contract
 
-The following contract is frozen for SOP-GEO-002.
+This document records the active v0.2 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release.
 
-1. User input is exactly one GSE accession. The system is responsible for complete discovery, object-level admission, identity resolution, download orchestration, recording, and delivery.
-2. Admission is evaluated per GSM against four dimensions: RNA assay, bulk, conventional fragmented transcriptome coverage, and short-read sequencing. The allowed eligibility states are exactly `ELIGIBLE`, `NOT_ELIGIBLE`, and `REVIEW_REQUIRED`; absence of exclusion evidence is not positive evidence.
-3. GEO supplies the complete GSM roster and sample semantics. SRA supplies SRX identity and SRX–SRR relationships. ENA supplies accession cross-checks and file facts. fetchngs performs execution-time resolution and download; it does not define the expected identity set.
-4. Assay eligibility, sequencing layout, identity, and public download availability are separate facts. `SINGLE` and `PAIRED` are valid target layouts and may coexist in one eligible GSE. SRR remains the minimum availability and delivery unit, while physical FASTQ count is tracked separately.
-5. The complete relevant GSE/GSM roster is established before approval. A roster with at least one `ELIGIBLE` GSM and no `REVIEW_REQUIRED` GSM may proceed; explicitly `NOT_ELIGIBLE` GSMs remain visible but are excluded before the scientific population freezes. Any `REVIEW_REQUIRED` GSM stops before freeze. A roster with no eligible or unresolved GSM stops as `NO_ELIGIBLE_GSM` / `OUTSIDE_SUPPORTED_ASSAY_SCOPE`, not as a runtime failure.
-6. The download engine is a pinned nf-core/fetchngs plus Nextflow combination. GEO-002 does not build a second ENA/SRA download route and does not rewrite fetchngs internal fallback behavior.
-7. GEO-002 verifies download execution and delivery facts. It does not reclassify technical or scientific completeness from read content and does not provide downstream fitness-for-analysis quality control.
-8. The independent output root is `~/Lab_Project/Public_GEO_RNAseq_FASTQ/<GSE_ID>/`. Directory responsibilities include `00_source/`, `01_metadata/`, `02_fastq/`, `07_reports/`, `08_logs/`, `09_manifest/`, and `README.md`. Machine-readable tables include `workflow_manifest.tsv`, `sample_metadata.tsv`, `accession_manifest.tsv`, `artifact_inventory.tsv`, and `configuration_snapshot.tsv`; every table has a `schema_version`.
-9. Multiple SRRs are delivered separately at SRR granularity. The SOP does not automatically merge, rename, decompress and recompress, trim, filter, correct, index, align, or quantify files.
-10. The only top-level run states are `SUCCESS`, `STOPPED_FOR_REVIEW`, and `FAILURE`. Eligibility, delivery, and review are separate dimensions and must not create additional top-level states.
-11. Scope exclusion is not partial delivery: a `NOT_ELIGIBLE` GSM was never approved or expected. Partial delivery means an eligible, approved, expected GSM/SRX/SRR was not delivered completely. Generalized formal partial delivery is deferred beyond v0.1 and cannot produce `SUCCESS`.
-12. Specific interfaces to future BRS, differential-expression, enrichment, or plotting SOPs are deferred. Current delivery is limited to unmodified raw files, identity, provenance, parameters, versions, status, limitations, and machine-readable records.
+## Population and eligibility
 
-## Boundary conditions
+1. Input is exactly one GSE accession. GEO family SOFT establishes the complete GSM roster before any selection. Every roster GSM receives retained preliminary biological evidence and one of `ELIGIBLE`, `NOT_ELIGIBLE`, or `REVIEW_REQUIRED`.
+2. GEO remains authoritative for GSM biological/sample semantics: bulk context, RNA-seq context, conventional transcript coverage, and source sample metadata. SRA/ENA metadata cannot override unresolved GSM biology.
+3. Final GSM eligibility combines the preliminary GSM assessment with every observed relevant SRX:
+   - biological `NOT_ELIGIBLE` remains not selectable;
+   - at least one `IN_SCOPE` SRX with all other SRXs clearly `OUT_OF_SCOPE` leaves the GSM `ELIGIBLE`;
+   - any relevant `UNRESOLVED` SRX makes the GSM `REVIEW_REQUIRED`;
+   - all observed SRXs `OUT_OF_SCOPE` makes the GSM `NOT_ELIGIBLE`;
+   - no observed SRX does not itself make an otherwise biologically eligible GSM ineligible.
+4. Selection authority is GSM only. The final eligible GSM set is shown after identity/scope resolution. `ALL` means exactly that set; a subset must contain only final eligible GSM accessions; `Q`/`QUIT` does not enter acquisition. Invalid input is rejected without a partial `gsm_selection.tsv`.
+5. `gsm_selection.tsv` is the single canonical selection record. It contains GSE, selected GSM, `ALL`/`SUBSET`, and UTC time only. Selected GSMs remain the v0.2 denominator even when they have no SRX, no SRR, no public file facts, or later acquisition failure.
 
-- `strandedness = UNKNOWN` is not an exclusion reason and must not be represented as unstranded.
-- FFPE material may be admitted when its assay identity satisfies the contract.
-- Multiple SRXs or multiple SRRs are not conflicts by themselves.
-- Missing evidence is not negative evidence.
-- `REVIEW_REQUIRED` is a scientific/product review stop, not `FAILURE`; `NOT_ELIGIBLE` is an exclusion, not `FAILURE`.
-- Metadata `PASS` is not delivery `SUCCESS`, and partial delivery is never `SUCCESS` in v0.1.
-- Explicit exclusions include sc/snRNA-seq, spatial assays, long-read sequencing, small RNA, nascent RNA, repertoire assays, targeted RNA-seq, 3′/5′ tag-counting, and other assays that do not satisfy the four-dimensional contract.
-- The R1 reason surface is intentionally small and actionable; the complete future reason-code dictionary and final schema freeze remain deferred.
+## Identity and technical scope
 
-## Current support and release boundary
+The hierarchy is always:
 
-The accepted reference environment is WSL2/Linux x86_64 with the pinned Conda, Nextflow, and nf-core/fetchngs toolchain. Cross-host, macOS, and native-Windows support are not established. R2 completes paired-end delivery/accounting implementation with offline/synthetic evidence; release acceptance additionally requires real PE formal qualification on the exact candidate tree. A standalone Doctor and Methods generator are not part of v0.1, and polished installation/interaction UX is deferred to a later pre-v1.0 minor. Exact-tree regression, independent whole-release review, and governance acceptance remain required before any release-readiness decision.
+```text
+GSE → GSM → SRX → SRR → FASTQ
+```
+
+GSM is biological, SRX is experiment/library identity, SRR is run identity, and FASTQ is a delivered physical object. No lane, replicate, rerun, mate, or other identity is inferred. One GSM → multiple SRX and one SRX → multiple SRR are valid.
+
+Every observed relevant SRX has exactly one technical scope disposition: `IN_SCOPE`, `OUT_OF_SCOPE`, or `UNRESOLVED`. SRA/ENA technical evidence preserves raw values and provenance. Qualified positive conventional short-read bulk RNA-seq facts support `IN_SCOPE`; explicit different assay/technology facts support `OUT_OF_SCOPE`; missing, ambiguous, or contradictory facts are `UNRESOLVED`. SE/PE, instrument, read length, and supported library-prep heterogeneity do not require equality.
+
+GEO supplies the complete roster and GSM semantics. SRA supplies SRX identity and SRX → SRR relationships. ENA supplies qualified accession cross-checks, technical/file facts, and availability facts. fetchngs resolves execution metadata only and cannot expand the expected set.
+
+## Source proof, asymmetry, and conflict
+
+Identity resolution is relationship-level. One qualified positive proof confirms a relationship. A missing or successful-empty cross-check source is an absence/asymmetry observation, not a conflict. A bounded retry failure is recorded as `TEMPORARY_UNAVAILABLE`; it is never rewritten as archive absence, withdrawal, or conflict. Other sufficient positive proof may allow continuation; without sufficient proof the relationship remains unresolved.
+
+True conflict is fail-closed and requires contradictory qualified positive assertions, such as one SRR with incompatible SRX parents, one SRX with incompatible GSM parents, or incompatible qualified values for the same technical fact. A source asserting an additional edge that another source does not report is not automatically conflict.
+
+`identity_edges.tsv` stores positive relationship assertions only. `identity_evidence.tsv` stores positive, absent/asymmetric, and temporary-unavailable observations. `identity_nodes.tsv`, the manifest, and summaries are derived projections.
+
+## Supplementary candidate awareness
+
+GEO SOFT series/sample supplementary-file fields are scanned case-insensitively for direct `.fastq`, `.fq`, `.fastq.gz`, and `.fq.gz` candidates. Container names such as `.tar` or `.zip` do not imply FASTQ contents. `supplementary_candidates.tsv` retains original field/value, optional GSM association, recognized kind, directly observable compression, `UNKNOWN` size/checksum when not stated by the source, UTC observation, and `DISCOVERY_ONLY` disposition.
+
+Candidates are never downloaded, used as fallback, used for eligibility, added to selected or approved sets, used to infer GSM/SRX/SRR or R1/R2, or used to patch missing descendants.
+
+## Acquisition boundary and v0.3 deferrals
+
+The existing optional acquisition path remains protected: `approved_srrs.txt` contains only selected, confirmed, in-scope descendants; approved, fetchngs execution-resolved, and delivered sets must remain exact; delivery checksum, mate, and publication responsibilities are unchanged. A selected GSM with zero approved SRR remains recorded but does not fabricate execution input.
+
+v0.2 does not produce delivery-completeness denominators or conclusions, partial/BRS/snapshot/read semantics, batch orchestration, downstream analysis, installer/CI work, or formal release artifacts. Those are deferred to v0.3+ or later governed stages.

@@ -16,7 +16,7 @@ from delivery_core import expected_file_facts, parse_resolved_sets, validate_app
 from phase_ii_provenance import compare_file_facts, parse_ena_source_facts, topology_audit_join
 from run_topology import evaluate_delivery_branches, summarize_run_file_facts
 
-SCHEMA = "0.1.0-dev"
+SCHEMA = "0.2.0-dev"
 PASS, STOPPED, FAILURE = "PASS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {PASS: 0, STOPPED: 2, FAILURE: 1}
 FETCHNGS_PROCESS = "NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO"

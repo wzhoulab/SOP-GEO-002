@@ -22,9 +22,19 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from identity_core import GSM_RE, SRR_RE, SRX_RE, approved_bytes, approved_sha256, reconcile_identity
+from identity_core import (
+    GSM_RE,
+    SRR_RE,
+    SRX_RE,
+    SelectionError,
+    approved_bytes,
+    approved_sha256,
+    parse_gsm_selection,
+    reconcile_identity,
+    selection_record_rows,
+)
 
-SCHEMA = "0.1.0-dev"
+SCHEMA = "0.2.0-dev"
 NCBI_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 ENA_BASE = "https://www.ebi.ac.uk/ena/portal/api/filereport"
 ENA_FIELDS = [
@@ -38,7 +48,9 @@ SUMMARY_FIELDS = [
     "gsm_count", "srx_count", "srr_count", "eligible_count", "excluded_count", "review_count",
     "confirmed_identity_count", "conflict_identity_count", "missing_identity_count",
     "file_facts_present_count", "file_facts_absent_count", "availability_unknown_count", "availability_conflict_count",
+    "final_eligible_gsm_count", "selected_gsm_count", "selected_srx_count", "selected_srr_count", "selection_mode", "selection_utc",
     "approved_gsm_count", "approved_srx_count", "approved_srr_count", "approved_population_frozen", "approved_set_sha256",
+    "in_scope_srx_count", "out_of_scope_srx_count", "unresolved_srx_count", "source_asymmetry_count", "temporary_source_failure_count",
     "layout_summary", "expected_fastq_count", "all_geo_sra_srx_sets_equal", "all_sra_ena_srr_sets_equal",
     "top_level_result", "reason_codes", "failure_reason", "r_runtime", "python_runtime", "geoquery_version", "biobase_version",
     "http_library", "xml_library", "csv_library",
@@ -78,7 +90,7 @@ class MetadataClient:
                 wait = self.ncbi_interval - (time.monotonic() - self.last_ncbi_request)
                 if wait > 0:
                     time.sleep(wait)
-            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.1.0 metadata-only"})
+            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.2.0 metadata-only"})
             try:
                 if is_ncbi:
                     self.last_ncbi_request = time.monotonic()
@@ -121,7 +133,7 @@ def save_response(outdir, relative_path, data):
     return path
 
 
-def request_evidence(source_system, query, url, retrieved, relative_path, data, status, record_type="RESPONSE", record_accession="", field_name="response", occurrence=1, raw_value=""):
+def request_evidence(source_system, query, url, retrieved, relative_path, data, status, record_type="RESPONSE", record_accession="", field_name="response", occurrence=1, raw_value="", observation_kind="POSITIVE", observation_note=""):
     return {
         "schema_version": SCHEMA,
         "source_system": source_system,
@@ -137,10 +149,12 @@ def request_evidence(source_system, query, url, retrieved, relative_path, data, 
         "field_name": field_name,
         "occurrence_index": occurrence,
         "raw_value": raw_value,
+        "observation_kind": observation_kind,
+        "observation_note": observation_note,
     }
 
 
-def parse_sra_xml(data, gsm):
+def parse_sra_xml(data, gsm, include_technical=False):
     root = ET.fromstring(data)
     experiments = []
     runs = []
@@ -153,7 +167,15 @@ def parse_sra_xml(data, gsm):
         aliases = [experiment.get("alias") or ""] + geo_values
         if gsm not in aliases:
             continue
-        experiments.append((srx, package_index, experiment.get("alias") or ""))
+        technical = {
+            "source_system": "NCBI_SRA",
+            "library_strategy": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_STRATEGY")),
+            "library_source": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_SOURCE")),
+            "library_selection": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_SELECTION")),
+            "instrument_model": "".join(node.text or "" for node in package.findall(".//PLATFORM/*/INSTRUMENT_MODEL")),
+            "provenance": {"record_type": "EXPERIMENT_PACKAGE", "record_index": package_index},
+        }
+        experiments.append((srx, package_index, experiment.get("alias") or "", technical) if include_technical else (srx, package_index, experiment.get("alias") or ""))
         run_set = package.find("RUN_SET")
         if run_set is not None:
             for run_index, run in enumerate(run_set.findall("RUN"), start=1):
@@ -242,6 +264,27 @@ def ena_availability(rows):
     return states
 
 
+def _observation_row(source_system, query, url, retrieved, record_type, accession, field_name, raw_value, observation_kind, note=""):
+    return request_evidence(
+        source_system, query, url, retrieved, "", b"", "", record_type,
+        accession, field_name, 1, raw_value, observation_kind, note,
+    )
+
+
+def prompt_selection(gse, roster, eligible, input_fn=input, output_fn=print):
+    output_fn("Final ELIGIBLE GSM accessions: " + (" ".join(sorted(eligible)) if eligible else "none"))
+    output_fn("Select ALL, one or more GSM accessions, or Q/QUIT:")
+    while True:
+        try:
+            response = input_fn("GSM selection: ")
+        except EOFError:
+            return {"mode": "QUIT", "selected_gsms": []}
+        try:
+            return parse_gsm_selection(response, roster, eligible)
+        except SelectionError as error:
+            output_fn("Rejected selection: " + str(error))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--gse", required=True)
@@ -264,8 +307,8 @@ def resolve(gse, outdir):
     samples_meta = read_tsv(sample_path)
     geo_evidence = read_tsv(evidence_path)
     discovery = read_tsv(discovery_path)
-    if len(discovery) != 1 or discovery[0].get("run_result") != "SUCCESS":
-        raise RuntimeError("GEO discovery did not pass its exact-set gate")
+    if len(discovery) != 1 or discovery[0].get("run_result") != "SUCCESS" or discovery[0].get("roster_resolution_state", "CONFIRMED") != "CONFIRMED":
+        raise RuntimeError("GEO discovery did not establish a complete, reviewable roster")
     if any(row.get("gse_accession") != gse for row in samples_meta):
         raise RuntimeError("GSE mismatch in sample metadata")
 
@@ -276,6 +319,11 @@ def resolve(gse, outdir):
     sra_srx_by_gsm = defaultdict(list)
     sra_srr_by_srx = defaultdict(list)
     ena_srr_by_srx = defaultdict(list)
+    sra_technical_by_srx = defaultdict(list)
+    ena_technical_by_srx = defaultdict(list)
+    sra_status_by_gsm = {}
+    sra_status_by_srx = defaultdict(lambda: "SUCCESS")
+    ena_status_by_srx = {}
     availability_by_srx = defaultdict(dict)
     layouts_by_srx = defaultdict(lambda: defaultdict(set))
 
@@ -293,7 +341,7 @@ def resolve(gse, outdir):
             "source_url_or_parameters": discovery[0].get("source_url", ""), "retrieval_utc": discovery[0].get("retrieval_utc", ""),
             "raw_response_path": source_relative, "response_sha256": source_sha, "response_bytes": source_file.stat().st_size,
             "http_status": "200", "record_type": "GSM", "record_accession": gsm, "field_name": "!Series_sample_id",
-            "occurrence_index": occurrence, "raw_value": gsm,
+            "occurrence_index": occurrence, "raw_value": gsm, "observation_kind": "POSITIVE", "observation_note": "complete GEO family SOFT roster",
         })
     geo_srx_by_gsm = defaultdict(list)
     relation_rows = [row for row in geo_evidence if row.get("field_name") == "!Sample_relation"]
@@ -310,12 +358,18 @@ def resolve(gse, outdir):
                 "source_url_or_parameters": discovery[0].get("source_url", ""), "retrieval_utc": discovery[0].get("retrieval_utc", ""),
                 "raw_response_path": source_relative, "response_sha256": source_sha, "response_bytes": source_file.stat().st_size,
                 "http_status": "200", "record_type": "SRX", "record_accession": srx, "field_name": row["field_name"],
-                "occurrence_index": row.get("occurrence_index", match_index), "raw_value": value,
+                "occurrence_index": row.get("occurrence_index", match_index), "raw_value": value, "observation_kind": "POSITIVE", "observation_note": "GEO sample relation",
             })
 
     for sample in sorted(samples_meta, key=lambda row: row["gsm_accession"]):
         gsm = sample["gsm_accession"]
-        query, ids, pages = retrieve_all_sra_uids(client, gsm)
+        try:
+            query, ids, pages = retrieve_all_sra_uids(client, gsm)
+            sra_status_by_gsm[gsm] = "SUCCESS"
+        except RuntimeError as error:
+            sra_status_by_gsm[gsm] = "TEMPORARY_UNAVAILABLE"
+            identity_evidence.append(_observation_row("NCBI_SRA", gsm, "", utc_now(), "GSM_SRX_RELATIONSHIP", gsm, "SRA query", str(error), "TEMPORARY_UNAVAILABLE", "bounded retry exhausted"))
+            continue
         global_index = 0
         for page in pages:
             esearch_rel = pathlib.Path("source") / "sra" / f"{gsm}.esearch.page{page['number']:04d}.json"
@@ -330,14 +384,23 @@ def resolve(gse, outdir):
         efetch_params = {"db": "sra", "id": ",".join(ids), "rettype": "full", "retmode": "xml"}
         efetch_url = NCBI_BASE + "/efetch.fcgi?" + urllib.parse.urlencode(efetch_params)
         retrieved = utc_now()
-        xml_data, status = client.get(efetch_url)
+        try:
+            xml_data, status = client.get(efetch_url)
+        except RuntimeError as error:
+            sra_status_by_gsm[gsm] = "TEMPORARY_UNAVAILABLE"
+            identity_evidence.append(_observation_row("NCBI_SRA", gsm, efetch_url, retrieved, "GSM_SRX_RELATIONSHIP", gsm, "EFetch", str(error), "TEMPORARY_UNAVAILABLE", "bounded retry exhausted"))
+            continue
         xml_rel = pathlib.Path("source") / "sra" / f"{gsm}.efetch.xml"
         save_response(outdir, xml_rel, xml_data)
         identity_evidence.append(request_evidence("NCBI_SRA", gsm, efetch_url, retrieved, xml_rel, xml_data, status))
-        experiments, runs = parse_sra_xml(xml_data, gsm)
-        for srx, package_index, alias in experiments:
+        experiments, runs = parse_sra_xml(xml_data, gsm, include_technical=True)
+        for srx, package_index, alias, technical in experiments:
             sra_srx_by_gsm[gsm].append(srx)
             identity_evidence.append(request_evidence("NCBI_SRA", gsm, efetch_url, retrieved, xml_rel, xml_data, status, "SRX", srx, "EXPERIMENT@accession", package_index, srx))
+            sra_technical_by_srx[srx].append(technical)
+            for field_name, raw_value in technical.items():
+                if field_name != "source_system":
+                    identity_evidence.append(request_evidence("NCBI_SRA", srx, efetch_url, retrieved, xml_rel, xml_data, status, "SRX_TECHNICAL", srx, field_name, package_index, raw_value))
             edges.append(edge_row("GSM", gsm, "HAS_EXPERIMENT", "SRX", srx, "NCBI_SRA", xml_rel, f"EXPERIMENT_PACKAGE[{package_index}] alias={alias}", package_index, "SUPPORTED"))
         for run_srx, srr, package_index, run_index in runs:
             sra_srr_by_srx[run_srx].append(srr)
@@ -350,7 +413,13 @@ def resolve(gse, outdir):
         ena_params = {"accession": requested_srx, "result": "read_run", "fields": ",".join(ENA_FIELDS), "format": "tsv", "download": "false"}
         ena_url = ENA_BASE + "?" + urllib.parse.urlencode(ena_params)
         retrieved = utc_now()
-        ena_data, status = client.get(ena_url)
+        try:
+            ena_data, status = client.get(ena_url)
+            ena_status_by_srx[requested_srx] = "SUCCESS"
+        except RuntimeError as error:
+            ena_status_by_srx[requested_srx] = "TEMPORARY_UNAVAILABLE"
+            identity_evidence.append(_observation_row("ENA", requested_srx, ena_url, retrieved, "SRX_SRR_RELATIONSHIP", requested_srx, "read_run", str(error), "TEMPORARY_UNAVAILABLE", "bounded retry exhausted"))
+            continue
         ena_rel = pathlib.Path("source") / "ena" / f"{requested_srx}.read_run.tsv"
         save_response(outdir, ena_rel, ena_data)
         identity_evidence.append(request_evidence("ENA", requested_srx, ena_url, retrieved, ena_rel, ena_data, status))
@@ -360,6 +429,7 @@ def resolve(gse, outdir):
             actual_srx = row.get("experiment_accession", "").strip()
             srr = row.get("run_accession", "").strip()
             ena_srr_by_srx[actual_srx].append(srr)
+            ena_technical_by_srx[actual_srx].append(dict(row, source_system="ENA", provenance={"record_type": "read_run", "record_index": row_index, "requested_srx": requested_srx}))
             availability_by_srx[actual_srx][srr] = row_states.get(srr, "UNKNOWN")
             layout = row.get("library_layout", "").strip().upper()
             if layout:
@@ -368,20 +438,43 @@ def resolve(gse, outdir):
             for field_index, field_name in enumerate(ENA_FIELDS, start=1):
                 identity_evidence.append(request_evidence("ENA", requested_srx, ena_url, retrieved, ena_rel, ena_data, status, "SRR", srr, field_name, f"{row_index}.{field_index}", row.get(field_name, "")))
 
+    for gsm in final_gsms:
+        if not geo_srx_by_gsm[gsm]:
+            identity_evidence.append(_observation_row("GEO", gsm, discovery[0].get("source_url", ""), discovery[0].get("retrieval_utc", ""), "GSM_SRX_RELATIONSHIP", gsm, "!Sample_relation", "", "ABSENT", "successful GEO roster contains no SRX relation"))
+        if not sra_srx_by_gsm[gsm]:
+            kind = "TEMPORARY_UNAVAILABLE" if sra_status_by_gsm.get(gsm) == "TEMPORARY_UNAVAILABLE" else "ABSENT"
+            identity_evidence.append(_observation_row("NCBI_SRA", gsm, "", retrieval_started, "GSM_SRX_RELATIONSHIP", gsm, "SRA experiment", "", kind, "bounded source observation"))
+        for srx in set(geo_srx_by_gsm[gsm] + sra_srx_by_gsm[gsm]):
+            if sra_status_by_gsm.get(gsm) == "TEMPORARY_UNAVAILABLE":
+                sra_status_by_srx[srx] = "TEMPORARY_UNAVAILABLE"
+    for srx in all_srx:
+        if not ena_srr_by_srx[srx]:
+            kind = "TEMPORARY_UNAVAILABLE" if ena_status_by_srx.get(srx) == "TEMPORARY_UNAVAILABLE" else "ABSENT"
+            identity_evidence.append(_observation_row("ENA", srx, "", retrieval_started, "SRX_SRR_RELATIONSHIP", srx, "read_run", "", kind, "bounded source observation"))
+
     samples = []
     for row in samples_meta:
         gsm = row["gsm_accession"]
-        samples.append({"gsm": gsm, "eligibility": row["eligibility_state"], "geo_srx": geo_srx_by_gsm[gsm], "sra_srx": sra_srx_by_gsm[gsm]})
+        samples.append({"gsm": gsm, "eligibility": row["eligibility_state"], "geo_srx": geo_srx_by_gsm[gsm], "sra_srx": sra_srx_by_gsm[gsm], "source_status": {"GEO": "SUCCESS", "NCBI_SRA": sra_status_by_gsm.get(gsm, "SUCCESS")}})
     experiments = {}
     for srx in sorted(set(all_srx) | set(sra_srr_by_srx) | set(ena_srr_by_srx)):
         experiments[srx] = {
             "sra_srr": sra_srr_by_srx[srx],
             "ena_srr": ena_srr_by_srx[srx],
+            "source_status": {"NCBI_SRA": sra_status_by_srx.get(srx, "SUCCESS"), "ENA": ena_status_by_srx.get(srx, "SUCCESS")},
+            "technical_facts": sra_technical_by_srx[srx] + ena_technical_by_srx[srx],
             "availability": availability_by_srx[srx],
             "layouts": {srr: ";".join(sorted(values)) for srr, values in layouts_by_srx[srx].items()},
         }
 
-    result = reconcile_identity(gse, samples, experiments)
+    preliminary_result = reconcile_identity(gse, samples, experiments)
+    if preliminary_result["final_eligible_gsms"]:
+        choice = prompt_selection(gse, final_gsms, preliminary_result["final_eligible_gsms"])
+    else:
+        choice = {"mode": "NONE", "selected_gsms": []}
+        print("No final ELIGIBLE GSM is selectable; no acquisition state was created.", file=sys.stderr)
+    selection_utc = utc_now() if choice["mode"] in {"ALL", "SUBSET"} else ""
+    result = reconcile_identity(gse, samples, experiments, choice["selected_gsms"], choice["mode"], selection_utc)
     write_outputs(outdir, gse, samples_meta, result, edges, identity_evidence, retrieval_started)
     return 0 if result["top_level_result"] == "SUCCESS" else 2
 
@@ -404,11 +497,11 @@ def build_node_rows(gse, result, edges):
         node_sources[(edge["target_object_type"], edge["target_accession"])].add(edge["source_system"])
     sources_for = lambda object_type, accession: ";".join(sorted(node_sources[(object_type, accession)], key=lambda value: (source_order.get(value, 99), value)))
 
-    node_rows = [{"schema_version": SCHEMA, "object_type": "GSE", "accession": gse, "resolution_state": "CONFIRMED", "supporting_source": sources_for("GSE", gse), "reason_code": ""}]
+    node_rows = [{"schema_version": SCHEMA, "object_type": "GSE", "accession": gse, "resolution_state": "CONFIRMED", "eligibility_state": "", "scope_disposition": "", "selection_state": "", "supporting_source": sources_for("GSE", gse), "reason_code": ""}]
     for gsm, record in sorted(result["gsm_results"].items()):
-        node_rows.append({"schema_version": SCHEMA, "object_type": "GSM", "accession": gsm, "resolution_state": record["state"], "supporting_source": sources_for("GSM", gsm), "reason_code": ";".join(record["reasons"])})
+        node_rows.append({"schema_version": SCHEMA, "object_type": "GSM", "accession": gsm, "resolution_state": record["state"], "eligibility_state": record["eligibility"], "scope_disposition": "", "selection_state": "SELECTED" if gsm in result["selected_gsms"] else "UNSELECTED", "supporting_source": sources_for("GSM", gsm), "reason_code": ";".join(sorted(set(record["reasons"] + record.get("final_reasons", []))))})
     for srx, record in sorted(result["srx_results"].items()):
-        node_rows.append({"schema_version": SCHEMA, "object_type": "SRX", "accession": srx, "resolution_state": record["state"], "supporting_source": sources_for("SRX", srx), "reason_code": ";".join(record["reasons"])})
+        node_rows.append({"schema_version": SCHEMA, "object_type": "SRX", "accession": srx, "resolution_state": record["state"], "eligibility_state": "", "scope_disposition": record["scope_disposition"], "selection_state": "SELECTED" if any(row["srx_accession"] == srx and row["selection_state"] == "SELECTED" for row in result["manifest"]) else "UNSELECTED", "supporting_source": sources_for("SRX", srx), "reason_code": ";".join(sorted(set(record["reasons"] + record.get("scope_reason_codes", []))))})
     srrs = sorted(result["srr_claims"])
     for srr in srrs:
         parents = result["srr_claims"][srr]
@@ -419,21 +512,21 @@ def build_node_rows(gse, result, edges):
             reasons.update(result["srx_results"][parent]["reasons"])
         if srr in result["conflicting_srrs"]:
             reasons.add("SRR_MULTIPLE_SRX_PARENTS")
-        node_rows.append({"schema_version": SCHEMA, "object_type": "SRR", "accession": srr, "resolution_state": state, "supporting_source": sources_for("SRR", srr), "reason_code": ";".join(sorted(reasons)) if state != "CONFIRMED" else ""})
+        node_rows.append({"schema_version": SCHEMA, "object_type": "SRR", "accession": srr, "resolution_state": state, "eligibility_state": "", "scope_disposition": "", "selection_state": "SELECTED" if any(row["srr_accession"] == srr and row["selection_state"] == "SELECTED" for row in result["manifest"]) else "UNSELECTED", "supporting_source": sources_for("SRR", srr), "reason_code": ";".join(sorted(reasons)) if state != "CONFIRMED" else ""})
     order = {"GSE": 0, "GSM": 1, "SRX": 2, "SRR": 3}
     return sorted(node_rows, key=lambda row: (order[row["object_type"]], row["accession"]))
 
 
 def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_started):
     approved_hash = ""
-    if result["approved_population_frozen"]:
+    if result["approved_population_frozen"] and result["approved_srrs"]:
         approved_content = approved_bytes(result["approved_srrs"])
         approved_path = outdir / "approved_srrs.txt"
         approved_path.write_bytes(approved_content)
         approved_hash = approved_sha256(result["approved_srrs"])
         (outdir / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n", encoding="ascii", newline="\n")
 
-    manifest_fields = ["schema_version", "gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "scope_disposition", "gsm_srx_equality", "sra_ena_srr_equality", "identity_state", "availability_state", "library_layout", "approval_state", "reason_codes"]
+    manifest_fields = ["schema_version", "gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "preliminary_eligibility", "scope_disposition", "gsm_srx_equality", "sra_ena_srr_equality", "identity_state", "availability_state", "library_layout", "selection_state", "approval_state", "reason_codes"]
     manifest_rows = [dict(row, schema_version=SCHEMA) for row in result["manifest"]]
     write_tsv(outdir / "accession_manifest.tsv", manifest_fields, manifest_rows)
 
@@ -441,18 +534,21 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
     edge_rows = sorted(edges, key=lambda row: tuple(str(row.get(field, "")) for field in edge_fields[1:]))
     write_tsv(outdir / "identity_edges.tsv", edge_fields, edge_rows)
 
-    evidence_fields = ["schema_version", "source_system", "query_accession", "source_url_or_parameters", "retrieval_utc", "raw_response_path", "response_sha256", "response_bytes", "http_status", "record_type", "record_accession", "field_name", "occurrence_index", "raw_value"]
+    evidence_fields = ["schema_version", "source_system", "query_accession", "source_url_or_parameters", "retrieval_utc", "raw_response_path", "response_sha256", "response_bytes", "http_status", "record_type", "record_accession", "field_name", "occurrence_index", "raw_value", "observation_kind", "observation_note"]
     write_tsv(outdir / "identity_evidence.tsv", evidence_fields, evidence)
 
     node_rows = build_node_rows(gse, result, edges)
-    node_fields = ["schema_version", "object_type", "accession", "resolution_state", "supporting_source", "reason_code"]
+    node_fields = ["schema_version", "object_type", "accession", "resolution_state", "eligibility_state", "scope_disposition", "selection_state", "supporting_source", "reason_code"]
     write_tsv(outdir / "identity_nodes.tsv", node_fields, node_rows)
+
+    if result["selection_mode"] in {"ALL", "SUBSET"}:
+        write_tsv(outdir / "gsm_selection.tsv", ["schema_version", "gse_accession", "gsm_accession", "selection_mode", "selection_utc"], selection_record_rows(gse, result["selected_gsms"], result["selection_mode"], result["selection_utc"]))
 
     srrs = sorted(result["srr_claims"])
 
     assay_counts = defaultdict(int)
-    for row in samples_meta:
-        assay_counts[row["eligibility_state"]] += 1
+    for record in result["gsm_results"].values():
+        assay_counts[record["eligibility"]] += 1
     identity_counts = defaultdict(int)
     for row in node_rows:
         if row["object_type"] != "GSE":
@@ -463,6 +559,8 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
             availability_counts[row["availability_state"]] += 1
     gsm_equal = all(record["equality"] == "EQUAL" for record in result["gsm_results"].values())
     srx_equal = all(record["equality"] == "EQUAL" for record in result["srx_results"].values())
+    source_asymmetry_count = sum("SOURCE_ASYMMETRY" in record["reasons"] for record in result["gsm_results"].values()) + sum("SOURCE_ASYMMETRY" in record["reasons"] for record in result["srx_results"].values())
+    temporary_source_failure_count = sum(any(reason.startswith("SOURCE_TEMPORARY_UNAVAILABLE") for reason in record["reasons"]) for record in result["gsm_results"].values()) + sum(any(reason.startswith("SOURCE_TEMPORARY_UNAVAILABLE") for reason in record["reasons"]) for record in result["srx_results"].values())
     approved_rows = [row for row in manifest_rows if row["approval_state"] == "APPROVED"]
     approved_gsms = sorted({row["gsm_accession"] for row in approved_rows})
     approved_srxs = sorted({row["srx_accession"] for row in approved_rows})
@@ -474,14 +572,16 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
     expected_fastq_count = sum(1 if layout == "SINGLE" else 2 for layout in known_layouts) if all(layout in {"SINGLE", "PAIRED"} for layout in known_layouts) else ""
     summary = [{
         "schema_version": SCHEMA, "identity_schema_version": SCHEMA, "gse_accession": gse,
-        "retrieval_utc": retrieval_started, "approved_set_generated_utc": utc_now() if result["approved_population_frozen"] else "",
+        "retrieval_utc": retrieval_started, "approved_set_generated_utc": utc_now() if result["approved_population_frozen"] and result["approved_srrs"] else "",
         "gsm_count": len(result["gsm_results"]), "srx_count": len(result["srx_results"]), "srr_count": len(srrs),
         "eligible_count": assay_counts["ELIGIBLE"], "excluded_count": assay_counts["NOT_ELIGIBLE"], "review_count": assay_counts["REVIEW_REQUIRED"],
         "confirmed_identity_count": identity_counts["CONFIRMED"], "conflict_identity_count": identity_counts["CONFLICT"], "missing_identity_count": identity_counts["MISSING"],
         "file_facts_present_count": availability_counts["FILE_FACTS_PRESENT"], "file_facts_absent_count": availability_counts["FILE_FACTS_ABSENT"],
         "availability_unknown_count": availability_counts["UNKNOWN"], "availability_conflict_count": availability_counts["CONFLICT"],
+        "final_eligible_gsm_count": len(result["final_eligible_gsms"]), "selected_gsm_count": len(result["selected_gsms"]), "selected_srx_count": len({row["srx_accession"] for row in manifest_rows if row["selection_state"] == "SELECTED" and row["scope_disposition"] == "IN_SCOPE" and row["srx_accession"]}), "selected_srr_count": len({row["srr_accession"] for row in manifest_rows if row["selection_state"] == "SELECTED" and row["scope_disposition"] == "IN_SCOPE" and row["approval_state"] == "APPROVED" and row["srr_accession"]}), "selection_mode": result["selection_mode"], "selection_utc": result["selection_utc"],
         "approved_gsm_count": len(approved_gsms), "approved_srx_count": len(approved_srxs),
         "approved_srr_count": len(result["approved_srrs"]), "approved_population_frozen": str(result["approved_population_frozen"]).upper(), "approved_set_sha256": approved_hash,
+        "in_scope_srx_count": sum(record["scope_disposition"] == "IN_SCOPE" for record in result["srx_results"].values()), "out_of_scope_srx_count": sum(record["scope_disposition"] == "OUT_OF_SCOPE" for record in result["srx_results"].values()), "unresolved_srx_count": sum(record["scope_disposition"] == "UNRESOLVED" for record in result["srx_results"].values()), "source_asymmetry_count": source_asymmetry_count, "temporary_source_failure_count": temporary_source_failure_count,
         "layout_summary": layout_summary, "expected_fastq_count": expected_fastq_count,
         "all_geo_sra_srx_sets_equal": str(gsm_equal).upper(), "all_sra_ena_srr_sets_equal": str(srx_equal).upper(),
         "top_level_result": result["top_level_result"], "reason_codes": ";".join(result["reason_codes"]), "failure_reason": "", "r_runtime": os.environ.get("SOP_GEO_002_R_VERSION", "UNKNOWN"),

@@ -16,7 +16,8 @@ runs <- file.path(output_root, c("run1", "run2"))
 for (run in runs) {
   status <- system2(
     command = file.path(R.home("bin"), "Rscript"),
-    args = c(shQuote(file.path(root, "SOP_GEO_002_v0.1.0.R")), "--gse", shQuote(" gse148465 "), "--outdir", shQuote(run)),
+    args = c(shQuote(file.path(root, "SOP_GEO_002_v0.2.0.R")), "--gse", shQuote(" gse148465 "), "--outdir", shQuote(run)),
+    input = "ALL\n",
     stdout = TRUE,
     stderr = TRUE
   )
@@ -54,6 +55,6 @@ stopifnot(
 
 forbidden <- list.files(output_root, recursive = TRUE, full.names = TRUE, all.files = TRUE)
 if (any(grepl("\\.(fastq|fq)(\\.gz)?$|\\.sra$", forbidden, ignore.case = TRUE))) stop("Sequencing file detected")
-if (any(grepl("series_matrix|WeightedCount|suppl", forbidden, ignore.case = TRUE))) stop("Processed matrix or supplementary file detected")
+if (any(grepl("series_matrix|WeightedCount", forbidden, ignore.case = TRUE))) stop("Processed matrix detected")
 
 cat("PASS: GSE148465 live discovery repeated twice with identical roster and eligibility\n")

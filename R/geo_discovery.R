@@ -12,6 +12,17 @@ read_soft_lines <- function(path) {
   readLines(connection, warn = FALSE, encoding = "UTF-8")
 }
 
+recognize_supplementary_candidate <- function(value) {
+  value <- trimws(value)
+  leaf <- basename(sub("[?#].*$", "", value))
+  if (!grepl("\\.(fastq|fq)(\\.gz)?$", leaf, ignore.case = TRUE)) return(NULL)
+  list(
+    original_url_or_name = value,
+    recognized_candidate_kind = if (grepl("\\.fastq", leaf, ignore.case = TRUE)) "FASTQ" else "FQ",
+    compression = if (grepl("\\.gz$", leaf, ignore.case = TRUE)) "GZIP" else "NONE"
+  )
+}
+
 parse_soft <- function(lines, gse_accession) {
   series_values <- sub("^!Series_sample_id[[:space:]]*=[[:space:]]*", "", grep("^!Series_sample_id[[:space:]]*=", lines, value = TRUE))
   series_gsms_raw <- trimws(series_values)
@@ -20,8 +31,28 @@ parse_soft <- function(lines, gse_accession) {
   entity_lines <- grep("^\\^", lines)
   sample_starts <- grep("^\\^SAMPLE[[:space:]]*=[[:space:]]*GSM[0-9]+", lines)
   evidence_rows <- list()
+  supplementary_rows <- list()
   gsm_blocks <- character()
   row_number <- 0L
+
+  add_candidate <- function(value, source_level, gsm, field_name) {
+    value <- trimws(value)
+    candidate <- recognize_supplementary_candidate(value)
+    if (is.null(candidate)) return(invisible(NULL))
+    supplementary_rows[[length(supplementary_rows) + 1L]] <<- data.frame(
+      schema_version = "0.2.0-dev", gse_accession = gse_accession,
+      gsm_accession = gsm, source_level = source_level,
+      original_source_field = field_name, original_url_or_name = value,
+      recognized_candidate_kind = candidate$recognized_candidate_kind, compression = candidate$compression,
+      size = "UNKNOWN", checksum = "UNKNOWN",
+      observation_utc = format(Sys.time(), tz = "UTC", usetz = TRUE),
+      disposition = "DISCOVERY_ONLY", stringsAsFactors = FALSE
+    )
+    invisible(NULL)
+  }
+
+  series_supplementary <- grep("^!Series_supplementary_file[[:space:]]*=", lines, value = TRUE)
+  for (entry in series_supplementary) add_candidate(sub("^[^=]+=[[:space:]]*", "", entry), "series", "", "!Series_supplementary_file")
 
   for (start in sample_starts) {
     gsm <- trimws(sub("^\\^SAMPLE[[:space:]]*=[[:space:]]*", "", lines[start]))
@@ -40,7 +71,7 @@ parse_soft <- function(lines, gse_accession) {
       occurrence[[field_name]] <- current
       row_number <- row_number + 1L
       evidence_rows[[row_number]] <- data.frame(
-        schema_version = "0.1.0-dev",
+        schema_version = "0.2.0-dev",
         gse_accession = gse_accession,
         gsm_accession = gsm,
         field_name = field_name,
@@ -49,6 +80,7 @@ parse_soft <- function(lines, gse_accession) {
         value = value,
         stringsAsFactors = FALSE
       )
+      if (identical(field_name, "!Sample_supplementary_file")) add_candidate(value, "sample", gsm, field_name)
     }
   }
 
@@ -58,7 +90,13 @@ parse_soft <- function(lines, gse_accession) {
     series_gsms = series_gsms,
     block_gsms_raw = gsm_blocks,
     block_gsms = sort(unique(gsm_blocks)),
-    evidence = evidence
+    evidence = evidence,
+    supplementary_candidates = if (length(supplementary_rows)) do.call(rbind, supplementary_rows) else data.frame(
+      schema_version = character(), gse_accession = character(), gsm_accession = character(),
+      source_level = character(), original_source_field = character(), original_url_or_name = character(),
+      recognized_candidate_kind = character(), compression = character(), size = character(), checksum = character(),
+      observation_utc = character(), disposition = character(), stringsAsFactors = FALSE
+    )
   )
 }
 
@@ -97,7 +135,7 @@ make_sample_metadata <- function(evidence, gse_accession, roster, series_summary
     assessment <- assess_eligibility(fields, series_context = series_summary)
     sra_relations <- fields$relation[grepl("(^|[[:space:]])SRA:", fields$relation, ignore.case = TRUE)]
     data.frame(
-      schema_version = "0.1.0-dev",
+      schema_version = "0.2.0-dev",
       gse_accession = gse_accession,
       gsm_accession = gsm,
       title = first_or_empty(fields$title),
@@ -148,6 +186,19 @@ aggregate_gse_eligibility <- function(states, roster_reasons = character()) {
   list(counts = counts, run_result = if (length(reasons)) "STOPPED_FOR_REVIEW" else "SUCCESS", reason_codes = reasons)
 }
 
+resolve_complete_roster <- function(assertions) {
+  qualified <- assertions[vapply(assertions, function(item) isTRUE(item$complete) && identical(item$state, "POSITIVE") && length(item$values), logical(1))]
+  if (!length(qualified)) return(list(state = "UNRESOLVED", roster = character(), asymmetry = FALSE, reason_codes = "COMPLETE_GEO_ROSTER_UNRESOLVED"))
+  sets <- lapply(qualified, function(item) sort(unique(item$values)))
+  contradictory <- length(sets) > 1L && length(unique(vapply(sets, paste, collapse = "|", FUN.VALUE = character(1)))) > 1L
+  absent_or_failed <- any(vapply(assertions, function(item) !isTRUE(item$complete) || !identical(item$state, "POSITIVE"), logical(1)))
+  list(
+    state = if (contradictory) "REVIEW_REQUIRED" else "CONFIRMED",
+    roster = sets[[1L]], asymmetry = absent_or_failed,
+    reason_codes = paste(c(if (absent_or_failed && !contradictory) "GEO_ROSTER_SOURCE_ASYMMETRY" else character(), if (contradictory) "GEO_COMPLETE_ROSTER_CONFLICT" else character()), collapse = ";")
+  )
+}
+
 discover_geo <- function(gse_accession, outdir) {
   require_dependencies()
   if (dir.exists(outdir) && length(list.files(outdir, all.files = TRUE, no.. = TRUE))) {
@@ -158,7 +209,31 @@ discover_geo <- function(gse_accession, outdir) {
   dir.create(source_dir, recursive = TRUE, showWarnings = FALSE)
 
   retrieval_utc <- format(Sys.time(), tz = "UTC", usetz = TRUE)
-  gse <- GEOquery::getGEO(gse_accession, destdir = source_dir, GSEMatrix = FALSE, AnnotGPL = FALSE)
+  geo_query_error <- NULL
+  gse <- tryCatch(
+    GEOquery::getGEO(gse_accession, destdir = source_dir, GSEMatrix = FALSE, AnnotGPL = FALSE),
+    error = function(error) {
+      geo_query_error <<- conditionMessage(error)
+      NULL
+    }
+  )
+  if (!is.null(geo_query_error)) {
+    summary <- data.frame(
+      schema_version = "0.2.0-dev", gse_accession = gse_accession, retrieval_utc = retrieval_utc,
+      source_url = "", source_file = "", series_roster_count = 0L, geoquery_roster_count = 0L,
+      final_roster_count = 0L, series_vs_geoquery_equal = FALSE, geoquery_vs_final_equal = FALSE,
+      series_vs_final_equal = FALSE, roster_resolution_state = "UNRESOLVED", roster_source_asymmetry = FALSE,
+      valid_gsm_accessions = FALSE, no_duplicate_gsms = TRUE, eligible_count = 0L,
+      not_eligible_count = 0L, review_required_count = 0L, run_result = "FAILURE",
+      reason_codes = "GEO_ROSTER_TEMPORARY_UNAVAILABLE", failure_reason = geo_query_error,
+      r_version = as.character(getRversion()), geoquery_version = as.character(utils::packageVersion("GEOquery")),
+      biobase_version = as.character(utils::packageVersion("Biobase")), stringsAsFactors = FALSE
+    )
+    write_tsv(data.frame(schema_version = character(), gse_accession = character(), gsm_accession = character(), field_name = character(), occurrence_index = integer(), record_index = integer(), value = character(), stringsAsFactors = FALSE), file.path(outdir, "metadata_evidence.tsv"))
+    write_tsv(data.frame(schema_version = character(), gse_accession = character(), gsm_accession = character(), source_level = character(), original_source_field = character(), original_url_or_name = character(), recognized_candidate_kind = character(), compression = character(), size = character(), checksum = character(), observation_utc = character(), disposition = character(), stringsAsFactors = FALSE), file.path(outdir, "supplementary_candidates.tsv"))
+    write_tsv(summary, file.path(outdir, "discovery_summary.tsv"))
+    return(invisible(list(summary = summary, sample_metadata = data.frame(), evidence = data.frame())))
+  }
   source_candidates <- list.files(source_dir, pattern = paste0("^", gse_accession, ".*\\.soft\\.gz$"), full.names = TRUE, ignore.case = TRUE)
   if (length(source_candidates) != 1L) stop("Expected exactly one downloaded family SOFT file", call. = FALSE)
   source_file <- normalizePath(source_candidates[1L], mustWork = TRUE)
@@ -172,27 +247,33 @@ discover_geo <- function(gse_accession, outdir) {
   no_duplicates <- length(parsed$series_gsms_raw) == length(unique(parsed$series_gsms_raw)) &&
     length(names(GEOquery::GSMList(gse))) == length(unique(names(GEOquery::GSMList(gse)))) &&
     length(parsed$block_gsms_raw) == length(unique(parsed$block_gsms_raw))
+  roster_resolution <- resolve_complete_roster(list(
+    list(source = "GEO_SOFT", state = if (length(parsed$series_gsms)) "POSITIVE" else "EMPTY", complete = TRUE, values = parsed$series_gsms),
+    list(source = "GEOQUERY", state = if (length(geoquery_gsms)) "POSITIVE" else "EMPTY", complete = length(geoquery_gsms) > 0L, values = geoquery_gsms),
+    list(source = "GEO_SAMPLE_BLOCKS", state = if (length(final_roster)) "POSITIVE" else "EMPTY", complete = TRUE, values = final_roster)
+  ))
   sets_equal <- identical(parsed$series_gsms, geoquery_gsms) && identical(geoquery_gsms, final_roster)
 
   series_summary <- sub("^!Series_summary[[:space:]]*=[[:space:]]*", "", grep("^!Series_summary[[:space:]]*=", lines, value = TRUE))
-  sample_metadata <- if (sets_equal && valid_accessions && no_duplicates) {
+  sample_metadata <- if (valid_accessions && no_duplicates && length(final_roster)) {
     make_sample_metadata(parsed$evidence, gse_accession, final_roster, series_summary)
   } else {
     data.frame()
   }
 
   roster_reasons <- character()
-  if (!sets_equal) roster_reasons <- c(roster_reasons, "GSM_ROSTER_SET_MISMATCH")
+  if (identical(roster_resolution$state, "REVIEW_REQUIRED")) roster_reasons <- c(roster_reasons, "GEO_COMPLETE_ROSTER_CONFLICT")
   if (!valid_accessions) roster_reasons <- c(roster_reasons, "INVALID_GSM_ACCESSION")
   if (!no_duplicates) roster_reasons <- c(roster_reasons, "DUPLICATE_GSM_ROSTER_ENTRY")
-  aggregation <- aggregate_gse_eligibility(sample_metadata$eligibility_state, roster_reasons)
+  if (nzchar(roster_resolution$reason_codes)) roster_reasons <- c(roster_reasons, strsplit(roster_resolution$reason_codes, ";", fixed = TRUE)[[1L]])
+  aggregation <- aggregate_gse_eligibility(if (nrow(sample_metadata)) sample_metadata$eligibility_state else character(), character())
   counts <- aggregation$counts
   reasons <- aggregation$reason_codes
-  run_result <- aggregation$run_result
+  run_result <- if (identical(roster_resolution$state, "CONFIRMED") && valid_accessions && no_duplicates && length(final_roster)) "SUCCESS" else "STOPPED_FOR_REVIEW"
   source_url <- sprintf("https://ftp.ncbi.nlm.nih.gov/geo/series/%snnn/%s/soft/%s_family.soft.gz", substr(gse_accession, 1L, nchar(gse_accession) - 3L), gse_accession, gse_accession)
 
   summary <- data.frame(
-    schema_version = "0.1.0-dev",
+    schema_version = "0.2.0-dev",
     gse_accession = gse_accession,
     retrieval_utc = retrieval_utc,
     source_url = source_url,
@@ -203,13 +284,15 @@ discover_geo <- function(gse_accession, outdir) {
     series_vs_geoquery_equal = identical(parsed$series_gsms, geoquery_gsms),
     geoquery_vs_final_equal = identical(geoquery_gsms, final_roster),
     series_vs_final_equal = identical(parsed$series_gsms, final_roster),
+    roster_resolution_state = roster_resolution$state,
+    roster_source_asymmetry = roster_resolution$asymmetry,
     valid_gsm_accessions = valid_accessions,
     no_duplicate_gsms = no_duplicates,
     eligible_count = counts[["ELIGIBLE"]],
     not_eligible_count = counts[["NOT_ELIGIBLE"]],
     review_required_count = counts[["REVIEW_REQUIRED"]],
     run_result = run_result,
-    reason_codes = paste(reasons, collapse = ";"),
+    reason_codes = paste(sort(unique(c(roster_reasons, if (nrow(sample_metadata)) character() else "COMPLETE_ROSTER_EMPTY"))), collapse = ";"),
     r_version = as.character(getRversion()),
     geoquery_version = as.character(utils::packageVersion("GEOquery")),
     biobase_version = as.character(utils::packageVersion("Biobase")),
@@ -218,6 +301,7 @@ discover_geo <- function(gse_accession, outdir) {
 
   write_tsv(parsed$evidence, file.path(outdir, "metadata_evidence.tsv"))
   if (nrow(sample_metadata)) write_tsv(sample_metadata, file.path(outdir, "sample_metadata.tsv"))
+  write_tsv(parsed$supplementary_candidates, file.path(outdir, "supplementary_candidates.tsv"))
   write_tsv(summary, file.path(outdir, "discovery_summary.tsv"))
 
   invisible(list(summary = summary, sample_metadata = sample_metadata, evidence = parsed$evidence))

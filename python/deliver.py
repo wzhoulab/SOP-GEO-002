@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auditable pinned fetchngs controller for SOP-GEO-002 v0.1."""
+"""Auditable pinned fetchngs controller retained for SOP-GEO-002 v0.2."""
 
 from __future__ import annotations
 
@@ -448,7 +448,7 @@ class DeliveryController:
             copytree_contents(runtime_root/"reports",ctx.candidate/"07_reports")
             shutil.copy2(runtime_root/"full_download_override.config",ctx.candidate/"08_logs/full_download_override.config")
             shutil.copy2(runtime_root/".nextflow.log",ctx.candidate/"08_logs/.nextflow.log")
-            for name in ("sample_metadata.tsv","metadata_evidence.tsv","identity_nodes.tsv","identity_edges.tsv","identity_evidence.tsv","identity_summary.tsv"):
+            for name in ("sample_metadata.tsv","metadata_evidence.tsv","supplementary_candidates.tsv","gsm_selection.tsv","identity_nodes.tsv","identity_edges.tsv","identity_evidence.tsv","identity_summary.tsv"):
                 if (ctx.identity/name).is_file(): shutil.copy2(ctx.identity/name,ctx.candidate/"01_metadata"/name)
             for name in ("approved_srrs.txt","approved_srrs.sha256"): shutil.copy2(ctx.identity/name,ctx.candidate/"09_manifest"/name)
             shutil.copy2(input_path,ctx.candidate/"09_manifest/execution_input.csv")
