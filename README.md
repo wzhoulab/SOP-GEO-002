@@ -4,7 +4,7 @@ SOP-GEO-002 accepts one GSE accession and builds an auditable biological GSM pop
 
 ## Development status
 
-The current development version is `0.3.0` on `dev/v0.3.0`. This stage adds the bounded direct-FTP acquisition path, deterministic expected-artifact freezing, observed-artifact reconciliation, structural/integrity qualification, hierarchical `COMPLETE`/`PARTIAL`/`NONE`/`UNRESOLVED` conclusions, and atomic publication of qualified complete SRR units. It does not authorize a formal release.
+The current development version is `0.4.0` on `dev/v0.4.0`. This stage preserves the v0.3 acquisition/completeness contract and adds conservative producer metadata normalization plus selected-GSM producer-side readiness. It does not implement or authorize a formal SOP-BRS handoff or release.
 
 The accepted reference platform and v0.2 scientific controls remain in force: pinned nf-core/fetchngs and Nextflow, exact approved/preflight/full-run SRR protection, remote MD5/byte/gzip reconciliation, atomic no-clobber publication, and a GSM denominator independent of delivery availability.
 
@@ -29,7 +29,7 @@ Biological selection authority is always GSM. SRX, SRR, FASTQ, titles, rows, fil
 ## User entry
 
 ```bash
-Rscript SOP_GEO_002_v0.3.0.R \
+Rscript SOP_GEO_002_v0.4.0.R \
   --gse GSE148465 \
   --outdir <explicit-empty-output-directory>
 ```
@@ -43,6 +43,8 @@ The output retains the complete roster, all GSM biological evidence, final eligi
 `approved_srrs.txt` is limited to selected, confirmed, in-scope SRR descendants. `supplementary_candidates.tsv` records directly recognized `.fastq`, `.fq`, and directly compressed variants from GEO SOFT fields with `DISCOVERY_ONLY` disposition. Candidates are never downloaded, inferred into identity, used as fallback, or added to any approved/expected set.
 
 For an authorized run, `expected_artifacts.tsv/.sha256` is the frozen pre-acquisition physical-object authority, `artifact_reconciliation.tsv` retains every expected and observed object with qualification dimensions, and `delivery_completeness.tsv` is the single hierarchical delivery-conclusion authority. `run_summary.tsv`, `artifact_inventory.tsv`, and README are projections of those records.
+
+For selected GSMs, `library_metadata.tsv` is the canonical normalized SRX library/technical metadata record and `sample_readiness.tsv` is the only canonical producer-side `BRS_READY` record. `BRS_READY` is limited to `YES`/`NO` with the fixed `SOP_GEO_002_PRODUCER_READINESS_V0.4` profile and deterministic reasons. It is independent of eligibility, identity, acquisition status, and delivery completeness; it is not SOP-BRS intake acceptance.
 
 ## Boundaries
 

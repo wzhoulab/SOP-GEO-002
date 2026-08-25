@@ -33,6 +33,7 @@ from identity_core import (
     reconcile_identity,
     selection_record_rows,
 )
+from v04_readiness import LIBRARY_METADATA_FIELDS, build_library_metadata, write_tsv as write_v04_tsv
 
 SCHEMA = "0.3.0-dev"
 NCBI_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
@@ -40,7 +41,8 @@ ENA_BASE = "https://www.ebi.ac.uk/ena/portal/api/filereport"
 ENA_FIELDS = [
     "run_accession", "experiment_accession", "sample_accession", "study_accession",
     "library_strategy", "library_source", "library_selection", "library_layout",
-    "instrument_platform", "instrument_model", "fastq_ftp", "fastq_md5",
+    "instrument_platform", "instrument_model", "scientific_name", "tax_id",
+    "fastq_ftp", "fastq_md5",
     "fastq_bytes", "first_public", "last_updated",
 ]
 SUMMARY_FIELDS = [
@@ -90,7 +92,7 @@ class MetadataClient:
                 wait = self.ncbi_interval - (time.monotonic() - self.last_ncbi_request)
                 if wait > 0:
                     time.sleep(wait)
-            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.3.0 metadata-only"})
+            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.4.0 metadata-only"})
             try:
                 if is_ncbi:
                     self.last_ncbi_request = time.monotonic()
@@ -175,9 +177,65 @@ def parse_sra_xml(data, gsm, include_technical=False):
             "library_strategy": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_STRATEGY")),
             "library_source": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_SOURCE")),
             "library_selection": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_SELECTION")),
+            "library_layout": "".join(node.tag.split("}")[-1] for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_LAYOUT/*")),
+            "library_prep": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_CONSTRUCTION_PROTOCOL")),
             "instrument_model": "".join(node.text or "" for node in package.findall(".//PLATFORM/*/INSTRUMENT_MODEL")),
             "provenance": {"record_type": "EXPERIMENT_PACKAGE", "record_index": package_index},
         }
+        platform_nodes = package.findall(".//PLATFORM/*")
+        if platform_nodes:
+            technical["instrument_platform"] = platform_nodes[0].tag.split("}")[-1]
+        sample = package.find(".//SAMPLE")
+        if sample is not None:
+            scientific_name = "".join(node.text or "" for node in sample.findall(".//SCIENTIFIC_NAME"))
+            tax_id = "".join(node.text or "" for node in sample.findall(".//TAXON_ID"))
+            if scientific_name:
+                technical["organism"] = scientific_name
+            if tax_id:
+                technical["tax_id"] = tax_id
+            sample_attribute_keys = {
+                "reference": "reference_text", "reference genome": "reference_text",
+                "assembly": "assembly_text", "genome build": "assembly_text",
+                "preservation": "preservation", "ffpe": "ffpe_status",
+                "strandedness": "strandedness", "strand specificity": "strandedness",
+                "umi": "molecular_umi", "molecular umi": "molecular_umi",
+                "molecular barcode": "molecular_umi", "sample index": "sample_index",
+                "cell barcode": "cell_barcode", "adapter": "adapter",
+            }
+            for attribute in sample.findall(".//SAMPLE_ATTRIBUTES/SAMPLE_ATTRIBUTE"):
+                tag = "".join(attribute.findall("TAG")[0].itertext()).strip().lower() if attribute.findall("TAG") else ""
+                value = "".join(attribute.findall("VALUE")[0].itertext()).strip() if attribute.findall("VALUE") else ""
+                target = sample_attribute_keys.get(tag)
+                if target and value:
+                    existing = technical.get(target, "")
+                    technical[target] = ";".join(value for value in (existing, value) if value)
+        spot_lengths = [node.text or "" for node in package.findall(".//RUN_ATTRIBUTES/ATTRIBUTE")
+                        if (node.get("attribute_name") or "").lower() in {"spot_length", "read_length"} and node.text]
+        spot_lengths += [node.text or "" for node in package.findall(".//SPOT_DESCRIPTOR//READ_LEN") if node.text]
+        if spot_lengths:
+            technical["read_length"] = ";".join(sorted(set(spot_lengths)))
+        index_context = []
+        technical_context = []
+        for read_index, read_spec in enumerate(package.findall(".//SPOT_DESCRIPTOR//READ_SPEC"), start=1):
+            values = {child.tag.split("}")[-1].upper(): "".join(child.itertext()).strip()
+                      for child in list(read_spec) if "".join(child.itertext()).strip()}
+            read_class = values.get("READ_CLASS", "")
+            read_type = values.get("READ_TYPE", "")
+            declared_index = values.get("READ_INDEX", "")
+            read_len = values.get("READ_LEN", "")
+            if read_len:
+                technical["read_length"] = ";".join(sorted(set(filter(None, (technical.get("read_length", ""), read_len)))))
+            descriptor = ":".join(part for part in (read_class, read_type) if part)
+            lowered = f"{read_class} {read_type}".lower()
+            if "index" in lowered or "barcode" in lowered:
+                index_role = f"I{int(declared_index) + 1}" if declared_index.isdigit() else "INDEX_UNRESOLVED"
+                index_context.append(f"{index_role}:{descriptor or 'INDEX'}")
+            elif "technical" in lowered:
+                technical_context.append(descriptor or f"READ{read_index}")
+        if index_context:
+            technical["index_read"] = ";".join(sorted(set(index_context)))
+        if technical_context:
+            technical["technical_read"] = ";".join(sorted(set(technical_context)))
         experiments.append((srx, package_index, experiment.get("alias") or "", technical) if include_technical else (srx, package_index, experiment.get("alias") or ""))
         run_set = package.find("RUN_SET")
         if run_set is not None:
@@ -493,7 +551,10 @@ def resolve(gse, outdir):
         print("No final ELIGIBLE GSM is selectable; no acquisition state was created.", file=sys.stderr)
     selection_utc = utc_now() if choice["mode"] in {"ALL", "SUBSET"} else ""
     result = reconcile_identity(gse, samples, experiments, choice["selected_gsms"], choice["mode"], selection_utc)
-    write_outputs(outdir, gse, samples_meta, result, edges, identity_evidence, retrieval_started)
+    write_outputs(outdir, gse, samples_meta, result, edges, identity_evidence, retrieval_started,
+                  geo_evidence=geo_evidence,
+                  sra_technical_by_srx=sra_technical_by_srx,
+                  ena_technical_by_srx=ena_technical_by_srx)
     return 0 if result["top_level_result"] == "SUCCESS" else 2
 
 
@@ -535,7 +596,8 @@ def build_node_rows(gse, result, edges):
     return sorted(node_rows, key=lambda row: (order[row["object_type"]], row["accession"]))
 
 
-def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_started):
+def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_started,
+                  geo_evidence=None, sra_technical_by_srx=None, ena_technical_by_srx=None):
     approved_hash = ""
     if result["approved_population_frozen"] and result["approved_srrs"]:
         approved_content = approved_bytes(result["approved_srrs"])
@@ -561,6 +623,16 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
 
     if result["selection_mode"] in {"ALL", "SUBSET"}:
         write_tsv(outdir / "gsm_selection.tsv", ["schema_version", "gse_accession", "gsm_accession", "selection_mode", "selection_utc"], selection_record_rows(gse, result["selected_gsms"], result["selection_mode"], result["selection_utc"]))
+        library_rows = build_library_metadata(
+            gse,
+            samples_meta,
+            geo_evidence or [],
+            sra_technical_by_srx or {},
+            ena_technical_by_srx or {},
+            evidence,
+            result["manifest"],
+        )
+        write_v04_tsv(outdir / "library_metadata.tsv", LIBRARY_METADATA_FIELDS, library_rows)
 
     srrs = sorted(result["srr_claims"])
 

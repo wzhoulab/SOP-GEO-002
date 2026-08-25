@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auditable pinned fetchngs controller for SOP-GEO-002 v0.3."""
+"""Auditable pinned fetchngs controller with v0.4 readiness projection."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from delivery_core import (RECONCILIATION_FIELDS, SCHEMA, GateError, artifact_re
                            validate_approved, write_execution_input)
 from run_summary import write_run_summary
 from run_topology import delivery_completeness_rows, write_delivery_completeness
+from v04_readiness import build_sample_readiness, write_sample_readiness
 
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
@@ -412,6 +413,11 @@ def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     write_delivery_completeness(
         manifests / "delivery_completeness.tsv",
         completeness_rows)
+    if ctx.authorized and selected_gsms and (ctx.identity / "library_metadata.tsv").is_file():
+        library_rows = read_tsv(ctx.identity / "library_metadata.tsv")
+        readiness_rows = build_sample_readiness(selected_gsms, library_rows, completeness_rows,
+                                                 ctx.expected_rows, evaluated_utc=utc())
+        write_sample_readiness(manifests / "sample_readiness.tsv", readiness_rows)
     complete_row = next((row for row in completeness_rows if row.get("entity_level") == "GSE"), {})
     workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"download_authorized":str(ctx.authorized).upper(),"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":len(ctx.preflight_resolved),"full_resolved_srr_count":len(ctx.full_resolved),"delivered_srr_count":len(complete_srrs),"publication_approved_srr_count":len(publication_srrs),"selected_gsm_count":len(selected_gsms),"expected_artifact_hash":ctx.expected_hash,"delivery_completeness":complete_row.get("completeness", "NOT_EVALUATED"),"acquisition_attempt_count":len(ctx.attempts),"acquisition_attempts_json":json.dumps(ctx.attempts,sort_keys=True,separators=(",",":")),"expected_file_count":len(expected_rows),"delivered_file_count":sum(item.get("state")=="DELIVERED" for item in expected_rows),"expected_bytes":sum(int(item.get("expected_bytes",0) or 0) for item in expected_rows),"delivered_bytes":sum(int(item.get("actual_bytes",0) or 0) for item in expected_rows if item.get("state")=="DELIVERED"),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name}
     write_tsv(manifests/"workflow_manifest.tsv",list(workflow),[workflow])
@@ -538,7 +544,7 @@ class DeliveryController:
             copytree_contents(runtime_root/"reports",ctx.candidate/"07_reports")
             shutil.copy2(runtime_root/"full_download_override.config",ctx.candidate/"08_logs/full_download_override.config")
             shutil.copy2(runtime_root/".nextflow.log",ctx.candidate/"08_logs/.nextflow.log")
-            for name in ("sample_metadata.tsv","metadata_evidence.tsv","supplementary_candidates.tsv","gsm_selection.tsv","identity_nodes.tsv","identity_edges.tsv","identity_evidence.tsv","identity_summary.tsv"):
+            for name in ("sample_metadata.tsv","metadata_evidence.tsv","supplementary_candidates.tsv","gsm_selection.tsv","library_metadata.tsv","identity_nodes.tsv","identity_edges.tsv","identity_evidence.tsv","identity_summary.tsv"):
                 if (ctx.identity/name).is_file(): shutil.copy2(ctx.identity/name,ctx.candidate/"01_metadata"/name)
             for name in ("approved_srrs.txt","approved_srrs.sha256"): shutil.copy2(ctx.identity/name,ctx.candidate/"09_manifest"/name)
             for name in ("expected_artifacts.tsv", "expected_artifacts.sha256"):
@@ -615,7 +621,7 @@ class DeliveryController:
             (ctx.candidate / name).mkdir(parents=True, exist_ok=True)
         if (ctx.identity / "source").is_dir():
             copytree_contents(ctx.identity / "source", ctx.candidate / "00_source/identity")
-        for name in ("sample_metadata.tsv", "metadata_evidence.tsv", "supplementary_candidates.tsv", "gsm_selection.tsv",
+        for name in ("sample_metadata.tsv", "metadata_evidence.tsv", "supplementary_candidates.tsv", "gsm_selection.tsv", "library_metadata.tsv",
                      "identity_nodes.tsv", "identity_edges.tsv", "identity_evidence.tsv", "identity_summary.tsv", "accession_manifest.tsv"):
             source = ctx.identity / name
             if source.is_file(): shutil.copy2(source, ctx.candidate / "01_metadata" / name)

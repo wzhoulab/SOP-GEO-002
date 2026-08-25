@@ -6,9 +6,10 @@ from __future__ import annotations
 import argparse
 import csv
 import pathlib
+from collections import Counter
 
-SCHEMA = "0.3.0-dev"
-PRODUCT_VERSION = "0.3.0"
+SCHEMA = "0.4.0-dev"
+PRODUCT_VERSION = "0.4.0"
 ELIGIBILITY_STATES = ("ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED")
 SUMMARY_FIELDS = [
     "schema_version", "gse_accession", "sop_version", "run_identifier", "run_mode",
@@ -20,6 +21,8 @@ SUMMARY_FIELDS = [
     "delivery_completeness", "expected_artifact_hash", "complete_selected_gsm_count",
     "partial_selected_gsm_count", "none_selected_gsm_count", "unresolved_selected_gsm_count",
     "published_complete_srr_count", "withheld_srr_count", "analysis_fastq_ready",
+    "producer_readiness_profile", "selected_brs_ready_count", "selected_brs_not_ready_count",
+    "producer_readiness_reason_codes",
     "final_data_ready", "formal_project_published", "formal_project_location",
 ]
 
@@ -116,6 +119,28 @@ def layout_facts(approved_rows):
     return summary, expected
 
 
+def readiness_facts(root):
+    """Read the canonical sample readiness projection without recomputing it."""
+    path = pathlib.Path(root) / "09_manifest" / "sample_readiness.tsv"
+    if not path.is_file():
+        return {"profile": "", "yes": 0, "no": 0, "reasons": ""}
+    rows = read_tsv(path)
+    if len({row.get("gsm_accession", "") for row in rows}) != len(rows):
+        raise ValueError("sample readiness contains duplicate GSM rows")
+    if any(row.get("brs_ready") not in {"YES", "NO"} for row in rows):
+        raise ValueError("sample readiness contains an invalid BRS_READY value")
+    profiles = {row.get("readiness_profile", "") for row in rows}
+    if len(profiles) > 1:
+        raise ValueError("sample readiness contains multiple profiles")
+    counts = Counter(code for row in rows for code in row.get("reason_codes", "").split(";") if code and code != "NONE")
+    return {
+        "profile": next(iter(profiles), ""),
+        "yes": sum(row.get("brs_ready") == "YES" for row in rows),
+        "no": sum(row.get("brs_ready") == "NO" for row in rows),
+        "reasons": ";".join(f"{code}={counts[code]}" for code in sorted(counts)),
+    }
+
+
 def render_readme(summary, objects):
     lines = [
         f"# {summary['gse_accession']} SOP-GEO-002 Run Summary", "",
@@ -151,6 +176,12 @@ def render_readme(summary, objects):
         f"- Delivered FASTQ / expected FASTQ: {summary['delivered_fastq_count']} / {summary['expected_fastq_count'] or 'not yet known'}", "",
         f"- Delivery completeness: {summary['delivery_completeness']}",
         f"- Analysis FASTQ ready: {summary['analysis_fastq_ready']}", "",
+        "## Producer-side downstream readiness", "",
+        f"- Readiness profile: {summary['producer_readiness_profile'] or 'not evaluated'}",
+        f"- BRS_READY YES: {summary['selected_brs_ready_count']}",
+        f"- BRS_READY NO: {summary['selected_brs_not_ready_count']}",
+        f"- Readiness reasons: {summary['producer_readiness_reason_codes'] or 'none'}",
+        "- BRS_READY is a GEO-002 producer-side conclusion, not formal SOP-BRS intake acceptance.", "",
         "## Control states", "",
         f"- Identity reconciliation: {summary['identity_reconciliation_state']}",
         f"- Read authorization: {summary['authorization_state']} (download authorized: {summary['download_authorized']})",
@@ -309,6 +340,7 @@ def build_summary(root, identity_root=None):
                       "COMPLETE" if completeness == "COMPLETE" else
                       "PARTIAL" if completeness == "PARTIAL" else
                       "NO" if completeness == "NONE" else "UNRESOLVED")
+    readiness = readiness_facts(root) if mode == "AUTHORIZED_DELIVERY" else {"profile": "", "yes": 0, "no": 0, "reasons": ""}
 
     affected = [item["gsm"] for item in objects]
     if mode == "AUTHORIZED_DELIVERY":
@@ -335,6 +367,10 @@ def build_summary(root, identity_root=None):
         "none_selected_gsm_count": none_gsms, "unresolved_selected_gsm_count": unresolved_gsms,
         "published_complete_srr_count": published_srrs, "withheld_srr_count": withheld_srrs,
         "analysis_fastq_ready": analysis_ready,
+        "producer_readiness_profile": readiness["profile"],
+        "selected_brs_ready_count": readiness["yes"],
+        "selected_brs_not_ready_count": readiness["no"],
+        "producer_readiness_reason_codes": readiness["reasons"],
         "final_data_ready": "YES" if final_ready else "NO", "formal_project_published": "YES" if final_ready else "NO",
         "formal_project_location": str(root) if final_ready else "",
     }

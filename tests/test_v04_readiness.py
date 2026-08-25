@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Focused offline tests for the v0.4 producer metadata/readiness records."""
+
+from __future__ import annotations
+
+import csv
+import pathlib
+import tempfile
+
+from v04_readiness import (
+    LIBRARY_METADATA_FIELDS,
+    READINESS_FIELDS,
+    READINESS_PROFILE,
+    build_library_metadata,
+    build_sample_readiness,
+    write_sample_readiness,
+)
+
+
+def manifest(rows):
+    return [
+        {
+            "gse_accession": "GSE1", "gsm_accession": gsm, "srx_accession": srx,
+            "srr_accession": srr, "selection_state": "SELECTED",
+            "scope_disposition": "IN_SCOPE", "library_layout": layout,
+        }
+        for gsm, srx, srr, layout in rows
+    ]
+
+
+def facts(srr="SRR1", organism="Homo sapiens", tax_id="9606", layout="SINGLE", **extra):
+    value = {
+        "source_system": "NCBI_SRA", "library_strategy": "RNA-Seq",
+        "library_source": "TRANSCRIPTOMIC", "library_selection": "cDNA",
+        "instrument_model": "Illumina NovaSeq", "organism": organism,
+        "tax_id": tax_id, "library_layout": layout,
+        "provenance": {"record_type": "EXPERIMENT_PACKAGE", "record_index": 1},
+    }
+    value.update(extra)
+    return [value]
+
+
+def build(rows, geo=None, sra=None):
+    geo = geo or [{"gsm_accession": rows[0][0], "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"}]
+    sra = sra or {rows[0][1]: facts()}
+    return build_library_metadata(
+        "GSE1",
+        [{"gsm_accession": gsm, "organism": "Homo sapiens", "tax_id": "9606"} for gsm, *_ in rows],
+        geo,
+        sra,
+        {},
+        [],
+        manifest(rows),
+    )
+
+
+def completeness(gsm, state="COMPLETE"):
+    return [{
+        "entity_level": "GSM", "entity_accession": gsm,
+        "parent_gse_accession": "GSE1", "completeness": state,
+    }, {
+        "entity_level": "GSE", "entity_accession": "GSE1",
+        "parent_gse_accession": "", "completeness": state,
+    }]
+
+
+def test_single_complete_and_missing_optional_facts():
+    rows = build([("GSM1", "SRX1", "SRR1", "SINGLE")])
+    assert len(rows) == 1
+    row = rows[0]
+    assert set(row) == set(LIBRARY_METADATA_FIELDS)
+    assert row["reference_context_status"] == "RESOLVED"
+    assert row["declared_analysis_layout"] == "SINGLE"
+    assert row["analysis_read_roles"] == "SINGLE"
+    assert row["strandedness"] == "UNKNOWN"
+    assert row["molecular_umi_status"] == "NOT_REPORTED"
+    readiness = build_sample_readiness(["GSM1"], rows, completeness("GSM1"), [{"gsm_accession": "GSM1", "artifact_role": "SINGLE"}])
+    assert readiness[0]["brs_ready"] == "YES"
+    assert readiness[0]["reason_codes"] == "NONE"
+    assert readiness[0]["readiness_profile"] == READINESS_PROFILE
+
+
+def test_resolved_umi_and_pe_roles():
+    rows = build(
+        [("GSM1", "SRX1", "SRR1", "PAIRED")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "molecular UMI: R1 8bp", "occurrence_index": "2"},
+        ],
+        sra={"SRX1": facts(layout="PAIRED")},
+    )
+    assert rows[0]["analysis_read_roles"] == "R1;R2"
+    assert rows[0]["molecular_umi_status"] == "PRESENT_RESOLVED"
+    readiness = build_sample_readiness(["GSM1"], rows, completeness("GSM1"), [
+        {"gsm_accession": "GSM1", "artifact_role": "R1"},
+        {"gsm_accession": "GSM1", "artifact_role": "R2"},
+    ])
+    assert readiness[0]["brs_ready"] == "YES"
+
+
+def test_unresolved_umi_and_organism_conflict_block_only_readiness():
+    umi_rows = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "molecular UMI: present", "occurrence_index": "2"},
+        ],
+    )
+    readiness = build_sample_readiness(["GSM1"], umi_rows, completeness("GSM1"), [{"gsm_accession": "GSM1", "artifact_role": "SINGLE"}])
+    assert readiness[0]["brs_ready"] == "NO"
+    assert "MOLECULAR_UMI_STRUCTURE_UNRESOLVED" in readiness[0]["reason_codes"]
+
+    conflict = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "organism: Mus musculus", "occurrence_index": "2"},
+        ],
+    )
+    assert conflict[0]["reference_context_status"] == "CONFLICT"
+    conflict_readiness = build_sample_readiness(["GSM1"], conflict, completeness("GSM1"), [{"gsm_accession": "GSM1", "artifact_role": "SINGLE"}])
+    assert conflict_readiness[0]["brs_ready"] == "NO"
+    assert "ORGANISM_CONTEXT_CONFLICT" in conflict_readiness[0]["reason_codes"]
+
+
+def test_multi_srx_and_unsupported_analysis_roles():
+    rows = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE"), ("GSM1", "SRX2", "SRR2", "SINGLE")],
+        sra={"SRX1": facts(srr="SRR1"), "SRX2": facts(srr="SRR2", analysis_read_roles="R1;R2;R3")},
+    )
+    assert [(row["gsm_accession"], row["srx_accession"]) for row in rows] == [("GSM1", "SRX1"), ("GSM1", "SRX2")]
+    assert rows[1]["analysis_read_structure_status"] == "UNSUPPORTED"
+    readiness = build_sample_readiness(["GSM1"], rows, completeness("GSM1"), [{"gsm_accession": "GSM1", "artifact_role": "SINGLE"}])
+    assert readiness[0]["brs_ready"] == "NO"
+    assert "UNSUPPORTED_ANALYSIS_READ_STRUCTURE" in readiness[0]["reason_codes"]
+
+
+def test_delivery_is_orthogonal_and_non_selected_is_excluded():
+    rows = build([("GSM1", "SRX1", "SRR1", "SINGLE")])
+    partial = build_sample_readiness(["GSM1"], rows, completeness("GSM1", "PARTIAL"), [])
+    assert partial[0]["brs_ready"] == "NO"
+    assert partial[0]["delivery_completeness"] == "PARTIAL"
+    assert "DELIVERY_NOT_COMPLETE" in partial[0]["reason_codes"]
+    assert build_sample_readiness(["GSM2"], rows, completeness("GSM2"), [])[0]["gsm_accession"] == "GSM2"
+    with tempfile.TemporaryDirectory() as directory:
+        path = pathlib.Path(directory) / "sample_readiness.tsv"
+        write_sample_readiness(path, partial)
+        with path.open(encoding="utf-8", newline="") as handle:
+            saved = list(csv.DictReader(handle, delimiter="\t"))
+        assert list(saved[0]) == READINESS_FIELDS
+        assert saved[0]["brs_ready"] == "NO"
+
+
+def test_mixed_organism_source_failure_and_barcode_categories():
+    geo = [
+        {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+        {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "sample index: i7", "occurrence_index": "2"},
+        {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "cell barcode: CB", "occurrence_index": "3"},
+        {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "adapter: context only", "occurrence_index": "4"},
+    ]
+    rows = build([("GSM1", "SRX1", "SRR1", "SINGLE")], geo=geo)
+    assert rows[0]["sample_index_context"] == "i7"
+    assert rows[0]["cell_barcode_context"] == "CB"
+    assert rows[0]["adapter_context"] == "context only"
+    assert rows[0]["molecular_umi_status"] == "NOT_REPORTED"
+
+    mixed = build_library_metadata(
+        "GSE1", [{"gsm_accession": "GSM1", "organism": "", "tax_id": ""}], geo_evidence=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "organism: Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "organism: Mus musculus", "occurrence_index": "2"},
+        ], sra_facts_by_srx={"SRX1": facts(organism="", tax_id="")}, ena_facts_by_srx={}, identity_evidence=[],
+        manifest_rows=manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+    )
+    assert mixed[0]["reference_context_status"] == "MIXED_UNRESOLVED"
+    assert "MIXED_ORGANISM_STRATEGY_UNRESOLVED" in mixed[0]["reason_codes"]
+
+    failed = build_library_metadata(
+        "GSE1", [{"gsm_accession": "GSM1", "organism": "", "tax_id": ""}], [],
+        {}, {},
+        [{"record_accession": "SRX1", "observation_kind": "TEMPORARY_UNAVAILABLE"}],
+        manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+    )
+    readiness = build_sample_readiness(["GSM1"], failed, completeness("GSM1"), [{"gsm_accession": "GSM1", "srx_accession": "SRX1", "artifact_role": "SINGLE"}])
+    assert readiness[0]["brs_ready"] == "NO"
+    assert "SOURCE_FAILURE_PREVENTS_READINESS_RESOLUTION" in readiness[0]["reason_codes"]
+
+    sufficient = build_library_metadata(
+        "GSE1", [{"gsm_accession": "GSM1", "organism": "Homo sapiens", "tax_id": "9606"}], geo,
+        {"SRX1": facts()}, {},
+        [{"record_accession": "SRX1", "observation_kind": "TEMPORARY_UNAVAILABLE"}],
+        manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+    )
+    sufficient_readiness = build_sample_readiness(["GSM1"], sufficient, completeness("GSM1"), [{"gsm_accession": "GSM1", "srx_accession": "SRX1", "artifact_role": "SINGLE"}])
+    assert sufficient_readiness[0]["brs_ready"] == "YES"
+
+
+def test_expected_roles_must_match_declared_structure():
+    rows = build([("GSM1", "SRX1", "SRR1", "PAIRED")], sra={"SRX1": facts(layout="PAIRED")})
+    readiness = build_sample_readiness(["GSM1"], rows, completeness("GSM1"), [
+        {"gsm_accession": "GSM1", "srx_accession": "SRX1", "artifact_role": "SINGLE"},
+    ])
+    assert readiness[0]["brs_ready"] == "NO"
+    assert "ANALYSIS_FASTQ_ROLE_INCOMPLETE" in readiness[0]["reason_codes"]
+
+
+test_single_complete_and_missing_optional_facts()
+test_resolved_umi_and_pe_roles()
+test_unresolved_umi_and_organism_conflict_block_only_readiness()
+test_multi_srx_and_unsupported_analysis_roles()
+test_delivery_is_orthogonal_and_non_selected_is_excluded()
+test_mixed_organism_source_failure_and_barcode_categories()
+test_expected_roles_must_match_declared_structure()
+print("PASS: v0.4 producer metadata and readiness contract")

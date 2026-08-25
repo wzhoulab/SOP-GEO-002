@@ -51,3 +51,10 @@ Nextflow `25.10.7` and nf-core/fetchngs `1.12.0` at commit `8ec2d934f9301c818d96
 ## Deferred decisions
 
 The complete cross-host runtime environment, generalized snapshot/state frameworks, BRS, and full reason-code dictionary remain deferred. v0.3 is limited to direct FTP `.fastq.gz`, supported SE/PE, expected-artifact freeze, structural/integrity qualification, and auditable COMPLETE/PARTIAL/NONE/UNRESOLVED publication. The current reference platform is WSL2/Linux x86_64. Doctor, Methods generation, installer/product-lifecycle work, downstream analysis, and polished final UX remain deferred. Exact-tree regression, independent whole-release review, and governance acceptance remain separate from product version identity.
+
+## v0.4 producer metadata decisions
+
+- v0.4 adds only two canonical records: `library_metadata.tsv` (selected GSM + confirmed in-scope SRX rows) and `sample_readiness.tsv` (selected GSM rows and the sole `BRS_READY` authority). No `read_structure.tsv`, BRS schema, schema registry, or generalized state engine is introduced.
+- `metadata_evidence.tsv` and `identity_evidence.tsv` remain original/source evidence authorities. `expected_artifacts.tsv` and `delivery_completeness.tsv` retain their v0.3 authorities. `run_summary.tsv`, README, and `artifact_inventory.tsv` remain projections.
+- Producer readiness is `SOP_GEO_002_PRODUCER_READINESS_V0.4` and is orthogonal to eligibility, identity, acquisition, and delivery completeness. `BRS_READY=NO` cannot alter an existing v0.2/v0.3 conclusion or prevent qualified FASTQ publication.
+- Normalization is conservative: explicit facts are retained with evidence references; missing, unreported, source failure, and positive conflict are not collapsed. No facts are inferred from filenames, library-kit names, platform conventions, or sequences.

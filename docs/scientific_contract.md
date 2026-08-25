@@ -1,6 +1,6 @@
-# SOP-GEO-002 v0.3 Scientific Contract
+# SOP-GEO-002 v0.4 Scientific Contract
 
-This document records the active v0.3 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release.
+This document records the active v0.4 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release. The v0.2 population/identity and v0.3 acquisition/completeness contracts remain frozen.
 
 ## Population and eligibility
 
@@ -48,3 +48,11 @@ Candidates are never downloaded, used as fallback, used for eligibility, added t
 The optional acquisition path supports only public direct archive `.fastq.gz` through the pinned fetchngs FTP route. `expected_artifacts.tsv/.sha256` freezes one `SINGLE` object or `R1`+`R2` per approved SRR before acquisition. `artifact_reconciliation.tsv` retains every expected, missing, extra, and ambiguous object; `delivery_completeness.tsv` independently aggregates SRR, GSM, and GSE conclusions. Approved, fetchngs execution-resolved, preflight, and full-run SRR sets remain exact. A selected GSM with zero approved SRR remains recorded and can publish metadata-only `NONE` only with conclusive absence; it never fabricates execution input.
 
 SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, snapshot/state frameworks, batch orchestration, downstream analysis, installer/CI work, and formal release artifacts remain deferred to later governed stages.
+
+## Producer metadata and readiness
+
+v0.4 preserves explicit deposited organism/taxon, reference context, library, instrument, read-structure, preservation, barcode, adapter, and UMI facts without sequence inspection or scientific inference from filenames, kit names, platform conventions, or FASTQ content. Missing, unreported, source-failure, and positive-conflict observations remain distinct. Strandedness uses `FORWARD`, `REVERSE`, `UNSTRANDED`, `UNKNOWN`, or `CONFLICT`; `UNKNOWN` is not `UNSTRANDED`.
+
+`library_metadata.tsv` contains one normalized row per selected GSM and confirmed in-scope SRX. `sample_readiness.tsv` contains one row per selected GSM and is the sole canonical authority for `BRS_READY`. Its fixed profile is `SOP_GEO_002_PRODUCER_READINESS_V0.4`; `BRS_READY` is only `YES` or `NO` with deterministic reasons. A selected GSM is `YES` only when its delivery completeness is `COMPLETE`, its organism/reference context is resolved, every in-scope SRX has supported analysis-read structure, all required analysis FASTQ roles are qualified, and any explicitly present molecular UMI is structurally resolved.
+
+Exact assembly, strandedness, library-prep details, instrument, FFPE/preservation, read length, adapter context, and unreported UMI do not independently block readiness. Explicit unresolved molecular UMI, missing/conflicting organism context, unsupported analysis-read structure, and non-complete delivery do block readiness. `BRS_READY=NO` never changes eligibility, identity, delivery completeness, top-level acquisition status, or formal FASTQ publication. I1/I2 and technical/demultiplexing-only reads are recorded as context only and never enter `expected_artifacts.tsv`. v0.4 does not create `read_structure.tsv`, a BRS schema, or a formal BRS handoff.

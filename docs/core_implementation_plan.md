@@ -1,4 +1,4 @@
-# v0.3 implementation and validation record
+# v0.4 implementation and validation record
 
 The v0.3 path is deliberately an in-place extension of the closed v0.2 control layer:
 
@@ -10,6 +10,8 @@ The v0.3 path is deliberately an in-place extension of the closed v0.2 control l
 
 The implementation does not add a generalized graph/rule/state engine, a second identity authority, an alternate acquisition route, or a temporary public selector interface.
 
+The v0.4 extension adds only `library_metadata.tsv` and `sample_readiness.tsv`. The first is a normalized selected-GSM/in-scope-SRX metadata projection with source references; the second is the selected-GSM producer-side readiness authority. Neither changes identity, expected-artifact, or delivery-completeness authority.
+
 ## Offline evidence
 
 Focused tests cover complete-roster ordering, every-GSM assessment, `ALL`/subset/Quit and rejection rules, zero-selectable handling, selected zero-SRR GSMs, multi-SRX/multi-SRR identity, supported technical heterogeneity, in-scope/out-of-scope/unresolved aggregation, relationship-level asymmetry, temporary source failure, true parent conflict, supplementary candidate recognition, approved-set exactness, fetchngs expansion guarding, delivery integrity, and existing Phase-II metadata/controller behavior.
@@ -18,4 +20,4 @@ The live tests remain metadata-only and bounded. They are not the sole regressio
 
 ## Deferred
 
-The stage remains limited to direct FTP `.fastq.gz`, supported SE/PE, complete SRR publication units, and bounded retry. SRA conversion, orphan/technical reads, generalized snapshot/state frameworks, BRS, installer, CI, downstream analysis, and formal release operations remain outside this stage.
+The stage remains limited to direct FTP `.fastq.gz`, supported SE/PE, complete SRR publication units, and bounded retry. SRA conversion, orphan/technical FASTQ acquisition, read-content inspection, generalized snapshot/state frameworks, formal SOP-BRS handoff, installer, CI, downstream analysis, and formal release operations remain outside this stage.
