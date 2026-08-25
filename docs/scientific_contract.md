@@ -1,6 +1,6 @@
-# SOP-GEO-002 v0.5 Scientific Contract
+# SOP-GEO-002 v0.6 Scientific Contract
 
-This document records the active v0.5 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release. The v0.2 population/identity, v0.3 acquisition/completeness, and v0.4 producer-readiness contracts remain frozen.
+This document records the active v0.6 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release. The v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, and v0.5 snapshot contracts remain frozen.
 
 ## Population and eligibility
 
@@ -47,7 +47,11 @@ Candidates are never downloaded, used as fallback, used for eligibility, added t
 
 The optional acquisition path supports only public direct archive `.fastq.gz` through the pinned fetchngs FTP route. `expected_artifacts.tsv/.sha256` freezes one `SINGLE` object or `R1`+`R2` per approved SRR before acquisition. `artifact_reconciliation.tsv` retains every expected, missing, extra, and ambiguous object; `delivery_completeness.tsv` independently aggregates SRR, GSM, and GSE conclusions. Approved, fetchngs execution-resolved, preflight, and full-run SRR sets remain exact. A selected GSM with zero approved SRR remains recorded and can publish metadata-only `NONE` only with conclusive absence; it never fabricates execution input.
 
-SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, product-level resume, migration, registries, generalized state/snapshot frameworks, batch orchestration, downstream analysis, installer/CI work, and formal release artifacts remain deferred to later governed stages.
+SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, migration, registries, generalized state/snapshot frameworks, batch orchestration, downstream analysis, installer/CI work, v0.7+ behavior, and formal release artifacts remain deferred to later governed stages.
+
+## Bounded occurrence recovery
+
+v0.6 adds `--resume` and the read-only `--doctor` product modes. Recovery consumes one validated unfinished occurrence from the existing formal-root candidates and its `workflow_manifest.tsv`; it does not rerun discovery, selection, identity resolution, or expected-artifact freezing. The occurrence manifest records the operation identity, frozen hashes, checkpoint stage, bounded three-attempt history, stable owned roots, and publication evidence. A malformed, mixed, ambiguous, accepted, or formally closed occurrence fails closed. Recovery is available only from the canonical home directory and remains a local operational facility, not a mutable history registry or generalized state engine.
 
 ## Producer metadata and readiness
 

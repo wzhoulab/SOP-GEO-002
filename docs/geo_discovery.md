@@ -3,7 +3,7 @@
 v0.3 uses one GEO family SOFT acquisition with `GSEMatrix = FALSE` and establishes the complete GSE → GSM roster before identity resolution or selection. The current launcher is:
 
 ```bash
-Rscript SOP_GEO_002_v0.5.0.R \
+Rscript SOP_GEO_002_v0.6.0.R \
   --gse GSE148465 \
   --outdir <explicit-empty-output-directory>
 ```

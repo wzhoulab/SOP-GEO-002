@@ -1,4 +1,4 @@
-"""Bounded v0.5 archive-observation and immutable-snapshot lifecycle helpers.
+"""Bounded v0.5 archive-observation and v0.6 occurrence-recovery helpers.
 
 This module deliberately operates on the existing v0.2-v0.4 records.  It does
 not maintain a registry, a mutable current pointer, or a second identity graph.
@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import gzip
 import hashlib
+import json
 import pathlib
 import re
 import uuid
@@ -51,6 +52,27 @@ ACQUISITION_ACTIONS = {"FULL_ACQUISITION", "ADDITIVE_ACQUISITION", "REUSED_EXIST
 SOURCE_STATUSES = {"RESOLVED", "ABSENT", "ASYMMETRIC", "TEMPORARY_UNAVAILABLE", "POSITIVE_CONFLICT", "LEGACY_LIMITED"}
 CLASSIFICATIONS = {"ACCEPTED_FORMAL", "OBSERVATION_ONLY", "UNFINISHED", "FAILED_OR_STOPPED", "VALIDATION_ONLY", "AMBIGUOUS", "NOT_A_PROJECT"}
 
+# v0.6 recovery is deliberately a bounded extension of the existing workflow
+# manifest.  These values are operational checkpoints, not a second scientific
+# state model and not a replacement for delivery_completeness.tsv.
+RECOVERY_CHECKPOINTS = {
+    "SCOPE_AUTH_FROZEN", "ACQUISITION_PREFLIGHT_PASSED", "ACQUISITION_ATTEMPT_STARTED",
+    "ACQUISITION_ATTEMPT_FAILED", "ACQUISITION_OUTPUT_AVAILABLE", "QUALIFICATION_IN_PROGRESS",
+    "QUALIFICATION_COMPLETE", "TERMINAL_RECORDS_COMPLETE", "PUBLICATION_READY",
+    "PUBLICATION_FAILED_CANDIDATE_RETAINED", "ACCEPTED_FORMAL_CLOSE", "TERMINAL_NON_RESUMABLE",
+}
+RECOVERABLE_CHECKPOINTS = RECOVERY_CHECKPOINTS - {"ACCEPTED_FORMAL_CLOSE", "TERMINAL_NON_RESUMABLE"}
+RECOVERY_REQUIRED_FIELDS = {
+    "schema_version", "operation_occurrence_id", "gse_accession", "observation_id", "comparison_id",
+    "checkpoint_stage", "checkpoint_utc", "original_acquisition_authorization", "selected_gsm_set_sha256",
+    "identity_scope_sha256", "approved_srrs_sha256", "expected_artifacts_sha256", "physical_input_sha256",
+    "max_acquisition_attempts", "attempt_history_json", "active_attempt", "last_attempt",
+    "candidate_relative_path", "work_relative_path", "formal_relative_path", "owned_work_root_relative_path",
+    "owned_runtime_root_relative_path", "owned_cache_root_relative_path", "terminal_record_state",
+    "formal_publication_state", "toolchain_parameter_sha256", "last_failure_code", "last_failure_evidence_ref",
+}
+HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
+
 
 class LifecycleError(ValueError):
     """Raised when a canonical lifecycle record is unsafe to consume."""
@@ -73,6 +95,139 @@ def read_tsv(path, required_fields=None):
             missing = sorted(set(required_fields) - set(fields))
             raise LifecycleError(f"missing required columns in {path}: {','.join(missing)}")
         return fields, list(reader)
+
+
+def _safe_recovery_path(root, relative, label, required=False):
+    """Resolve a manifest path without allowing recovery to escape its root."""
+    if not relative:
+        if required:
+            raise LifecycleError(f"missing recovery path: {label}")
+        return None
+    value = pathlib.Path(relative)
+    if value.is_absolute() or ".." in value.parts:
+        raise LifecycleError(f"unsafe recovery path: {label}")
+    resolved = (pathlib.Path(root).resolve() / value).resolve()
+    try:
+        resolved.relative_to(pathlib.Path(root).resolve())
+    except ValueError as error:
+        raise LifecycleError(f"recovery path escapes root: {label}") from error
+    if required and not resolved.exists():
+        raise LifecycleError(f"missing recovery path target: {label}")
+    return resolved
+
+
+def validate_recovery_manifest(candidate, formal_root, requested_gse=None):
+    """Validate one unfinished occurrence using only its recorded facts.
+
+    The returned object is intentionally plain data so the launcher, doctor and
+    controller consume the same validation without creating another authority.
+    """
+    candidate = pathlib.Path(candidate).resolve()
+    root = pathlib.Path(formal_root).expanduser().resolve()
+    if not candidate.is_dir():
+        raise LifecycleError("recovery candidate is not a directory")
+    try:
+        candidate.relative_to(root)
+    except ValueError as error:
+        raise LifecycleError("recovery candidate is outside formal root") from error
+    manifest = candidate / "09_manifest" / "workflow_manifest.tsv"
+    fields, rows = read_tsv(manifest, RECOVERY_REQUIRED_FIELDS)
+    if len(rows) != 1:
+        raise LifecycleError("recovery manifest must contain exactly one occurrence row")
+    row = rows[0]
+    if requested_gse and row.get("gse_accession", "").upper() != requested_gse.upper():
+        raise LifecycleError("recovery GSE does not match requested GSE")
+    if not re.fullmatch(r"GSE[0-9]+", row.get("gse_accession", ""), re.I):
+        raise LifecycleError("invalid recovery GSE")
+    if not row.get("operation_occurrence_id") or not row.get("observation_id") or not row.get("comparison_id"):
+        raise LifecycleError("recovery occurrence identity is incomplete")
+    if row.get("checkpoint_stage") not in RECOVERY_CHECKPOINTS:
+        raise LifecycleError("unknown recovery checkpoint stage")
+    if row.get("checkpoint_stage") not in RECOVERABLE_CHECKPOINTS:
+        raise LifecycleError("recovery manifest is terminal and not resumable")
+    if row.get("original_acquisition_authorization", "").upper() != "TRUE":
+        raise LifecycleError("recovery authorization is not confirmed")
+    if row.get("max_acquisition_attempts") != "3":
+        raise LifecycleError("invalid recovery attempt budget")
+    for key in ("selected_gsm_set_sha256", "identity_scope_sha256", "approved_srrs_sha256", "expected_artifacts_sha256", "physical_input_sha256"):
+        if not HEX64.fullmatch(row.get(key, "")):
+            raise LifecycleError(f"invalid recovery hash: {key}")
+    if not HEX64.fullmatch(row.get("toolchain_parameter_sha256", "")):
+        raise LifecycleError("invalid recovery toolchain/parameter hash")
+    try:
+        history = json.loads(row.get("attempt_history_json", ""))
+    except json.JSONDecodeError as error:
+        raise LifecycleError("invalid recovery attempt history") from error
+    if not isinstance(history, list) or len(history) > 3:
+        raise LifecycleError("invalid recovery attempt history cardinality")
+    attempts = []
+    for item in history:
+        if not isinstance(item, dict) or not isinstance(item.get("attempt"), int) or item["attempt"] < 1 or item["attempt"] > 3:
+            raise LifecycleError("invalid recovery attempt entry")
+        attempts.append(item["attempt"])
+    if len(set(attempts)) != len(attempts) or attempts != sorted(attempts) or attempts != list(range(1, len(attempts) + 1)):
+        raise LifecycleError("recovery attempt history is not contiguous")
+    active = row.get("active_attempt", "")
+    last = row.get("last_attempt", "")
+    if active and (not active.isdigit() or int(active) not in attempts and int(active) != len(attempts) + 1):
+        raise LifecycleError("invalid active recovery attempt")
+    if last and (not last.isdigit() or int(last) not in attempts):
+        raise LifecycleError("invalid last recovery attempt")
+    paths = {
+        "candidate": _safe_recovery_path(root, row.get("candidate_relative_path", ""), "candidate", required=True),
+        "work": _safe_recovery_path(root, row.get("work_relative_path", ""), "work", required=True),
+        "formal": _safe_recovery_path(root, row.get("formal_relative_path", ""), "formal"),
+        "owned_work_root": _safe_recovery_path(root, row.get("owned_work_root_relative_path", ""), "owned_work_root"),
+        "owned_runtime_root": _safe_recovery_path(root, row.get("owned_runtime_root_relative_path", ""), "owned_runtime_root"),
+        "owned_cache_root": _safe_recovery_path(root, row.get("owned_cache_root_relative_path", ""), "owned_cache_root"),
+    }
+    if paths["candidate"] != candidate:
+        raise LifecycleError("candidate path does not match recovery manifest")
+    if paths["formal"] is None:
+        raise LifecycleError("missing formal target path")
+    if paths["formal"].exists():
+        raise LifecycleError("formal target already exists")
+    if paths["work"] is None:
+        raise LifecycleError("missing owned work path")
+    return {"fields": fields, "row": row, "attempts": history, "paths": paths, "root": root, "candidate": candidate}
+
+
+def classify_resumable_candidate(candidate, formal_root, requested_gse=None):
+    candidate = pathlib.Path(candidate)
+    try:
+        record = validate_recovery_manifest(candidate, formal_root, requested_gse=requested_gse)
+    except (OSError, LifecycleError) as error:
+        return {"path": str(candidate), "classification": "AMBIGUOUS", "reason": str(error)}
+    return {"path": str(candidate), "classification": "UNFINISHED", "reason": "RESUMABLE_CHECKPOINT", "record": record}
+
+
+def discover_resumable_candidates(formal_root, requested_gse=None):
+    root = pathlib.Path(formal_root).expanduser().resolve()
+    if not root.is_dir():
+        return []
+    candidates = []
+    for child in sorted(root.iterdir(), key=lambda item: item.name):
+        if not child.is_dir() or not any(token in child.name for token in (".candidate.", ".recovery.")):
+            continue
+        item = classify_resumable_candidate(child, root)
+        if requested_gse and item.get("classification") == "UNFINISHED":
+            recorded_gse = item.get("record", {}).get("row", {}).get("gse_accession", "")
+            if recorded_gse.upper() != requested_gse.upper():
+                continue
+        candidates.append(item)
+    return candidates
+
+
+def select_resumable_candidate(candidates, requested_gse=None):
+    valid = [item for item in candidates if item.get("classification") == "UNFINISHED"]
+    invalid = [item for item in candidates if item.get("classification") != "UNFINISHED"]
+    if invalid:
+        return {"status": "AMBIGUOUS", "reason": "INVALID_OR_UNPROVEN_UNFINISHED_OCCURRENCE", "candidates": candidates}
+    if len(valid) == 1:
+        return {"status": "RESUMABLE", "candidate": valid[0], "candidates": candidates}
+    if not valid:
+        return {"status": "NONE", "reason": "NO_RESUMABLE_OCCURRENCE", "candidates": candidates}
+    return {"status": "AMBIGUOUS", "reason": "MULTIPLE_RESUMABLE_OCCURRENCES", "candidates": candidates}
 
 
 def write_tsv_atomic(path, fields, rows):

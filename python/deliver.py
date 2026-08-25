@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auditable pinned fetchngs controller with v0.4 readiness and v0.5 lifecycle projection."""
+"""Auditable pinned fetchngs controller with v0.4 readiness, v0.5 lifecycle, and v0.6 recovery."""
 
 from __future__ import annotations
 
@@ -17,16 +17,23 @@ from run_topology import delivery_completeness_rows, write_delivery_completeness
 from v04_readiness import build_sample_readiness, write_sample_readiness
 from snapshot_lifecycle import (SNAPSHOT_COMPARISON_FIELDS, SNAPSHOT_IDENTITY_FIELDS,
                                 LifecycleError, accepted_payload_digest, classify_candidate, compare_scope,
-                                current_scope, discover_prior_candidates, new_occurrence_id,
+                                current_scope, discover_prior_candidates, discover_resumable_candidates, new_occurrence_id,
                                 requalify_inherited_artifacts, select_prior_head, snapshot_identity_row,
-                                utc_now as lifecycle_utc, write_snapshot_comparison, write_snapshot_identity)
+                                utc_now as lifecycle_utc, write_snapshot_comparison, write_snapshot_identity,
+                                validate_recovery_manifest, select_resumable_candidate)
 
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
+WORKFLOW_SCHEMA = "0.6.0-dev"
 EXPECTED = {"nextflow":"25.10.7","java":"21.0.10","conda":"26.5.3","python":"3.14.4","r":"4.6.1","geoquery":"2.80.0","biobase":"2.72.0","coreutils":"9.5","fetchngs":"1.12.0","fetchngs_commit":"8ec2d934f9301c818d961b1e4fdf7fc79610bdc5"}
 PHASE_II_MAX_SRRS = 8
 PHASE_II_MAX_FASTQS = 16
 PHASE_II_MAX_BYTES = 10 * 1024**3
+
+
+def toolchain_parameter_hash():
+    payload = {"toolchain": EXPECTED, "profile": "conda", "download_method": "ftp", "max_memory": "12.GB", "nextflow_resume_policy": "CONTROLLER_ONLY"}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 class ReviewStop(Exception):
@@ -70,6 +77,10 @@ class Context:
     comparison_id: str = ""; observation_id: str = ""; snapshot_id: str = ""; delta_srrs: list = field(default_factory=list)
     inherited_rows: list = field(default_factory=list); execution_input_path: pathlib.Path | None = None
     physical_execution_mode: str = ""; physical_execution_input_hash: str = ""; physical_execution_checksum_path: pathlib.Path | None = None
+    operation_occurrence_id: str = ""; checkpoint_stage: str = ""; checkpoint_utc: str = ""
+    original_authorization_source: str = ""; active_attempt: str = ""; last_attempt: str = ""
+    last_failure_code: str = ""; last_failure_evidence_ref: str = ""; resume_mode: bool = False
+    runtime_root: pathlib.Path | None = None; cache_root: pathlib.Path | None = None
 
 
 def utc(): return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -114,6 +125,77 @@ def copytree_contents(source,destination):
         target=destination/child.name
         if child.is_dir(): shutil.copytree(child,target,dirs_exist_ok=True)
         else: shutil.copy2(child,target)
+
+
+def _relative_to_occurrence(ctx, path):
+    if not path:
+        return ""
+    try:
+        return str(pathlib.Path(path).resolve().relative_to(ctx.candidate.parent.resolve()))
+    except ValueError:
+        return str(pathlib.Path(path).resolve())
+
+
+def _workflow_record(ctx, top, reasons=()):
+    """Build the operational recovery projection from current controller facts."""
+    selected_hash = ctx.lifecycle_current.get("selected_gsm_set_sha256", "")
+    identity_hash = ctx.lifecycle_current.get("identity_scope_sha256", "")
+    physical_input = pathlib.Path(ctx.execution_input_path) if ctx.execution_input_path else None
+    physical_hash = ctx.physical_execution_input_hash or (file_hash(physical_input) if physical_input and physical_input.is_file() else "")
+    complete_srrs = complete_delivered_srrs(ctx.approved["srrs"], ctx.audit_file_rows or []) if ctx.approved else []
+    selected_gsms = ctx.lifecycle_current.get("selected_gsms", [])
+    return {
+        "schema_version": WORKFLOW_SCHEMA, "gse_accession": ctx.gse, "run_identifier": ctx.candidate.name,
+        "run_mode": "RESUME" if ctx.resume_mode else "AUTHORIZED_DELIVERY", "start_utc": ctx.start,
+        "end_utc": utc(), **ctx.stages, "download_authorized": str(ctx.authorized).upper(),
+        "approved_srr_count": len(ctx.approved["srrs"]) if ctx.approved else 0,
+        "preflight_resolved_srr_count": len(ctx.preflight_resolved), "full_resolved_srr_count": len(ctx.full_resolved),
+        "delivered_srr_count": len(complete_srrs), "publication_approved_srr_count": len(ctx.publication_srrs),
+        "selected_gsm_count": len(selected_gsms), "expected_artifact_hash": ctx.expected_hash,
+        "delivery_completeness": "", "acquisition_attempt_count": len(ctx.attempts),
+        "acquisition_attempts_json": json.dumps(ctx.attempts, sort_keys=True, separators=(",", ":")),
+        "attempt_history_json": json.dumps(ctx.attempts, sort_keys=True, separators=(",", ":")),
+        "expected_file_count": len(ctx.expected_rows), "delivered_file_count": sum(row.get("state") == "DELIVERED" for row in ctx.audit_file_rows),
+        "expected_bytes": sum(int(item.get("expected_bytes", 0) or 0) for item in ctx.expected_rows),
+        "delivered_bytes": sum(int(item.get("actual_bytes", 0) or 0) for item in ctx.audit_file_rows if item.get("state") == "DELIVERED"),
+        "preflight_exit_code": ctx.preflight_exit, "download_exit_code": ctx.download_exit,
+        "top_level_result": top, "failure_stage": next((name for name, value in ctx.stages.items() if value in {FAILURE, STOPPED}), ""),
+        "reason_codes": ";".join(sorted(set(reasons))), "candidate_relative_path": _relative_to_occurrence(ctx, ctx.candidate),
+        "work_relative_path": _relative_to_occurrence(ctx, ctx.work), "formal_relative_path": _relative_to_occurrence(ctx, ctx.formal),
+        "archive_change_class": ctx.lifecycle_decision.get("change_class", ""), "acquisition_action": ctx.lifecycle_decision.get("action", ""),
+        "previous_snapshot_id": (ctx.lifecycle_prior or {}).get("snapshot_id", ""), "snapshot_id": ctx.snapshot_id,
+        "snapshot_comparison_id": ctx.comparison_id, "physical_execution_mode": ctx.physical_execution_mode,
+        "physical_execution_input_file": physical_input.name if physical_input else "",
+        "physical_execution_input_sha256": physical_hash,
+        # v0.6 recovery facts.  They extend workflow_manifest.tsv only.
+        "operation_occurrence_id": ctx.operation_occurrence_id or ctx.observation_id,
+        "observation_id": ctx.observation_id, "comparison_id": ctx.comparison_id,
+        "checkpoint_stage": ctx.checkpoint_stage, "checkpoint_utc": ctx.checkpoint_utc or utc(),
+        "original_authorization_source": ctx.original_authorization_source or ("--execute-download" if ctx.authorized else ""),
+        "original_acquisition_authorization": str(ctx.authorized).upper(),
+        "selected_gsm_set_sha256": selected_hash, "identity_scope_sha256": identity_hash,
+        "approved_srrs_sha256": ctx.approved.get("sha256", "") if ctx.approved else "",
+        "expected_artifacts_sha256": ctx.expected_hash,
+        "toolchain_parameter_sha256": toolchain_parameter_hash(),
+        "full_execution_input_sha256": ctx.input_hash, "physical_input_sha256": physical_hash,
+        "max_acquisition_attempts": "3", "active_attempt": ctx.active_attempt, "last_attempt": ctx.last_attempt,
+        "owned_work_root_relative_path": _relative_to_occurrence(ctx, ctx.work),
+        "owned_runtime_root_relative_path": _relative_to_occurrence(ctx, ctx.runtime_root),
+        "owned_cache_root_relative_path": _relative_to_occurrence(ctx, ctx.cache_root),
+        "terminal_record_state": "COMPLETE" if ctx.checkpoint_stage in {"TERMINAL_RECORDS_COMPLETE", "PUBLICATION_READY", "ACCEPTED_FORMAL_CLOSE"} else "IN_PROGRESS",
+        "formal_publication_state": ctx.stages.get("publication_state", "NOT_STARTED"),
+        "last_failure_code": ctx.last_failure_code, "last_failure_evidence_ref": ctx.last_failure_evidence_ref,
+    }
+
+
+def write_workflow_checkpoint(ctx, stage, top=FAILURE, reasons=()):
+    """Atomically persist a recoverable checkpoint before/after material transitions."""
+    ctx.checkpoint_stage = stage
+    ctx.checkpoint_utc = utc()
+    manifests = ctx.candidate / "09_manifest"
+    manifests.mkdir(parents=True, exist_ok=True)
+    row = _workflow_record(ctx, top, reasons)
+    write_tsv(manifests / "workflow_manifest.tsv", sorted(row), [row])
 
 
 def lifecycle_formal_root(ctx):
@@ -265,21 +347,33 @@ class FetchngsRuntimeRunner:
         self.tool_root=pathlib.Path(tool_root).resolve()
         self.command_runner=command_runner or CommandRunner()
         self.prepared=None
+        self.occurrence_root=None
+        self.resume_mode=False
 
     def _prepare_workflow_environment(self,root,probe_env,executables):
         runtime_bin=(self.tool_root/"java-env/bin").resolve()
-        host_bin=pathlib.Path(root)/"host-runtime-bin"; host_bin.mkdir()
+        host_bin=pathlib.Path(root)/"host-runtime-bin"; host_bin.mkdir(parents=True, exist_ok=True)
         links={}
         for name in ("java","conda","date"):
             target=pathlib.Path(executables[name]).resolve(strict=True)
-            temporary=host_bin/(name+".tmp"); temporary.symlink_to(target); temporary.replace(host_bin/name)
+            link=host_bin/name
+            if link.exists() or link.is_symlink():
+                if link.resolve() != target:
+                    raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+            else:
+                temporary=host_bin/(name+".tmp"); temporary.symlink_to(target); temporary.replace(link)
             links[name]={"resolved_target":target.as_posix(),"target_sha256":file_hash(target)}
         if sorted(path.name for path in host_bin.iterdir()) != ["conda","date","java"]:
             raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
         if any((host_bin/name).exists() for name in ("python","python3","pip")):
             raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        launcher_bin=pathlib.Path(root)/"conda-launcher-bin"; launcher_bin.mkdir()
-        launcher_python=launcher_bin/"python"; launcher_python.symlink_to(pathlib.Path(executables["python"]))
+        launcher_bin=pathlib.Path(root)/"conda-launcher-bin"; launcher_bin.mkdir(parents=True, exist_ok=True)
+        launcher_python=launcher_bin/"python"
+        if launcher_python.exists() or launcher_python.is_symlink():
+            if launcher_python.resolve() != pathlib.Path(executables["python"]).resolve():
+                raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
+        else:
+            launcher_python.symlink_to(pathlib.Path(executables["python"]))
         if sorted(path.name for path in launcher_bin.iterdir()) != ["python"]:
             raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
         inherited_prefix=probe_env.get("CONDA_PREFIX","")
@@ -308,6 +402,7 @@ class FetchngsRuntimeRunner:
 
     def probe(self,validation_root):
         root=pathlib.Path(validation_root); runtime_bin=self.tool_root/"java-env/bin"
+        self.occurrence_root = root.resolve()
         env=os.environ.copy(); env["PATH"]=str(runtime_bin)+os.pathsep+env["PATH"]
         env["NXF_HOME"]=str(root/"nxf-home"); env["NXF_CONDA_CACHEDIR"]=str(root/"conda-cache")
         env["NXF_VER"]=EXPECTED["nextflow"]; env.pop("NXF_SYNTAX_PARSER",None)
@@ -330,7 +425,7 @@ class FetchngsRuntimeRunner:
     def run_full(self,execution_input,outdir,validation_root):
         if self.prepared is None: raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])
         observations,executables,_,provenance=self.prepared; root=pathlib.Path(validation_root)
-        logs=root/"logs"; reports=root/"reports"; work=root/"nextflow-work"; logs.mkdir(); reports.mkdir()
+        logs=root/"logs"; reports=root/"reports"; work=(self.occurrence_root or root)/"nextflow-work"; logs.mkdir(); reports.mkdir(); work.mkdir(parents=True, exist_ok=True)
         override,override_hash=write_full_override_config(root)
         provenance.update({"override_config":str(override),"override_config_sha256":override_hash,
                            "retry_policy":"NO_AUTOMATIC_RETRY","expected_max_retries":"0"})
@@ -339,6 +434,8 @@ class FetchngsRuntimeRunner:
                  "--download_method","ftp","--max_memory","12.GB","-work-dir",str(work),
                  "-with-trace",str(logs/"download.trace.txt"),"-with-report",str(reports/"download.report.html"),
                  "-with-timeline",str(reports/"download.timeline.html"),"-with-dag",str(reports/"download.dag.html")]
+        if self.resume_mode:
+            command.insert(command.index("-work-dir"), "-resume")
         (logs/"download.command.json").write_text(json.dumps(command,indent=2)+"\n")
         start,end,code=self.execute_nextflow(command,root,logs/"download.stdout.log",logs/"download.stderr.log")
         return {"exit_code":code,"start_utc":start,"end_utc":end,"command":command,
@@ -479,8 +576,14 @@ def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     physical_hash = ctx.physical_execution_input_hash or (file_hash(physical_input) if physical_input and physical_input.is_file() else "")
     physical_mode = ctx.physical_execution_mode
     physical_name = physical_input.name if physical_input else ""
-    workflow={"schema_version":SCHEMA,"gse_accession":ctx.gse,"run_identifier":ctx.candidate.name,"run_mode":"AUTHORIZED_DELIVERY","start_utc":ctx.start,"end_utc":utc(),**ctx.stages,"download_authorized":str(ctx.authorized).upper(),"approved_srr_count":len(ctx.approved["srrs"]),"preflight_resolved_srr_count":len(ctx.preflight_resolved),"full_resolved_srr_count":len(ctx.full_resolved),"delivered_srr_count":len(complete_srrs),"publication_approved_srr_count":len(publication_srrs),"selected_gsm_count":len(selected_gsms),"expected_artifact_hash":ctx.expected_hash,"delivery_completeness":complete_row.get("completeness", "NOT_EVALUATED"),"acquisition_attempt_count":len(ctx.attempts),"acquisition_attempts_json":json.dumps(ctx.attempts,sort_keys=True,separators=(",",":")),"expected_file_count":len(expected_rows),"delivered_file_count":len(delivered_expected_rows),"expected_bytes":sum(int(item.get("expected_bytes",0) or 0) for item in expected_rows),"delivered_bytes":sum(int(item.get("actual_bytes",0) or 0) for item in delivered_expected_rows),"preflight_exit_code":ctx.preflight_exit,"download_exit_code":ctx.download_exit,"top_level_result":top,"failure_stage":next((name for name,value in ctx.stages.items() if value in {FAILURE,STOPPED}),""),"reason_codes":";".join(sorted(set(reasons))),"candidate_relative_path":ctx.candidate.name,"work_relative_path":ctx.work.name,"formal_relative_path":ctx.formal.name,"archive_change_class":ctx.lifecycle_decision.get("change_class", ""),"acquisition_action":ctx.lifecycle_decision.get("action", ""),"previous_snapshot_id":(ctx.lifecycle_prior or {}).get("snapshot_id", ""),"snapshot_id":ctx.snapshot_id,"snapshot_comparison_id":ctx.comparison_id,"physical_execution_mode":physical_mode,"physical_execution_input_file":physical_name,"physical_execution_input_sha256":physical_hash}
-    write_tsv(manifests/"workflow_manifest.tsv",list(workflow),[workflow])
+    workflow = _workflow_record(ctx, top, reasons)
+    workflow.update({"delivery_completeness": complete_row.get("completeness", "NOT_EVALUATED"),
+                     "delivered_srr_count": len(complete_srrs), "publication_approved_srr_count": len(publication_srrs),
+                     "expected_file_count": len(expected_rows), "delivered_file_count": len(delivered_expected_rows),
+                     "expected_bytes": sum(int(item.get("expected_bytes", 0) or 0) for item in expected_rows),
+                     "delivered_bytes": sum(int(item.get("actual_bytes", 0) or 0) for item in delivered_expected_rows),
+                     "terminal_record_state": "COMPLETE" if top == SUCCESS else workflow.get("terminal_record_state", "IN_PROGRESS")})
+    write_tsv(manifests/"workflow_manifest.tsv",sorted(workflow),[workflow])
     rows=accession_rows(ctx.approved,ctx.stages,negative,audit_file_rows); write_tsv(manifests/"accession_manifest.tsv",list(rows[0]),rows)
     branches=branch_delivery_rows(ctx.approved,audit_file_rows)
     # Compatibility projection only; delivery_completeness.tsv is the sole
@@ -522,6 +625,7 @@ class DeliveryController:
     def _prepare_lifecycle(self, ctx):
         ctx.comparison_id = ctx.comparison_id or new_occurrence_id("comparison")
         ctx.observation_id = ctx.observation_id or new_occurrence_id("observation")
+        ctx.operation_occurrence_id = ctx.operation_occurrence_id or new_occurrence_id("operation")
         ctx.lifecycle_current = current_scope(ctx.gse, ctx.identity, ctx.metadata, ctx.audit_file_rows)
         ctx.lifecycle_candidates = discover_prior_candidates(lifecycle_formal_root(ctx), ctx.gse)
         prior, prior_reason = select_prior_head(ctx.lifecycle_candidates, ctx.gse)
@@ -588,7 +692,7 @@ class DeliveryController:
         prior_completeness = prior.get("delivery_completeness", "NOT_EVALUATED")
         approved = ctx.approved or {"srrs": [], "sha256": "", "manifest": [], "summary": {"gse_accession": ctx.gse}}
         workflow = {
-            "schema_version": "0.5.0-dev", "gse_accession": ctx.gse, "run_identifier": ctx.candidate.name,
+            "schema_version": WORKFLOW_SCHEMA, "gse_accession": ctx.gse, "run_identifier": ctx.candidate.name,
             "start_utc": ctx.start or utc(), "end_utc": utc(), "run_mode": "OBSERVATION_ONLY",
             "identity_state": SUCCESS, "preflight_state": "NOT_EVALUATED", "authorization_state": "NOT_AUTHORIZED",
             "download_state": "REUSED_EXISTING", "reconciliation_state": "REUSED_EXISTING", "publication_state": "OBSERVATION_ONLY",
@@ -655,8 +759,12 @@ class DeliveryController:
             ctx.preflight_exit=summary["preflight_exit_code"]; ctx.preflight_resolved=resolved
             ctx.stages["preflight_state"]=SUCCESS; ctx.stages["authorization_state"]=SUCCESS
             expected_bytes=sum(item["expected_bytes"] for item in facts); free=shutil.disk_usage(ctx.work).free
-            full=ctx.work/"full-out"; runtime_root=ctx.work/"full-runtime"
-            if full.exists() or runtime_root.exists(): raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
+            # v0.6 owns one stable runtime/cache/work root for this occurrence;
+            # each acquisition attempt gets a fresh output/log root underneath it.
+            full=ctx.work/"full-out"; runtime_root=ctx.work/"runtime"
+            ctx.runtime_root=runtime_root; ctx.cache_root=runtime_root/"conda-cache"
+            if (ctx.work/"full-out").exists() or (ctx.work/"full-runtime").exists() or runtime_root.exists():
+                raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
             runner=self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
             execution_srrs = ctx.delta_srrs or ctx.approved["srrs"]
             execution_input = input_path
@@ -672,31 +780,49 @@ class DeliveryController:
                 ctx.physical_execution_mode = "FULL_APPROVED"
                 ctx.physical_execution_input_hash = ctx.input_hash
             ctx.execution_input_path = execution_input
+            self._copy_identity_evidence(ctx)
+            manifest_root = ctx.candidate / "09_manifest"
+            shutil.copy2(input_path, manifest_root / "execution_input.csv")
+            input_checksum, _ = write_execution_checksum(input_path)
+            shutil.copy2(input_checksum, manifest_root / "execution_input.sha256")
+            if ctx.delta_srrs:
+                shutil.copy2(execution_input, manifest_root / "additive_execution_input.csv")
+                shutil.copy2(ctx.physical_execution_checksum_path, manifest_root / "additive_execution_input.sha256")
+            write_workflow_checkpoint(ctx, "SCOPE_AUTH_FROZEN", top=STOPPED)
             control_observations=[]
             for component,expected,observed in (("profile","conda","conda"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("physical_execution_input_sha256",ctx.physical_execution_input_hash,ctx.physical_execution_input_hash),("physical_execution_mode",ctx.physical_execution_mode,ctx.physical_execution_mode),("physical_execution_input_file",ctx.execution_input_path.name,ctx.execution_input_path.name),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
             for component,value in (("safety_limit_bytes",PHASE_II_MAX_BYTES),("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_free_bytes",free),("required_free_bytes",3*expected_bytes+20*1024**3)):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":str(value),"observed":str(value),"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":str(value)})
             if expected_bytes>PHASE_II_MAX_BYTES or free<3*expected_bytes+20*1024**3: raise TechnicalFailure(["DISK_GATE_FAILED"])
-            result = None; code = 1
+            write_workflow_checkpoint(ctx, "ACQUISITION_PREFLIGHT_PASSED", top=STOPPED)
+            result = None; code = 1; run_root = None
+            ctx.observations = (runner.probe(runtime_root) if hasattr(runner, "probe") else []) + control_observations
+            if hasattr(runner, "resume_mode"):
+                runner.resume_mode = ctx.resume_mode
             for attempt in range(1, 4):
-                attempt_full = full if attempt == 1 else ctx.work / f"attempt-{attempt}" / "full-out"
-                attempt_runtime = runtime_root if attempt == 1 else ctx.work / f"attempt-{attempt}" / "full-runtime"
-                if attempt_full.exists() or attempt_runtime.exists():
+                attempt_root = ctx.work if attempt == 1 else ctx.work / f"attempt-{attempt}"
+                attempt_full = full if attempt == 1 else attempt_root / "full-out"
+                if attempt_full.exists():
                     raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
-                attempt_runtime.mkdir(parents=True, exist_ok=True)
-                ctx.observations = runner.probe(attempt_runtime) + control_observations
-                result = runner.run_full(execution_input, attempt_full, attempt_runtime)
+                attempt_root.mkdir(parents=True, exist_ok=True)
+                ctx.active_attempt = str(attempt)
+                ctx.attempts.append({"attempt": attempt, "start_utc": "", "end_utc": "", "approved_set_sha256": ctx.approved["sha256"], "expected_artifact_hash": ctx.expected_hash, "physical_input_sha256": ctx.physical_execution_input_hash, "outcome": "STARTED", "retryable": "", "reason": ""})
+                write_workflow_checkpoint(ctx, "ACQUISITION_ATTEMPT_STARTED", top=STOPPED)
+                result = runner.run_full(execution_input, attempt_full, attempt_root)
                 code = result["exit_code"]
                 ctx.download_exit = str(code)
                 retryable, retry_reason = (False, "") if code == 0 else classify_acquisition_failure(result)
-                ctx.attempts.append({"attempt": attempt, "start_utc": result.get("start_utc", ""), "end_utc": result.get("end_utc", ""),
-                                     "approved_set_sha256": ctx.approved["sha256"], "expected_artifact_hash": ctx.expected_hash,
-                                     "outcome": "SUCCESS" if code == 0 else "FAILURE", "retryable": "YES" if retryable else "NO",
-                                     "reason": "" if code == 0 else retry_reason})
+                ctx.attempts[-1].update({"start_utc": result.get("start_utc", ""), "end_utc": result.get("end_utc", ""),
+                                         "outcome": "SUCCESS" if code == 0 else "FAILURE", "retryable": "YES" if retryable else "NO",
+                                         "reason": "" if code == 0 else retry_reason})
+                ctx.last_attempt = str(attempt); ctx.active_attempt = ""
                 if code == 0:
-                    full, runtime_root = attempt_full, attempt_runtime
+                    full = attempt_full; run_root = attempt_root
+                    write_workflow_checkpoint(ctx, "ACQUISITION_OUTPUT_AVAILABLE", top=STOPPED)
                     break
+                ctx.last_failure_code = retry_reason; ctx.last_failure_evidence_ref = str(result.get("stderr_path", ""))
+                write_workflow_checkpoint(ctx, "ACQUISITION_ATTEMPT_FAILED", top=FAILURE, reasons=[retry_reason])
                 if not retryable or attempt == 3:
                     ctx.stages["download_state"] = FAILURE
                     reasons = ["FETCHNGS_EXIT_NONZERO"]
@@ -715,6 +841,7 @@ class DeliveryController:
             if code: ctx.stages["download_state"]=FAILURE; raise TechnicalFailure(["FETCHNGS_EXIT_NONZERO"])
             validate_zero_retry_trace(result["trace_path"]); validate_retries_count(result["nextflow_log"])
             full_resolved,_=parse_resolved_sets(full); set_mismatch("FULL_RUN",execution_srrs,full_resolved); ctx.full_resolved=full_resolved; ctx.stages["download_state"]=SUCCESS
+            write_workflow_checkpoint(ctx, "QUALIFICATION_IN_PROGRESS", top=STOPPED)
             full_facts=expected_file_facts(full/"samplesheet/samplesheet.csv")
             expected_execution_facts = [row for row in facts if row.get("srr") in set(execution_srrs)]
             if file_fact_signature(full_facts)!=file_fact_signature(expected_execution_facts): raise TechnicalFailure(["FULL_RUN_FILE_FACT_MISMATCH"])
@@ -734,10 +861,11 @@ class DeliveryController:
                 if any(row.get("state") == "MISSING" for row in source_rows):
                     self._delivery_failure(source_rows)
                 raise TechnicalFailure(sorted({reason for row in source_rows for reason in row.get("reasons", "").split(";") if reason}) or ["NO_QUALIFIED_FASTQ"] , file_rows=source_rows)
+            write_workflow_checkpoint(ctx, "QUALIFICATION_COMPLETE", top=STOPPED)
             for name in ("00_source","01_metadata","02_fastq","07_reports","08_logs","09_manifest"): (ctx.candidate/name).mkdir(parents=True,exist_ok=True)
             copytree_contents(ctx.identity/"source",ctx.candidate/"00_source/identity")
             copytree_contents(pre,ctx.candidate/"00_source/fetchngs_preflight")
-            metadata_evidence=ctx.candidate/"00_source/phase_ii_metadata_validation"; metadata_evidence.mkdir(parents=True)
+            metadata_evidence=ctx.candidate/"00_source/phase_ii_metadata_validation"; metadata_evidence.mkdir(parents=True, exist_ok=True)
             for name in ("metadata_validation_summary.tsv","metadata_resolution.tsv","expected_artifacts.tsv","expected_artifacts.sha256",
                          "phase_ii_branch_validation.tsv","run_topology_validation.tsv","runtime_observations.tsv",
                          "command_manifest.tsv","phase_ii_metadata_override.config"):
@@ -745,10 +873,10 @@ class DeliveryController:
                 if source.is_file(): shutil.copy2(source,metadata_evidence/name)
             for sub in ("metadata","samplesheet","pipeline_info"):
                 if (full/sub).exists(): copytree_contents(full/sub,ctx.candidate/"00_source/fetchngs_full"/sub)
-            copytree_contents(runtime_root/"logs",ctx.candidate/"08_logs")
-            copytree_contents(runtime_root/"reports",ctx.candidate/"07_reports")
-            shutil.copy2(runtime_root/"full_download_override.config",ctx.candidate/"08_logs/full_download_override.config")
-            shutil.copy2(runtime_root/".nextflow.log",ctx.candidate/"08_logs/.nextflow.log")
+            copytree_contents(run_root/"logs",ctx.candidate/"08_logs")
+            copytree_contents(run_root/"reports",ctx.candidate/"07_reports")
+            shutil.copy2(run_root/"full_download_override.config",ctx.candidate/"08_logs/full_download_override.config")
+            shutil.copy2(run_root/".nextflow.log",ctx.candidate/"08_logs/.nextflow.log")
             for name in ("sample_metadata.tsv","metadata_evidence.tsv","supplementary_candidates.tsv","gsm_selection.tsv","library_metadata.tsv","identity_nodes.tsv","identity_edges.tsv","identity_evidence.tsv","identity_summary.tsv"):
                 if (ctx.identity/name).is_file(): shutil.copy2(ctx.identity/name,ctx.candidate/"01_metadata"/name)
             for name in ("approved_srrs.txt","approved_srrs.sha256"): shutil.copy2(ctx.identity/name,ctx.candidate/"09_manifest"/name)
@@ -772,10 +900,12 @@ class DeliveryController:
             if candidate_state!=SUCCESS or (ctx.delta_srrs and sorted(set(candidate_delivered) | {row.get("srr") for row in ctx.inherited_rows if row.get("state") == "DELIVERED"})!=complete_srrs) or (not ctx.delta_srrs and candidate_delivered!=complete_srrs): self._delivery_failure(candidate_rows)
             ctx.stages["reconciliation_state"]=SUCCESS
             self._prepare_snapshot_identity(ctx, candidate_rows)
+            write_workflow_checkpoint(ctx, "TERMINAL_RECORDS_COMPLETE", top=STOPPED)
+            write_workflow_checkpoint(ctx, "PUBLICATION_READY", top=STOPPED)
             persist_status(ctx,STOPPED,["PUBLICATION_NOT_COMPLETED"],file_rows=candidate_rows)
             try: self.renamer(ctx.candidate,ctx.formal)
             except Exception as error:
-                reason=getattr(error,"reason","PUBLICATION_RENAME_FAILED"); ctx.stages["publication_state"]=FAILURE
+                reason=getattr(error,"reason","PUBLICATION_RENAME_FAILED"); ctx.stages["publication_state"]=FAILURE; ctx.checkpoint_stage="PUBLICATION_FAILED_CANDIDATE_RETAINED"; ctx.last_failure_code=reason; ctx.last_failure_evidence_ref=str(ctx.candidate)
                 persist_status(ctx,FAILURE,[reason],file_rows=candidate_rows); raise TechnicalFailure([reason],file_rows=candidate_rows) from error
             try:
                 self.boundary(ctx.formal)
@@ -784,6 +914,7 @@ class DeliveryController:
                 if formal_state!=SUCCESS or (ctx.delta_srrs and sorted(set(formal_delivered) | {row.get("srr") for row in ctx.inherited_rows if row.get("state") == "DELIVERED"})!=complete_srrs) or (not ctx.delta_srrs and formal_delivered!=complete_srrs): raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
                 verify_execution_evidence(ctx.formal, ctx.physical_execution_mode, ctx.physical_execution_input_hash)
                 ctx.candidate=ctx.formal; ctx.stages["publication_state"]=SUCCESS
+                ctx.checkpoint_stage = "ACCEPTED_FORMAL_CLOSE"
                 persist_status(ctx,SUCCESS,[],file_rows=formal_rows)
                 self._inventory(ctx,formal_rows)
             except Exception as error:
@@ -797,20 +928,183 @@ class DeliveryController:
                             if recovery_error.errno!=errno.EEXIST: break
                     if not recovered: reasons.append("RECOVERY_RENAME_FAILED")
                 ctx.stages["publication_state"]=FAILURE
+                ctx.last_failure_code = reasons[0] if reasons else "POST_PUBLICATION_VERIFICATION_FAILED"
+                ctx.last_failure_evidence_ref = str(ctx.candidate)
+                ctx.checkpoint_stage = "PUBLICATION_FAILED_CANDIDATE_RETAINED"
                 if ctx.candidate.exists(): persist_status(ctx,FAILURE,reasons,file_rows=formal_rows if "formal_rows" in locals() else [])
                 raise TechnicalFailure(reasons,file_rows=formal_rows if "formal_rows" in locals() else []) from error
             return SUCCESS
         except ReviewStop as error:
+            ctx.last_failure_code = error.reasons[0] if error.reasons else "REVIEW_STOP"
+            ctx.last_failure_evidence_ref = str(ctx.candidate)
+            if not ctx.checkpoint_stage:
+                ctx.checkpoint_stage = "ACQUISITION_ATTEMPT_FAILED" if ctx.attempts else "SCOPE_AUTH_FROZEN"
             stage="preflight_state" if any(code.startswith("PREFLIGHT") for code in error.reasons) else "download_state" if any(code.startswith("FULL_RUN") for code in error.reasons) else "reconciliation_state"; ctx.stages[stage]=STOPPED
             if ctx.approved:
                 persist_status(ctx,STOPPED,error.reasons,error.negative,error.file_rows)
             return STOPPED
         except TechnicalFailure as error:
+            ctx.last_failure_code = error.reasons[0] if error.reasons else "TECHNICAL_FAILURE"
+            ctx.last_failure_evidence_ref = str(ctx.candidate)
+            if not ctx.checkpoint_stage:
+                ctx.checkpoint_stage = "ACQUISITION_ATTEMPT_FAILED" if ctx.attempts else "SCOPE_AUTH_FROZEN"
             if error.observations: ctx.observations=error.observations
             if ctx.approved: persist_status(ctx,FAILURE,error.reasons,file_rows=error.file_rows); return FAILURE
             return FAILURE
         except Exception:
             if ctx.approved: persist_status(ctx,FAILURE,["UNEXPECTED_TECHNICAL_FAILURE"])
+            return FAILURE
+
+    def resume(self, formal_root, project_root, gse_accession="", tool_root=None):
+        """Resume one recorded unfinished occurrence or complete its publication.
+
+        All scientific scope and input facts come from the immutable candidate
+        records and workflow_manifest.tsv.  No discovery, selection or new
+        expected-artifact computation is performed here.
+        """
+        root = pathlib.Path(formal_root).expanduser().resolve()
+        candidates = discover_resumable_candidates(root, gse_accession or None)
+        selected = select_resumable_candidate(candidates, gse_accession or None)
+        if selected.get("status") != "RESUMABLE":
+            return FAILURE if selected.get("status") == "AMBIGUOUS" else STOPPED
+        record = selected["candidate"]["record"]
+        row = record["row"]; paths = record["paths"]; candidate = paths["candidate"]
+        manifests = candidate / "09_manifest"
+        try:
+            if row.get("toolchain_parameter_sha256") != toolchain_parameter_hash():
+                raise TechnicalFailure(["RECOVERY_TOOLCHAIN_OR_PARAMETER_DRIFT"])
+            for owned in (paths.get("owned_runtime_root"), paths.get("owned_cache_root")):
+                if owned is not None:
+                    try: owned.relative_to(paths["work"])
+                    except ValueError: raise TechnicalFailure(["RECOVERY_OWNED_ROOT_INVALID"])
+            approved_path = manifests / "approved_srrs.txt"
+            approved_bytes = approved_path.read_bytes()
+            approved_srrs = approved_bytes.decode("ascii").splitlines()
+            checksum = (manifests / "approved_srrs.sha256").read_text(encoding="ascii").strip().split()
+            if checksum != [row["approved_srrs_sha256"], "approved_srrs.txt"] or file_hash(approved_path) != row["approved_srrs_sha256"]:
+                raise TechnicalFailure(["RECOVERY_APPROVED_HASH_INVALID"])
+            if approved_srrs != sorted(set(approved_srrs)):
+                raise TechnicalFailure(["RECOVERY_APPROVED_SET_INVALID"])
+            manifest_rows = read_tsv(manifests / "accession_manifest.tsv")
+            summary_rows = read_tsv(candidate / "01_metadata" / "identity_summary.tsv")
+            if len(summary_rows) != 1:
+                raise TechnicalFailure(["RECOVERY_IDENTITY_RECORD_INVALID"])
+            approved = {"srrs": approved_srrs, "sha256": row["approved_srrs_sha256"], "bytes": approved_bytes,
+                        "manifest": manifest_rows, "summary": summary_rows[0]}
+            expected_rows, expected_hash = read_expected_artifacts(manifests, approved_srrs)
+            if expected_hash != row["expected_artifacts_sha256"]:
+                raise TechnicalFailure(["RECOVERY_EXPECTED_HASH_INVALID"])
+            physical_name = row.get("physical_execution_input_file", "")
+            physical_input = manifests / physical_name
+            if not physical_name or not physical_input.is_file() or file_hash(physical_input) != row.get("physical_input_sha256", ""):
+                raise TechnicalFailure(["RECOVERY_PHYSICAL_INPUT_INVALID"])
+            full_input = manifests / "execution_input.csv"
+            if not full_input.is_file() or file_hash(full_input) != row.get("full_execution_input_sha256", ""):
+                raise TechnicalFailure(["RECOVERY_EXECUTION_INPUT_INVALID"])
+            selection_file = candidate / "01_metadata" / "gsm_selection.tsv"
+            selected_gsms = [item.get("gsm_accession", "") for item in read_tsv(selection_file) if item.get("gsm_accession")] if selection_file.is_file() else sorted({item.get("gsm_accession", "") for item in manifest_rows if item.get("gsm_accession")})
+            ctx = Context(row["gse_accession"], candidate / "01_metadata", candidate, paths["work"], paths["formal"], pathlib.Path(project_root).resolve(), pathlib.Path(tool_root or os.environ.get("SOP_GEO_002_TOOL_ROOT", ".")).resolve(), manifests, True)
+            ctx.resume_mode = True; ctx.start = row.get("start_utc", "") or utc(); ctx.formal_root = root
+            ctx.operation_occurrence_id = row["operation_occurrence_id"]; ctx.observation_id = row["observation_id"]; ctx.comparison_id = row["comparison_id"]
+            ctx.approved = approved; ctx.expected_rows = expected_rows; ctx.expected_hash = expected_hash
+            ctx.input_hash = row.get("full_execution_input_sha256", ""); ctx.execution_input_path = physical_input
+            ctx.physical_execution_mode = row.get("physical_execution_mode", "FULL_APPROVED"); ctx.physical_execution_input_hash = row.get("physical_input_sha256", "")
+            ctx.lifecycle_current = {"gse_accession": ctx.gse, "selected_gsms": sorted(set(selected_gsms)),
+                                     "selected_gsm_set_sha256": row.get("selected_gsm_set_sha256", ""),
+                                     "identity_scope_sha256": row.get("identity_scope_sha256", ""),
+                                     "approved_srrs_sha256": row.get("approved_srrs_sha256", ""),
+                                     "expected_artifacts_sha256": row.get("expected_artifacts_sha256", ""),
+                                     "expected_rows": expected_rows, "approved_srrs": approved_srrs}
+            ctx.lifecycle_decision = {"action": row.get("acquisition_action", ""), "change_class": row.get("archive_change_class", "")}
+            ctx.snapshot_id = row.get("snapshot_id", ""); ctx.runtime_root = paths["owned_runtime_root"]; ctx.cache_root = paths["owned_cache_root"]
+            try:
+                ctx.attempts = json.loads(row.get("attempt_history_json", "[]"))
+            except json.JSONDecodeError as error:
+                raise TechnicalFailure(["RECOVERY_ATTEMPT_HISTORY_INVALID"]) from error
+            ctx.last_attempt = row.get("last_attempt", "")
+            ctx.lifecycle_rows = read_tsv(manifests / "snapshot_comparison.tsv") if (manifests / "snapshot_comparison.tsv").is_file() else []
+            facts = [{"srr": item.get("srr_accession", ""), "basename": item.get("expected_local_basename", ""),
+                      "remote_md5": item.get("source_md5", ""), "expected_bytes": int(item.get("expected_bytes", 0) or 0),
+                      "url": item.get("source_url", ""), "remote_path": item.get("fetchngs_remote_path", "") or item.get("source_url", ""),
+                      "remote_basename": item.get("source_basename", ""), "local_basename": item.get("expected_local_basename", ""),
+                      "library_layout": item.get("library_layout", ""), "mate": item.get("artifact_role", "")}
+                     for item in expected_rows]
+            ctx.audit_file_rows, delivered, state = reconcile_files(approved_srrs, facts, candidate / "02_fastq")
+            complete_srrs = complete_delivered_srrs(approved_srrs, ctx.audit_file_rows)
+            max_attempt = max([int(item.get("attempt", 0)) for item in ctx.attempts] or [0])
+            if complete_srrs != approved_srrs:
+                if max_attempt >= 3:
+                    ctx.last_failure_code = "ACQUISITION_RETRY_EXHAUSTED"; ctx.checkpoint_stage = "TERMINAL_NON_RESUMABLE"
+                    write_workflow_checkpoint(ctx, "TERMINAL_NON_RESUMABLE", top=FAILURE, reasons=[ctx.last_failure_code])
+                    persist_status(ctx, FAILURE, [ctx.last_failure_code], file_rows=ctx.audit_file_rows)
+                    return FAILURE
+                runner = self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
+                ctx.stages.update({"preflight_state": SUCCESS, "authorization_state": SUCCESS})
+                expected_bytes = sum(int(item.get("expected_bytes", 0) or 0) for item in facts)
+                if expected_bytes > PHASE_II_MAX_BYTES or shutil.disk_usage(paths["work"]).free < 3 * expected_bytes + 20 * 1024**3:
+                    raise TechnicalFailure(["DISK_GATE_FAILED"])
+                if ctx.runtime_root is None: raise TechnicalFailure(["RECOVERY_RUNTIME_ROOT_INVALID"])
+                ctx.runtime_root.mkdir(parents=True, exist_ok=True)
+                ctx.observations = runner.probe(ctx.runtime_root) if hasattr(runner, "probe") else []
+                if hasattr(runner, "resume_mode"): runner.resume_mode = True
+                execution_srrs = [item for item in (physical_input.read_text(encoding="ascii").splitlines()) if item]
+                for attempt in range(max_attempt + 1, 4):
+                    attempt_root = paths["work"] if attempt == 1 else paths["work"] / f"attempt-{attempt}"
+                    attempt_full = paths["work"] / "full-out" if attempt == 1 else attempt_root / "full-out"
+                    if attempt_full.exists(): raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
+                    attempt_root.mkdir(parents=True, exist_ok=True)
+                    ctx.active_attempt = str(attempt)
+                    ctx.attempts.append({"attempt": attempt, "start_utc": "", "end_utc": "", "approved_set_sha256": ctx.approved["sha256"], "expected_artifact_hash": ctx.expected_hash, "physical_input_sha256": ctx.physical_execution_input_hash, "outcome": "STARTED", "retryable": "", "reason": ""})
+                    write_workflow_checkpoint(ctx, "ACQUISITION_ATTEMPT_STARTED", top=STOPPED)
+                    result = runner.run_full(physical_input, attempt_full, attempt_root)
+                    code = result["exit_code"]; ctx.download_exit = str(code)
+                    retryable, retry_reason = (False, "") if code == 0 else classify_acquisition_failure(result)
+                    ctx.attempts[-1].update({"start_utc": result.get("start_utc", ""), "end_utc": result.get("end_utc", ""), "outcome": "SUCCESS" if code == 0 else "FAILURE", "retryable": "YES" if retryable else "NO", "reason": "" if code == 0 else retry_reason})
+                    ctx.active_attempt = ""; ctx.last_attempt = str(attempt)
+                    if code == 0:
+                        write_workflow_checkpoint(ctx, "ACQUISITION_OUTPUT_AVAILABLE", top=STOPPED)
+                        full_resolved, _ = parse_resolved_sets(attempt_full); set_mismatch("FULL_RUN", execution_srrs, full_resolved); ctx.full_resolved = full_resolved
+                        new_facts = expected_file_facts(attempt_full / "samplesheet" / "samplesheet.csv")
+                        expected_execution = [item for item in facts if item.get("srr") in set(execution_srrs)]
+                        if file_fact_signature(new_facts) != file_fact_signature(expected_execution): raise TechnicalFailure(["FULL_RUN_FILE_FACT_MISMATCH"])
+                        new_rows, _, _ = reconcile_files(execution_srrs, new_facts, attempt_full)
+                        for item in new_rows:
+                            if item.get("state") == "DELIVERED": self.copier(pathlib.Path(item["path"]), candidate / "02_fastq" / item["basename"])
+                        ctx.audit_file_rows, delivered, state = reconcile_files(approved_srrs, facts, candidate / "02_fastq")
+                        break
+                    ctx.last_failure_code = retry_reason; ctx.last_failure_evidence_ref = str(result.get("stderr_path", ""))
+                    write_workflow_checkpoint(ctx, "ACQUISITION_ATTEMPT_FAILED", top=FAILURE, reasons=[retry_reason])
+                    if not retryable or attempt == 3: raise TechnicalFailure(["FETCHNGS_EXIT_NONZERO"])
+                complete_srrs = complete_delivered_srrs(approved_srrs, ctx.audit_file_rows)
+            if complete_srrs != approved_srrs:
+                raise TechnicalFailure(["RECOVERY_OUTPUT_INCOMPLETE"], file_rows=ctx.audit_file_rows)
+            ctx.publication_srrs = sorted(complete_srrs); ctx.stages.update({"download_state": SUCCESS, "reconciliation_state": SUCCESS})
+            write_workflow_checkpoint(ctx, "QUALIFICATION_COMPLETE", top=STOPPED)
+            write_workflow_checkpoint(ctx, "TERMINAL_RECORDS_COMPLETE", top=STOPPED)
+            write_workflow_checkpoint(ctx, "PUBLICATION_READY", top=STOPPED)
+            persist_status(ctx, STOPPED, ["PUBLICATION_NOT_COMPLETED"], file_rows=ctx.audit_file_rows)
+            self.renamer(candidate, paths["formal"])
+            self.boundary(paths["formal"])
+            formal_rows, formal_delivered, formal_state = reconcile_files(approved_srrs, facts, paths["formal"] / "02_fastq")
+            if formal_state != SUCCESS or formal_delivered != approved_srrs:
+                raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"], file_rows=formal_rows)
+            ctx.candidate = paths["formal"]; ctx.identity = paths["formal"] / "01_metadata"; ctx.metadata = paths["formal"] / "09_manifest"
+            ctx.stages["publication_state"] = SUCCESS; ctx.checkpoint_stage = "ACCEPTED_FORMAL_CLOSE"
+            ctx.audit_file_rows = formal_rows; persist_status(ctx, SUCCESS, [], file_rows=formal_rows); self._inventory(ctx, formal_rows)
+            return SUCCESS
+        except (ReviewStop, TechnicalFailure, LifecycleError, OSError) as error:
+            reasons = getattr(error, "reasons", ["RECOVERY_FAILED"])
+            ctx = locals().get("ctx")
+            if ctx is not None and getattr(ctx, "approved", None) and (ctx.candidate.exists() or paths["formal"].exists()):
+                if paths["formal"].exists() and (ctx.candidate == paths["formal"] or not ctx.candidate.exists()):
+                    recovery = paths["formal"].parent / ("." + ctx.gse + ".recovery." + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
+                    try:
+                        self.renamer(paths["formal"], recovery); ctx.candidate = recovery
+                    except Exception:
+                        reasons = list(reasons) + ["RECOVERY_RENAME_FAILED"]
+                ctx.last_failure_code = reasons[0] if reasons else "RECOVERY_FAILED"
+                ctx.checkpoint_stage = "TERMINAL_NON_RESUMABLE" if ctx.last_attempt == "3" else "ACQUISITION_ATTEMPT_FAILED"
+                persist_status(ctx, FAILURE, reasons, file_rows=getattr(ctx, "audit_file_rows", []))
             return FAILURE
 
     def _publish_none(self, ctx):
@@ -873,11 +1167,28 @@ class DeliveryController:
 
 def parse_args(argv=None):
     parser=argparse.ArgumentParser()
-    for name in ("gse","identity-dir","metadata-validation-dir","candidate","work","formal","project-root"): parser.add_argument("--"+name,required=True)
-    parser.add_argument("--authorized-download",action="store_true",required=True)
-    return parser.parse_args(argv)
+    for name in ("gse","identity-dir","metadata-validation-dir","candidate","work","formal","project-root","formal-root","resume-candidate"): parser.add_argument("--"+name)
+    parser.add_argument("--authorized-download",action="store_true")
+    parser.add_argument("--resume",action="store_true")
+    args = parser.parse_args(argv)
+    if args.resume:
+        if not args.formal_root or not args.project_root:
+            parser.error("--resume requires --formal-root and --project-root")
+        return args
+    required = {"gse": args.gse, "identity_dir": args.identity_dir, "metadata_validation_dir": args.metadata_validation_dir,
+                "candidate": args.candidate, "work": args.work, "formal": args.formal, "project_root": args.project_root}
+    missing = [name for name, value in required.items() if not value]
+    if missing or not args.authorized_download:
+        parser.error("ordinary delivery requires --gse, identity/metadata/candidate/work/formal/project-root and --authorized-download")
+    return args
 def main(argv=None):
     args=parse_args(argv); tool=os.environ.get("SOP_GEO_002_TOOL_ROOT","")
+    controller = DeliveryController()
+    if args.resume:
+        state = controller.resume(args.formal_root, args.project_root, args.gse or "", tool or None)
+        print(f"resume status: {state}", file=sys.stderr if state != SUCCESS else sys.stdout)
+        return EXIT_CODES[state]
     ctx=Context(args.gse,pathlib.Path(args.identity_dir).resolve(),pathlib.Path(args.candidate).resolve(),pathlib.Path(args.work).resolve(),pathlib.Path(args.formal).resolve(),pathlib.Path(args.project_root).resolve(),pathlib.Path(tool),pathlib.Path(args.metadata_validation_dir).resolve(),args.authorized_download)
-    state=DeliveryController().run(ctx); print(f"delivery status: {state}; candidate={ctx.candidate}; work={ctx.work}",file=sys.stderr if state!=SUCCESS else sys.stdout); return EXIT_CODES[state]
+    ctx.original_authorization_source = "--authorized-download"
+    state=controller.run(ctx); print(f"delivery status: {state}; candidate={ctx.candidate}; work={ctx.work}",file=sys.stderr if state!=SUCCESS else sys.stdout); return EXIT_CODES[state]
 if __name__=="__main__": raise SystemExit(main())

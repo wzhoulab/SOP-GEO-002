@@ -1,4 +1,4 @@
-# v0.5 implementation and validation record
+# v0.6 implementation and validation record
 
 The v0.3 path is deliberately an in-place extension of the closed v0.2 control layer:
 
@@ -10,7 +10,7 @@ The v0.3 path is deliberately an in-place extension of the closed v0.2 control l
 
 The implementation does not add a generalized graph/rule/state engine, a second identity authority, an alternate acquisition route, or a temporary public selector interface.
 
-The v0.5 extension adds only the two lifecycle canonical records `snapshot_identity.tsv` and `snapshot_comparison.tsv`. They compare and identify accepted archive observations while retaining v0.4 `library_metadata.tsv` and `sample_readiness.tsv` unchanged as the producer metadata/readiness authorities. No lifecycle record replaces identity, expected-artifact, reconciliation, completeness, or readiness authority.
+The v0.5 extension adds only the two lifecycle canonical records `snapshot_identity.tsv` and `snapshot_comparison.tsv`. v0.6 adds no new scientific authority: it extends `workflow_manifest.tsv` with bounded occurrence recovery facts while retaining `library_metadata.tsv` and `sample_readiness.tsv` as the producer metadata/readiness authorities. No lifecycle or recovery record replaces identity, expected-artifact, reconciliation, completeness, or readiness authority.
 
 ## Offline evidence
 
@@ -20,6 +20,6 @@ The live tests remain metadata-only and bounded. They are not the sole regressio
 
 ## Deferred
 
-The stage remains limited to direct FTP `.fastq.gz`, supported SE/PE, complete SRR publication units, and bounded retry. SRA conversion, orphan/technical FASTQ acquisition, read-content inspection, resume/migration, generalized history/state frameworks, formal SOP-BRS handoff, installer, CI, downstream analysis, and formal release operations remain outside this stage.
+The stage remains limited to direct FTP `.fastq.gz`, supported SE/PE, complete SRR publication units, bounded retry, bounded resume of a validated unfinished occurrence, and read-only doctor reporting. SRA conversion, orphan/technical FASTQ acquisition, read-content inspection, migration, generalized history/state frameworks, formal SOP-BRS handoff, installer, CI, downstream analysis, v0.7+ behavior, and formal release operations remain outside this stage.
 
-The lifecycle boundary is deliberately narrow: bounded immediate-child prior discovery, deterministic scope/payload digests, unchanged observation-only reuse, pure additive delta acquisition with inherited requalification, explicit materiality/review decisions, and atomic no-replace publication. It has no active/latest pointer, registry, or unfinished-run resume path.
+The lifecycle boundary is deliberately narrow: bounded immediate-child prior discovery, deterministic scope/payload digests, unchanged observation-only reuse, pure additive delta acquisition with inherited requalification, explicit materiality/review decisions, atomic no-replace publication, and occurrence-owned checkpoint recovery. It has no active/latest pointer, registry, migration, or generalized state engine.

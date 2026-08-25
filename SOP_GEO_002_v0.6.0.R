@@ -9,11 +9,21 @@ source(file.path(project_root, "R", "eligibility.R"), local = FALSE)
 source(file.path(project_root, "R", "geo_discovery.R"), local = FALSE)
 
 parse_cli <- function(args) {
+  if ("--doctor" %in% args) {
+    if (length(args) != 1L) stop("--doctor accepts no other arguments", call. = FALSE)
+    return(list(mode = "doctor"))
+  }
+  if ("--resume" %in% args) {
+    if (sum(args == "--resume") != 1L) stop("--resume may be provided only once", call. = FALSE)
+    remaining <- args[args != "--resume"]
+    if (length(remaining) > 1L || (length(remaining) == 1L && !grepl("^GSE[0-9]+$", toupper(remaining[[1L]]))) ) stop("Usage: SOP_GEO_002 GSE<number> --resume or SOP_GEO_002 --resume", call. = FALSE)
+    return(list(mode = "resume", gse = if (length(remaining)) toupper(remaining[[1L]]) else ""))
+  }
   execute <- "--execute-download" %in% args
   if (sum(args == "--execute-download") > 1L) stop("--execute-download may be provided only once", call. = FALSE)
   args <- args[args != "--execute-download"]
   allowed <- c("--gse", "--outdir")
-  if (length(args) == 0L || length(args) %% 2L != 0L) stop("Usage: Rscript SOP_GEO_002_v0.5.0.R --gse GSE<number> --outdir <path> [--execute-download]", call. = FALSE)
+  if (length(args) == 0L || length(args) %% 2L != 0L) stop("Usage: Rscript SOP_GEO_002_v0.6.0.R --gse GSE<number> --outdir <path> [--execute-download]", call. = FALSE)
   keys <- args[seq.int(1L, length(args), by = 2L)]
   values <- args[seq.int(2L, length(args), by = 2L)]
   if (any(!keys %in% allowed)) stop("Unknown argument: ", keys[which(!keys %in% allowed)[1L]], call. = FALSE)
@@ -21,6 +31,7 @@ parse_cli <- function(args) {
   parsed <- stats::setNames(as.list(values), sub("^--", "", keys))
   if (!all(c("gse", "outdir") %in% names(parsed))) stop("Both --gse and --outdir are required", call. = FALSE)
   parsed$execute_download <- execute
+  parsed$mode <- "ordinary"
   parsed
 }
 
@@ -32,11 +43,25 @@ normalize_gse_accession <- function(value) {
 
 main <- function() {
   args <- parse_cli(commandArgs(trailingOnly = TRUE))
+  python <- Sys.which("python3")
+  if (!nzchar(python)) stop("Missing required runtime: python3. Install it explicitly before running; this script does not install dependencies.", call. = FALSE)
+  protected_root <- normalizePath(Sys.getenv("SOP_GEO_002_FORMAL_ROOT", unset = "~/Lab_Project/Public_GEO_RNAseq_FASTQ"), mustWork = FALSE)
+  if (args$mode %in% c("resume", "doctor")) {
+    canonical_home <- normalizePath(path.expand(Sys.getenv("HOME", unset = "~")), mustWork = FALSE)
+    if (!identical(normalizePath(getwd(), mustWork = FALSE), canonical_home)) stop("Resume and doctor are available only from the canonical home directory; cd ~ and retry.", call. = FALSE)
+    if (args$mode == "doctor") {
+      doctor <- file.path(project_root, "python", "doctor.py")
+      return(as.integer(system2(python, args = c(shQuote(doctor), "--formal-root", shQuote(protected_root)))))
+    }
+    deliver <- file.path(project_root, "python", "deliver.py")
+    resume_args <- c(shQuote(deliver), "--resume", "--formal-root", shQuote(protected_root), "--project-root", shQuote(project_root))
+    if (nzchar(args$gse)) resume_args <- c(resume_args, "--gse", args$gse)
+    return(as.integer(system2(python, args = resume_args)))
+  }
   gse <- normalize_gse_accession(args$gse)
   outdir <- trimws(args$outdir)
   if (!nzchar(outdir)) stop("--outdir must be a non-empty explicit path", call. = FALSE)
 
-  protected_root <- normalizePath(Sys.getenv("SOP_GEO_002_FORMAL_ROOT", unset = "~/Lab_Project/Public_GEO_RNAseq_FASTQ"), mustWork = FALSE)
   requested <- normalizePath(path.expand(outdir), mustWork = FALSE)
   if (!args$execute_download && (identical(requested, protected_root) || startsWith(requested, paste0(protected_root, .Platform$file.sep)))) stop("Issue #2 discovery must not write to the formal project output root", call. = FALSE)
 
@@ -52,8 +77,6 @@ main <- function() {
     identity_out <- file.path(work, "identity")
   }
 
-  python <- Sys.which("python3")
-  if (!nzchar(python)) stop("Missing required runtime: python3. Install it explicitly before running; this script does not install dependencies.", call. = FALSE)
   summary_writer <- file.path(project_root, "python", "run_summary.py")
   write_summary <- function(root) {
     summary_status <- system2(python, args = c(shQuote(summary_writer), "--root", shQuote(root)))
@@ -69,7 +92,7 @@ main <- function() {
 
   resolver <- file.path(project_root, "python", "resolve_identity.py")
   resolver_env <- c(
-    paste0("SOP_GEO_002_PRODUCT_VERSION=0.5.0"),
+    paste0("SOP_GEO_002_PRODUCT_VERSION=0.6.0"),
     paste0("SOP_GEO_002_FORMAL_ROOT=", protected_root),
     paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())),
     paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))),
