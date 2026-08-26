@@ -38,6 +38,32 @@ json_value() {
   awk -F'"' -v wanted="$key" '{ for (i = 1; i <= NF; i++) if ($i == wanted) { print $(i + 2); exit } }' "$MANIFEST"
 }
 
+managed_python() {
+  [ -f "$MANIFEST" ] || { echo "$PRODUCT: active installation manifest is missing" >&2; exit 2; }
+  toolchain_path="$(json_value toolchain_path)"
+  case "$toolchain_path" in
+    .local/share/$PRODUCT/toolchains/*) ;;
+    *) echo "$PRODUCT: invalid managed toolchain path" >&2; exit 2 ;;
+  esac
+  case "$toolchain_path" in
+    *..*|*' '*|*'	'*) echo "$PRODUCT: invalid managed toolchain path" >&2; exit 2 ;;
+  esac
+  toolchain_dir="$HOME_DIR/$toolchain_path"
+  resolved_toolchain="$(readlink -e "$toolchain_dir" 2>/dev/null || true)"
+  [ -n "$resolved_toolchain" ] || { echo "$PRODUCT: managed toolchain is missing" >&2; exit 2; }
+  case "$resolved_toolchain" in
+    "$PRODUCT_ROOT"/toolchains/*) ;;
+    *) echo "$PRODUCT: managed toolchain escapes product root" >&2; exit 2 ;;
+  esac
+  python_runtime="$toolchain_dir/bin/python3"
+  resolved_python="$(readlink -e "$python_runtime" 2>/dev/null || true)"
+  [ -x "$python_runtime" ] && [ -n "$resolved_python" ] || { echo "$PRODUCT: managed Python is missing or invalid" >&2; exit 2; }
+  case "$resolved_python" in
+    "$resolved_toolchain"/*) printf '%s\n' "$python_runtime" ;;
+    *) echo "$PRODUCT: managed Python escapes toolchain" >&2; exit 2 ;;
+  esac
+}
+
 if [ "${1-}" = "--help" ]; then
   usage
   exit 0
@@ -56,14 +82,15 @@ if [ "${1-}" = "--uninstall" ]; then
     printf '%s\n' "$PRODUCT: already uninstalled"
     exit 0
   fi
-  python3 "$PRODUCT_ROOT/lifecycle.py" --uninstall
-  exit $?
+  managed_python_path="$(managed_python)"
+  exec "$managed_python_path" "$PRODUCT_ROOT/lifecycle.py" --uninstall
 fi
 
 if [ "${1-}" = "--upgrade" ]; then
   [ -f "$PRODUCT_ROOT/lifecycle.py" ] || { echo "$PRODUCT: no active installation" >&2; exit 2; }
+  managed_python_path="$(managed_python)"
   shift
-  exec python3 "$PRODUCT_ROOT/lifecycle.py" --upgrade "$@"
+  exec "$managed_python_path" "$PRODUCT_ROOT/lifecycle.py" --upgrade "$@"
 fi
 
 [ -f "$MANIFEST" ] || { echo "$PRODUCT: no active installation; run the bundle with --install" >&2; exit 2; }
@@ -78,16 +105,19 @@ release_dir="$HOME_DIR/$active_path"
 toolchain_dir="$HOME_DIR/$toolchain_path"
 engine="$release_dir/SOP_GEO_002_v${active_release}.R"
 rscript="$toolchain_dir/bin/Rscript"
-python_runtime="$toolchain_dir/bin/python3"
+python_runtime="$(managed_python)"
 [ -f "$engine" ] && [ -x "$rscript" ] && [ -x "$python_runtime" ] || { echo "$PRODUCT: active runtime is incomplete" >&2; exit 2; }
 
 export SOP_GEO_002_ROOT="$release_dir"
 export SOP_GEO_002_PRODUCT_ROOT="$PRODUCT_ROOT"
 export SOP_GEO_002_TOOL_ROOT="$toolchain_dir"
 export SOP_GEO_002_PYTHON="$python_runtime"
+export PYTHONDONTWRITEBYTECODE=1
 export PATH="$toolchain_dir/bin:$PATH"
 export JAVA_HOME="$toolchain_dir"
 export NXF_HOME="$toolchain_dir/nxf-home"
-export NXF_VER="25.10.7"
+nextflow_version="$(awk -F '\t' '$2 == "Nextflow" { print $3; exit }' "$release_dir/config/product_dependencies.tsv")"
+[ -n "$nextflow_version" ] || { echo "$PRODUCT: Nextflow dependency pin is missing" >&2; exit 2; }
+export NXF_VER="$nextflow_version"
 cd "$HOME_DIR"
 exec "$rscript" --vanilla "$engine" "$@"

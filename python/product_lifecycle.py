@@ -22,6 +22,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.request
 import uuid
 from datetime import datetime, timezone
 
@@ -32,6 +33,7 @@ RELEASE_SCHEMA = "sop-geo-002-release-manifest-v1"
 INSTALL_SCHEMA = "sop-geo-002-install-manifest-v1"
 ARCHIVE_PATTERN = re.compile(r"^SOP-GEO-002-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)-(?P<platform>[A-Za-z0-9_.-]+)\.tar\.gz$")
 SAFE_RELATIVE = re.compile(r"^[^/][^\0]*$")
+BOOTSTRAP_COMPONENT = "Conda-bootstrap"
 
 
 class LifecycleError(RuntimeError):
@@ -123,7 +125,7 @@ def read_dependency_manifest(path: pathlib.Path) -> list[dict[str, str]]:
     if not lines:
         raise LifecycleError("DEPENDENCY_MANIFEST_EMPTY", str(path))
     fields = lines[0].split("\t")
-    required = {"schema_version", "component", "version", "platform", "source", "source_reference", "expected_sha256", "install_role", "runtime_probe", "lock_path"}
+    required = {"schema_version", "component", "version", "platform", "source", "source_reference", "source_url", "expected_sha256", "install_role", "runtime_probe", "lock_path"}
     if set(fields) != required or len(fields) != len(required):
         raise LifecycleError("DEPENDENCY_MANIFEST_SCHEMA_INVALID", str(path))
     rows = []
@@ -168,11 +170,57 @@ def _content_tree_hash(root: pathlib.Path) -> str:
     return hashlib.sha256(("\n".join(rows) + "\n").encode("utf-8")).hexdigest()
 
 
+def _dependency_row(dependencies: list[dict[str, str]], component: str) -> dict[str, str]:
+    rows = [row for row in dependencies if row.get("component") == component]
+    if len(rows) != 1:
+        raise LifecycleError("DEPENDENCY_COMPONENT_INVALID", component)
+    return rows[0]
+
+
+def _framework_asset_path(assets: pathlib.Path, dependencies: list[dict[str, str]]) -> pathlib.Path:
+    row = _dependency_row(dependencies, "Nextflow-framework")
+    return assets / "nextflow-framework" / row["version"] / str(ensure_relative(row["source_reference"]))
+
+
+def _download_verified_bootstrap(row: dict[str, str], destination: pathlib.Path) -> pathlib.Path:
+    source_url = row.get("source_url", "")
+    expected = row.get("expected_sha256", "")
+    if not source_url.startswith("https://") or not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise LifecycleError("BOOTSTRAP_MANIFEST_INVALID", row.get("component", ""))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + f".tmp-{os.getpid()}-{uuid.uuid4().hex}")
+    try:
+        request = urllib.request.Request(source_url, headers={"User-Agent": f"{PRODUCT}/{VERSION} installer"})
+        with urllib.request.urlopen(request, timeout=120) as response, temporary.open("wb") as handle:
+            shutil.copyfileobj(response, handle)
+        if sha256_file(temporary) != expected:
+            raise LifecycleError("BOOTSTRAP_CHECKSUM_MISMATCH", row["component"])
+        os.chmod(temporary, 0o755)
+        os.replace(temporary, destination)
+        return destination
+    except LifecycleError:
+        raise
+    except Exception as error:
+        raise LifecycleError("BOOTSTRAP_DOWNLOAD_FAILED", str(error)) from error
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
 def release_identity(members: list[dict[str, str]]) -> str:
     rows = []
     for member in sorted(members, key=lambda item: item["bundle_path"]):
         rows.append("\t".join((member["bundle_path"], member["type"], member["mode"], member["sha256"])))
     return hashlib.sha256(("\n".join(rows) + "\n").encode("utf-8")).hexdigest()
+
+
+def _run_bootstrap_create(bootstrap: pathlib.Path, bootstrap_root: pathlib.Path, package_cache: pathlib.Path, lock: pathlib.Path, target: pathlib.Path) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    for key in ("CONDA_EXE", "CONDA_PREFIX", "CONDA_DEFAULT_ENV", "CONDA_PROMPT_MODIFIER", "CONDA_SHLVL"):
+        env.pop(key, None)
+    env["MAMBA_ROOT_PREFIX"] = str(bootstrap_root)
+    env["CONDA_PKGS_DIRS"] = str(package_cache)
+    return subprocess.run([str(bootstrap), "--no-rc", "--root-prefix", str(bootstrap_root), "create", "--yes", "--prefix", str(target), "--file", str(lock)], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
 
 
 def _bundle_members(bundle_root: pathlib.Path) -> list[dict[str, str]]:
@@ -261,7 +309,14 @@ def _find_external_fetchngs() -> pathlib.Path | None:
 
 def _find_external_nextflow_jar() -> pathlib.Path | None:
     root = pathlib.Path(__file__).resolve().parents[2] / "_toolchains"
-    matches = sorted(root.glob("SOP-GEO-002/*/evidence/*/nxf-home/framework/25.10.7/nextflow-25.10.7-one.jar"))
+    manifest_path = pathlib.Path(__file__).resolve().parents[1] / "config" / "product_dependencies.tsv"
+    try:
+        framework = _dependency_row(read_dependency_manifest(manifest_path), "Nextflow-framework")
+        version = ensure_relative(framework["version"])
+        filename = ensure_relative(framework["source_reference"])
+    except (LifecycleError, OSError):
+        return None
+    matches = sorted(root.glob(f"SOP-GEO-002/*/evidence/*/nxf-home/framework/{version}/{filename}"))
     return matches[0] if matches else None
 
 
@@ -277,10 +332,12 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, 
     for source in files:
         relative = source.relative_to(source_root)
         _copy_regular(source, release / relative)
+    dependencies = read_dependency_manifest(release / "config" / "product_dependencies.tsv")
+    framework_path = _framework_asset_path(release / "config" / "toolchain_assets", dependencies)
     _copy_regular(source_root / "SOP_GEO_002_v0.8.0.R", release / f"SOP_GEO_002_v{version}.R")
     _copy_regular(lock, release / "config" / "conda_explicit_spec.txt")
     _copy_regular(nextflow, release / "config" / "toolchain_assets" / "nextflow")
-    _copy_regular(nextflow_jar, release / "config" / "toolchain_assets" / "nextflow-framework" / "25.10.7" / "nextflow-25.10.7-one.jar")
+    _copy_regular(nextflow_jar, framework_path)
     if fetchngs.is_dir():
         destination = release / "config" / "toolchain_assets" / "fetchngs"
         shutil.copytree(fetchngs, destination, symlinks=False)
@@ -290,7 +347,6 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, 
         if not r_library.is_dir() or r_library.is_symlink():
             raise LifecycleError("R_PACKAGE_ASSET_MISSING", str(r_library))
         shutil.copytree(r_library, release / "config" / "r_packages", symlinks=False)
-    dependencies = read_dependency_manifest(release / "config" / "product_dependencies.tsv")
     expected = {row["component"]: row["expected_sha256"] for row in dependencies}
     if expected.get("R") != sha256_file(lock) or expected.get("Nextflow") != sha256_file(nextflow) or expected.get("Nextflow-framework") != sha256_file(nextflow_jar):
         raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH")
@@ -367,8 +423,10 @@ def build_bundle(source_root: pathlib.Path, output: pathlib.Path, lock: pathlib.
                 continue
             checksum_lines.append(f"{sha256_file(path)}  {relative}")
         (stage / "SHA256SUMS").write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
+        validate_bundle(stage)
         archive = output / f"{PRODUCT}-v{version}-{platform_label()}.tar.gz"
-        with archive.open("wb") as raw:
+        archive_temporary = temporary / archive.name
+        with archive_temporary.open("wb") as raw:
             import gzip
             with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as compressed:
                 with tarfile.open(fileobj=compressed, mode="w|", format=tarfile.PAX_FORMAT) as tar:
@@ -379,7 +437,10 @@ def build_bundle(source_root: pathlib.Path, output: pathlib.Path, lock: pathlib.
                         info.mtime = 0
                         with path.open("rb") as handle:
                             tar.addfile(info, handle)
-        archive.with_name(archive.name + ".sha256").write_text(f"{sha256_file(archive)}  {archive.name}\n", encoding="utf-8")
+        sidecar_temporary = temporary / (archive.name + ".sha256")
+        sidecar_temporary.write_text(f"{sha256_file(archive_temporary)}  {archive.name}\n", encoding="utf-8")
+        os.replace(archive_temporary, archive)
+        os.replace(sidecar_temporary, archive.with_name(archive.name + ".sha256"))
         return archive
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
@@ -462,7 +523,7 @@ def planned_toolchain_identity(release_root: pathlib.Path, dependencies: list[di
         "dependencies": sorted(dependencies, key=lambda row: row["component"]),
         "lock_sha256": sha256_file(release_root / "config" / "conda_explicit_spec.txt"),
         "nextflow_sha256": sha256_file(assets / "nextflow"),
-        "nextflow_framework_sha256": sha256_file(assets / "nextflow-framework" / "25.10.7" / "nextflow-25.10.7-one.jar"),
+        "nextflow_framework_sha256": sha256_file(_framework_asset_path(assets, dependencies)),
         "fetchngs_sha256": _content_tree_hash(assets / "fetchngs"),
         "geoquery_sha256": _content_tree_hash(release_root / "config" / "r_packages" / "GEOquery"),
         "biobase_sha256": _content_tree_hash(release_root / "config" / "r_packages" / "Biobase"),
@@ -471,11 +532,7 @@ def planned_toolchain_identity(release_root: pathlib.Path, dependencies: list[di
 
 
 def provision_toolchain(stage: pathlib.Path, release_root: pathlib.Path, dependencies: list[dict[str, str]], final_path: pathlib.Path | None = None) -> tuple[str, list[dict[str, str]]]:
-    """Create a new product-owned environment from the bundled explicit lock.
-
-    The host conda executable is a bootstrap only; the resulting prefix is
-    never the host prefix and is recorded as installed ownership.
-    """
+    """Create a new product-owned environment from the bundled explicit lock."""
     target = final_path or stage
     target.mkdir(parents=True, exist_ok=True)
     lock = release_root / "config" / "conda_explicit_spec.txt"
@@ -484,10 +541,12 @@ def provision_toolchain(stage: pathlib.Path, release_root: pathlib.Path, depende
     expected = {row["component"]: row for row in dependencies}
     if expected.get("R", {}).get("expected_sha256") != sha256_file(lock):
         raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH", "conda_explicit_spec.txt")
-    conda = shutil.which("conda")
-    if not conda:
-        raise LifecycleError("BOOTSTRAP_CONDA_MISSING")
-    completed = subprocess.run([conda, "create", "--yes", "--prefix", str(target), "--file", str(lock)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    bootstrap_row = _dependency_row(dependencies, BOOTSTRAP_COMPONENT)
+    transaction_root = stage.parent
+    bootstrap = _download_verified_bootstrap(bootstrap_row, transaction_root / "bootstrap" / "micromamba")
+    package_cache = transaction_root / "conda-package-cache"
+    bootstrap_root = transaction_root / "micromamba-root"
+    completed = _run_bootstrap_create(bootstrap, bootstrap_root, package_cache, lock, target)
     if completed.returncode:
         raise LifecycleError("DEPENDENCY_PROVISION_FAILED", completed.stdout[-2000:])
     assets = release_root / "config" / "toolchain_assets"
@@ -498,12 +557,13 @@ def provision_toolchain(stage: pathlib.Path, release_root: pathlib.Path, depende
         raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH", "nextflow")
     _copy_regular(nextflow, target / "nextflow")
     os.chmod(target / "nextflow", 0o755)
-    nextflow_jar = assets / "nextflow-framework" / "25.10.7" / "nextflow-25.10.7-one.jar"
+    nextflow_jar = _framework_asset_path(assets, dependencies)
     if not nextflow_jar.is_file():
         raise LifecycleError("NEXTFLOW_FRAMEWORK_ASSET_MISSING", str(nextflow_jar))
     if expected.get("Nextflow-framework", {}).get("expected_sha256") != sha256_file(nextflow_jar):
         raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH", "nextflow-framework")
-    _copy_regular(nextflow_jar, target / "nxf-home" / "framework" / "25.10.7" / "nextflow-25.10.7-one.jar")
+    framework_row = _dependency_row(dependencies, "Nextflow-framework")
+    _copy_regular(nextflow_jar, target / "nxf-home" / "framework" / framework_row["version"] / pathlib.Path(*ensure_relative(framework_row["source_reference"]).parts))
     fetchngs = assets / "fetchngs"
     if not fetchngs.is_dir():
         raise LifecycleError("FETCHNGS_ASSET_MISSING", str(fetchngs))
@@ -855,7 +915,7 @@ def choose_upgrade_archive(cwd: pathlib.Path, current_version: str, explicit: st
     raise LifecycleError("MULTIPLE_UPGRADE_ARCHIVES", ", ".join(path.name for path in candidates))
 
 
-def upgrade_from_cwd(home: pathlib.Path, explicit: str | None = None) -> str:
+def upgrade_from_cwd(home: pathlib.Path, explicit: str | None = None, provisioner=provision_toolchain) -> str:
     manifest_path = _manifest_path(home)
     if not manifest_path.is_file():
         raise LifecycleError("NO_ACTIVE_INSTALLATION")
@@ -863,7 +923,7 @@ def upgrade_from_cwd(home: pathlib.Path, explicit: str | None = None) -> str:
     archive = choose_upgrade_archive(pathlib.Path.cwd(), current["version"], explicit, current.get("release_identity"))
     temporary, bundle = extract_archive(archive)
     try:
-        return install_bundle(bundle, home, upgrade=True)
+        return install_bundle(bundle, home, upgrade=True, provisioner=provisioner)
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
 

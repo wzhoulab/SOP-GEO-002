@@ -2,6 +2,7 @@
 """Offline lifecycle probes for the v0.8 product boundary."""
 
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -67,8 +68,12 @@ provision_count = 0
 def fake_provisioner(stage, release, dependencies):
     global provision_count
     provision_count += 1
-    for relative in ("bin/Rscript", "bin/python3", "bin/conda", "bin/java", "nextflow"):
+    for relative in ("bin/Rscript", "bin/conda", "bin/java", "nextflow"):
         write_file(stage / relative, "runtime fixture\n", 0o755)
+    python_runtime = stage / "bin/python3"
+    python_runtime.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(sys.executable, python_runtime)
+    os.chmod(python_runtime, 0o755)
     write_file(stage / "provision-call", f"{provision_count}\n")
     write_file(stage / "nxf-home" / "assets" / "nf-core" / "fetchngs" / "main.nf", "workflow fixture\n")
     rows = lifecycle._toolchain_inventory(stage)
@@ -82,6 +87,21 @@ def failing_provisioner(stage, release, dependencies):
 def archive_bundle(bundle, archive):
     with tarfile.open(archive, "w:gz") as handle:
         handle.add(bundle, arcname=bundle.name)
+    write_file(archive.with_name(archive.name + ".sha256"), f"{lifecycle.sha256_file(archive)}  {archive.name}\n")
+
+
+def expect_error(action, reason):
+    try:
+        action()
+        raise AssertionError(f"expected {reason}")
+    except lifecycle.LifecycleError as error:
+        assert error.reason == reason, (error.reason, reason)
+
+
+def archive_members(archive, members):
+    with tarfile.open(archive, "w:gz") as handle:
+        for member, payload in members:
+            handle.addfile(member, io.BytesIO(payload) if payload else None)
     write_file(archive.with_name(archive.name + ".sha256"), f"{lifecycle.sha256_file(archive)}  {archive.name}\n")
 
 
@@ -99,6 +119,20 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
             assert error.reason == "ATOMIC_NOREPLACE_UNAVAILABLE"
     finally:
         lifecycle.sys.platform = original_platform
+
+    absolute = tarfile.TarInfo("/absolute-member")
+    absolute.size = 1
+    expect_error(lambda: (archive_members(base / "absolute.tar.gz", [(absolute, b"x")]), lifecycle.extract_archive(base / "absolute.tar.gz")), "UNSAFE_BUNDLE_PATH")
+    traversal = tarfile.TarInfo("root/../traversal")
+    traversal.size = 1
+    expect_error(lambda: (archive_members(base / "traversal.tar.gz", [(traversal, b"x")]), lifecycle.extract_archive(base / "traversal.tar.gz")), "UNSAFE_BUNDLE_PATH")
+    for index, member_type in enumerate((tarfile.FIFOTYPE, tarfile.CHRTYPE, tarfile.SYMTYPE, tarfile.LNKTYPE), start=1):
+        archive_path = base / f"unsafe-{index}.tar.gz"
+        member = tarfile.TarInfo(f"unsafe-{index}")
+        member.type = member_type
+        member.linkname = "target"
+        expect_error(lambda member=member, archive_path=archive_path: (archive_members(archive_path, [(member, b"")]), lifecycle.extract_archive(archive_path)), "UNSAFE_ARCHIVE_MEMBER")
+
     bundle = fake_bundle(base, "one")
     lifecycle.validate_bundle(bundle)
     home = base / "home"
@@ -109,6 +143,56 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     assert installed_manifest["active_release"] == "0.8.0"
     assert (home / ".local/share/SOP-GEO-002/releases/0.8.0/RELEASE_MANIFEST.json").is_file()
     assert installed_manifest["release_identity"] == json.loads((bundle / "RELEASE_MANIFEST.json").read_text(encoding="utf-8"))["release_identity"]
+    installed_release = home / ".local/share/SOP-GEO-002/releases/0.8.0"
+    for source in sorted(path for path in (bundle / "release/0.8.0").rglob("*") if path.is_file()):
+        relative = source.relative_to(bundle / "release/0.8.0")
+        target = installed_release / relative
+        assert target.read_bytes() == source.read_bytes()
+        assert stat.S_IMODE(target.stat().st_mode) == stat.S_IMODE(source.stat().st_mode)
+
+    activation_home = base / "activation-home"
+    activation_home.mkdir()
+    original_manifest_writer = lifecycle._install_manifest
+    activation_observations = []
+    def observing_manifest_writer(*args, **kwargs):
+        activation_observations.append((
+            (activation_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").exists(),
+            (activation_home / ".local/share/SOP-GEO-002/releases/0.8.0").is_dir(),
+        ))
+        return original_manifest_writer(*args, **kwargs)
+    lifecycle._install_manifest = observing_manifest_writer
+    try:
+        assert lifecycle.install_bundle(bundle, activation_home, provisioner=fake_provisioner) == "INSTALLED"
+    finally:
+        lifecycle._install_manifest = original_manifest_writer
+    assert activation_observations == [(False, True)]
+
+    preactivation_home = base / "preactivation-home"
+    preactivation_home.mkdir()
+    def fail_before_manifest(*args, **kwargs):
+        raise lifecycle.LifecycleError("PRE_ACTIVATION_FAILURE", "fixture")
+    lifecycle._install_manifest = fail_before_manifest
+    try:
+        expect_error(lambda: lifecycle.install_bundle(bundle, preactivation_home, provisioner=fake_provisioner), "PRE_ACTIVATION_FAILURE")
+    finally:
+        lifecycle._install_manifest = original_manifest_writer
+    assert not (preactivation_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").exists()
+    assert not list((preactivation_home / ".local/share/SOP-GEO-002/releases").glob("*"))
+    assert not list((preactivation_home / ".local/share/SOP-GEO-002/toolchains").glob("*"))
+
+    postactivation_home = base / "postactivation-home"
+    postactivation_home.mkdir()
+    original_post_probe = lifecycle._post_activation_probe
+    def fail_after_manifest(*args, **kwargs):
+        raise lifecycle.LifecycleError("POST_ACTIVATION_FAILURE", "fixture")
+    lifecycle._post_activation_probe = fail_after_manifest
+    try:
+        expect_error(lambda: lifecycle.install_bundle(bundle, postactivation_home, provisioner=fake_provisioner), "POST_ACTIVATION_FAILURE")
+    finally:
+        lifecycle._post_activation_probe = original_post_probe
+    assert not (postactivation_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").exists()
+    assert not list((postactivation_home / ".local/share/SOP-GEO-002/releases").glob("*"))
+    assert not list((postactivation_home / ".local/share/SOP-GEO-002/toolchains").glob("*"))
     assert lifecycle.install_bundle(bundle, home, provisioner=fake_provisioner) == "NOOP"
     assert (home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").read_bytes() == initial_manifest_bytes
     fresh_failure_home = base / "fresh-failure-home"
@@ -126,11 +210,34 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     assert arbitrary_cwd_version.returncode == 0 and "0.8.0" in arbitrary_cwd_version.stdout
     help_result = subprocess.run([wrapper, "--help"], env={**os.environ, "HOME": str(home)}, text=True, capture_output=True, check=False)
     assert help_result.returncode == 0 and "--from" in help_result.stdout and "Mac ARM" in help_result.stdout
+    absent_runtime = subprocess.run([wrapper, "--version"], env={**os.environ, "HOME": str(base / "absent-runtime-home")}, text=True, capture_output=True, check=False)
+    assert absent_runtime.returncode == 0 and "(not installed)" in absent_runtime.stdout
     old_toolchain_path = home / installed_manifest["toolchain_path"]
     upgraded = fake_bundle(base, "upgrade", "0.8.1")
     upgraded_archive = base / "SOP-GEO-002-v0.8.1-linux-x86_64.tar.gz"
     archive_bundle(upgraded, upgraded_archive)
     assert lifecycle.choose_upgrade_archive(base, "0.8.0", current_identity=installed_manifest["release_identity"]) == upgraded_archive
+    candidate_dir = base / "archive-candidates"
+    candidate_dir.mkdir()
+    older = fake_bundle(base, "older", "0.7.9")
+    archive_bundle(older, candidate_dir / "SOP-GEO-002-v0.7.9-linux-x86_64.tar.gz")
+    newer_a = fake_bundle(base, "newer-a", "0.8.2")
+    newer_b = fake_bundle(base, "newer-b", "0.8.3")
+    archive_bundle(newer_a, candidate_dir / "SOP-GEO-002-v0.8.2-linux-x86_64.tar.gz")
+    archive_bundle(newer_b, candidate_dir / "SOP-GEO-002-v0.8.3-linux-x86_64.tar.gz")
+    empty_candidate_dir = base / "empty-candidates"
+    empty_candidate_dir.mkdir()
+    expect_error(lambda: lifecycle.choose_upgrade_archive(empty_candidate_dir, "0.8.0"), "NO_VALID_UPGRADE_ARCHIVE")
+    expect_error(lambda: lifecycle.choose_upgrade_archive(candidate_dir, "0.8.0"), "MULTIPLE_UPGRADE_ARCHIVES")
+    single_candidate_dir = base / "single-candidate"
+    single_candidate_dir.mkdir()
+    archive_bundle(older, single_candidate_dir / "SOP-GEO-002-v0.7.9-linux-x86_64.tar.gz")
+    archive_bundle(upgraded, single_candidate_dir / "SOP-GEO-002-v0.8.1-linux-x86_64.tar.gz")
+    assert lifecycle.choose_upgrade_archive(single_candidate_dir, "0.8.0") == single_candidate_dir / "SOP-GEO-002-v0.8.1-linux-x86_64.tar.gz"
+    explicit_home = base / "explicit-home"
+    explicit_home.mkdir()
+    assert lifecycle.install_bundle(bundle, explicit_home, provisioner=fake_provisioner) == "INSTALLED"
+    assert lifecycle.upgrade_from_cwd(explicit_home, str(upgraded_archive), provisioner=fake_provisioner) == "UPGRADED"
     assert lifecycle.install_bundle(upgraded, home, upgrade=True, provisioner=fake_provisioner) == "UPGRADED"
     upgraded_manifest = json.loads((home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").read_text(encoding="utf-8"))
     assert upgraded_manifest["version"] == "0.8.1"
@@ -163,12 +270,71 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     assert not (rollback_home / ".local/share/SOP-GEO-002/releases/0.8.1").exists()
     assert not any((rollback_home / ".local/share/SOP-GEO-002/transactions").iterdir())
     assert lifecycle.uninstall(rollback_home) == "UNINSTALLED"
-    for invalid in ("relative.tar.gz", str(base)):
+    shared_home = base / "shared-home"
+    shared_home.mkdir()
+    shared_sentinel = shared_home / "shared-cache" / "keep.txt"
+    write_file(shared_sentinel, "keep\n")
+    assert lifecycle.install_bundle(bundle, shared_home, provisioner=fake_provisioner) == "INSTALLED"
+    assert lifecycle.uninstall(shared_home) == "UNINSTALLED"
+    assert shared_sentinel.read_text(encoding="utf-8") == "keep\n"
+
+    poison_dir = base / "poison-bin"
+    poison_python_marker = base / "poison-python-called"
+    poison_conda_marker = base / "poison-conda-called"
+    write_file(poison_dir / "python3", f"#!/bin/sh\nprintf x > {poison_python_marker}\nexit 77\n", 0o755)
+    write_file(poison_dir / "conda", f"#!/bin/sh\nprintf x > {poison_conda_marker}\nexit 77\n", 0o755)
+    bootstrap_stub = base / "bootstrap-stub"
+    write_file(bootstrap_stub, f"#!/bin/sh\nprintf x > {base / 'bootstrap-called'}\nexit 0\n", 0o755)
+    lock_fixture = base / "lock.txt"
+    write_file(lock_fixture, "@EXPLICIT\n")
+    previous_path = os.environ.get("PATH")
+    previous_conda_exe = os.environ.get("CONDA_EXE")
+    os.environ["PATH"] = str(poison_dir) + os.pathsep + "/usr/bin:/bin"
+    os.environ["CONDA_EXE"] = str(poison_dir / "conda")
+    try:
+        result = lifecycle._run_bootstrap_create(bootstrap_stub, base / "bootstrap-root", base / "package-cache", lock_fixture, base / "bootstrap-target")
+        assert result.returncode == 0 and (base / "bootstrap-called").exists()
+    finally:
+        if previous_path is None:
+            os.environ.pop("PATH", None)
+        else:
+            os.environ["PATH"] = previous_path
+        if previous_conda_exe is None:
+            os.environ.pop("CONDA_EXE", None)
+        else:
+            os.environ["CONDA_EXE"] = previous_conda_exe
+    assert not poison_conda_marker.exists()
+
+    poisoned_home = base / "poisoned-home"
+    poisoned_home.mkdir()
+    assert lifecycle.install_bundle(bundle, poisoned_home, provisioner=fake_provisioner) == "INSTALLED"
+    poisoned_manifest_path = poisoned_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json"
+    poisoned_manifest_bytes = poisoned_manifest_path.read_bytes()
+    same_archive = base / "SOP-GEO-002-v0.8.0-same.tar.gz"
+    archive_bundle(bundle, same_archive)
+    poisoned_env = {**os.environ, "HOME": str(poisoned_home), "PATH": str(poison_dir) + os.pathsep + "/usr/bin:/bin"}
+    no_op = subprocess.run([poisoned_home / ".local/bin/SOP-GEO-002", "--upgrade", "--from", str(same_archive)], cwd=str(base), env=poisoned_env, text=True, capture_output=True, check=False)
+    assert no_op.returncode == 0 and poisoned_manifest_path.read_bytes() == poisoned_manifest_bytes
+    assert not poison_python_marker.exists()
+    uninstall_result = subprocess.run([poisoned_home / ".local/bin/SOP-GEO-002", "--uninstall"], env=poisoned_env, text=True, capture_output=True, check=False)
+    assert uninstall_result.returncode == 0 and not poison_python_marker.exists()
+    assert not (poisoned_home / ".local/share/SOP-GEO-002").exists()
+
+    incomplete_output = base / "incomplete-bundle-output"
+    incomplete_output.mkdir()
+    missing_jar = base / "missing-nextflow-framework.jar"
+    external_tool = next(path for path in (ROOT.parent / "_toolchains" / "SOP-GEO-002").glob("*/nextflow") if path.is_file())
+    external_fetchngs = next(path for path in (ROOT.parent / "_toolchains" / "SOP-GEO-002").glob("*/evidence/*/nxf-home/assets/nf-core/fetchngs") if path.is_dir())
+    expect_error(lambda: lifecycle.build_bundle(ROOT, incomplete_output, lock=ROOT / "config/conda_explicit_spec.txt", nextflow=external_tool, nextflow_jar=missing_jar, fetchngs=external_fetchngs, r_library=ROOT / "missing-r-library"), "NEXTFLOW_FRAMEWORK_ASSET_REQUIRED")
+    assert not list(incomplete_output.glob("*.tar.gz"))
+
+    for invalid in ("relative.tar.gz", str(base), str(base / "missing.tar.gz")):
         try:
             lifecycle.choose_upgrade_archive(base, "0.8.1", invalid)
             raise AssertionError("invalid --from path was accepted")
         except lifecycle.LifecycleError as error:
             assert error.reason == "UPGRADE_FROM_MUST_BE_ABSOLUTE_FILE"
+    expect_error(lambda: lifecycle.main(["--upgrade", "--from", str(upgraded_archive), "extra"]), "UNEXPECTED_LIFECYCLE_ARGUMENT")
     duplicate_archive = base / "duplicate.tar.gz"
     with tarfile.open(duplicate_archive, "w:gz") as archive:
         info = tarfile.TarInfo("duplicate.txt")
