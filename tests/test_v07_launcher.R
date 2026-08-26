@@ -1,0 +1,136 @@
+args <- commandArgs(trailingOnly = FALSE)
+script <- sub("^--file=", "", grep("^--file=", args, value = TRUE))
+root <- normalizePath(file.path(dirname(script), ".."), mustWork = TRUE)
+Sys.setenv(SOP_GEO_002_ROOT = root)
+source(file.path(root, "SOP_GEO_002_v0.7.0.R"))
+Sys.unsetenv("SOP_GEO_002_ROOT")
+
+expect_error <- function(expression) {
+  failed <- FALSE
+  tryCatch(force(expression), error = function(e) failed <<- TRUE)
+  if (!failed) stop("Expected an error but expression succeeded")
+}
+
+stopifnot(
+  identical(parse_cli(c("GSE148465"))$mode, "ordinary"),
+  identical(parse_cli(c("GSE148465"))$gse, "GSE148465"),
+  identical(parse_cli(c("GSE148465", "--resume"))$mode, "resume"),
+  identical(parse_cli(c("--resume"))$mode, "resume"),
+  identical(parse_cli(c("GSE148465", "--doctor"))$mode, "doctor"),
+  identical(parse_cli(c("--doctor"))$mode, "doctor"),
+  identical(normalize_gse_accession("GSE148465"), "GSE148465")
+)
+for (bad in list(character(), c("GSE1", "GSE2"), c("gse1"), c("--gse", "GSE1"), c("GSE1", "--execute-download"), c("--resume", "--doctor"))) {
+  expect_error(parse_cli(bad))
+}
+expect_error(normalize_gse_accession("gse148465"))
+
+home <- tempfile("sopgeo-v07-home-"); dir.create(home)
+other <- tempfile("sopgeo-v07-other-"); dir.create(other)
+on.exit(unlink(c(home, other), recursive = TRUE, force = TRUE), add = TRUE)
+stopifnot(check_home_directory(home, home)$allowed, !check_home_directory(other, home)$allowed)
+stopifnot(grepl("Lab_Project/Public_GEO_RNAseq_FASTQ$", product_parent(home)))
+
+outputs <- character()
+responses <- c("", "yes", "P")
+index <- 0L
+fake_input <- function(prompt) {
+  index <<- index + 1L
+  responses[[index]]
+}
+fake_output <- function(value) outputs <<- c(outputs, value)
+stopifnot(identical(prompt_authorization(fake_input, fake_output), "PROCEED"))
+stopifnot(any(grepl("Proceed \\[P\\]", outputs)), any(grepl("Rejected authorization", outputs)))
+
+paths <- new_invocation_paths(home, "GSE1")
+writeLines("owned", file.path(paths$candidate, "owned.txt"))
+writeLines("owned", file.path(paths$work, "owned.txt"))
+cleanup_invocation_paths(paths)
+stopifnot(!dir.exists(paths$candidate), !dir.exists(paths$work))
+
+# Production-shaped routine fixture: the launcher is copied outside the
+# repository and receives a fake offline GEO discovery plus fake Python
+# resolver/validator/delivery executables.  This exercises the actual main()
+# handoff and its side-effect ordering without network or acquisition.
+fixture_project <- tempfile("sopgeo-v07-project-")
+dir.create(file.path(fixture_project, "R"), recursive = TRUE)
+invisible(file.copy(file.path(root, "SOP_GEO_002_v0.7.0.R"), fixture_project))
+writeLines("discover_geo <- function(gse, outdir) { dir.create(outdir, recursive = TRUE, showWarnings = FALSE); list(summary = data.frame(run_result = 'SUCCESS', stringsAsFactors = FALSE)) }", file.path(fixture_project, "R", "geo_discovery.R"))
+writeLines("invisible(NULL)", file.path(fixture_project, "R", "eligibility.R"))
+bin <- file.path(fixture_project, "bin"); dir.create(bin)
+tool <- file.path(fixture_project, "tool"); dir.create(tool)
+log <- file.path(fixture_project, "calls.log")
+fake_python <- file.path(bin, "python3")
+writeLines(c(
+  "#!/bin/sh",
+  "set -eu",
+  "printf '%s\\n' \"$*\" >> \"$SOP_GEO_002_TEST_LOG\"",
+  "case \"$*\" in",
+  "  *resolve_identity.py*)",
+  "    outdir=",
+  "    while [ \"$#\" -gt 0 ]; do case \"$1\" in --outdir) outdir=\"$2\"; shift 2;; *) shift;; esac; done",
+  "    IFS= read -r selection || true",
+  "    if [ \"$selection\" = \"Quit\" ] || [ \"$selection\" = \"Q\" ]; then exit 3; fi",
+  "    mkdir -p \"$outdir\"",
+  "    printf 'selection_mode\\tselected_gsm_count\\tapproved_srr_count\\tlayout_summary\\nALL\\t1\\t1\\tSINGLE=1\\n' > \"$outdir/identity_summary.tsv\"",
+  "    printf 'SRR1\\n' > \"$outdir/approved_srrs.txt\"",
+  "    exit 0;;",
+  "  *validate_phase_ii_metadata.py*)",
+  "    validation=",
+  "    while [ \"$#\" -gt 0 ]; do case \"$1\" in --validation-root) validation=\"$2\"; shift 2;; *) shift;; esac; done",
+  "    mkdir -p \"$validation\"",
+  "    printf 'expected_bytes\\n' > \"$validation/expected_artifacts.tsv\"",
+  "    exit 0;;",
+  "  *deliver.py*) exit 0;;",
+  "  *) exit 0;;",
+  "esac"
+), fake_python)
+Sys.chmod(fake_python, "0755")
+launcher <- file.path(fixture_project, "SOP_GEO_002_v0.7.0.R")
+run_launcher <- function(cwd, input) {
+  previous <- getwd()
+  on.exit(setwd(previous), add = TRUE)
+  setwd(cwd)
+  output <- system2(
+    file.path(R.home("bin"), "Rscript"),
+    args = c(shQuote(launcher), "GSE1"),
+    input = input,
+    stdout = TRUE,
+    stderr = TRUE,
+    env = c(paste0("HOME=", home), paste0("PATH=", bin, ":/usr/bin:/bin"), paste0("SOP_GEO_002_TEST_LOG=", log), paste0("SOP_GEO_002_TOOL_ROOT=", tool))
+  )
+  list(output = output, status = if (is.null(attr(output, "status"))) 0L else as.integer(attr(output, "status")))
+}
+formal_parent <- product_parent(home)
+no_invocation_roots <- function() {
+  if (!dir.exists(formal_parent)) return(TRUE)
+  !any(grepl("^\\.GSE1\\.(candidate|work)\\.", list.files(formal_parent, all.files = TRUE)))
+}
+non_home <- suppressWarnings(run_launcher(other, "All\n"))
+stopifnot(non_home$status != 0L, !dir.exists(formal_parent), !file.exists(log))
+selection_quit <- run_launcher(home, "Quit\n")
+selection_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
+stopifnot(selection_quit$status == 0L, length(selection_calls) == 1L, grepl("resolve_identity.py", selection_calls), no_invocation_roots())
+unlink(log, force = TRUE)
+auth_quit <- run_launcher(home, "All\nQuit\n")
+auth_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
+stopifnot(auth_quit$status == 0L, length(auth_calls) == 2L, any(grepl("resolve_identity.py", auth_calls)), any(grepl("validate_phase_ii_metadata.py", auth_calls)), !any(grepl("deliver.py", auth_calls)), no_invocation_roots())
+proceed <- run_launcher(home, "All\nProceed\n")
+proceed_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
+stopifnot(proceed$status == 0L, any(grepl("deliver.py", proceed_calls)), any(grepl("--authorization-source Proceed", proceed_calls)), any(grepl("\\.GSE1\\.(candidate|work)\\.", list.files(formal_parent, all.files = TRUE))))
+unlink(fixture_project, recursive = TRUE, force = TRUE)
+
+result_root <- tempfile("sopgeo-v07-result-"); dir.create(file.path(result_root, "09_manifest"), recursive = TRUE)
+writeLines(c(
+  "top_level_result\tdelivery_completeness\tselected_gsm_count\tcomplete_selected_gsm_count\tselected_brs_ready_count\tformal_project_location\tprimary_reason_code\tgse_accession",
+  "STOPPED_FOR_REVIEW\tUNRESOLVED\t1\t0\t0\t\tEXPECTED_FACT_CONFLICT\tGSE1"
+), file.path(result_root, "09_manifest", "run_summary.tsv"))
+writeLines(c(
+  "failure_stage\tcheckpoint_stage\tlast_failure_code\tlast_failure_evidence_ref",
+  "preflight_state\tPREFLIGHT_STOPPED\tEXPECTED_FACT_CONFLICT\t09_manifest/workflow_manifest.tsv"
+), file.path(result_root, "09_manifest", "workflow_manifest.tsv"))
+result_output <- capture.output(emit_final_result(result_root))
+stopifnot(any(grepl("Stage: preflight_state", result_output)), any(grepl("Reason: EXPECTED_FACT_CONFLICT", result_output)), any(grepl("Evidence: 09_manifest/workflow_manifest.tsv", result_output)), any(grepl("Next action: Run `SOP-GEO-002 GSE1 --doctor`", result_output)))
+unlink(result_root, recursive = TRUE, force = TRUE)
+
+cat("PASS: v0.7 launcher grammar, Home gate, authorization reprompt, and exact invocation cleanup\n")

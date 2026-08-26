@@ -3,7 +3,7 @@ script <- sub("^--file=", "", grep("^--file=", args, value = TRUE))
 root <- normalizePath(file.path(dirname(script), ".."), mustWork = TRUE)
 source(file.path(root, "R", "eligibility.R"))
 Sys.setenv(SOP_GEO_002_ROOT = root)
-source(file.path(root, "SOP_GEO_002_v0.6.0.R"))
+source(file.path(root, "SOP_GEO_002_v0.7.0.R"))
 Sys.unsetenv("SOP_GEO_002_ROOT")
 
 expect_error <- function(expression) {
@@ -12,15 +12,15 @@ expect_error <- function(expression) {
   if (!failed) stop("Expected an error but expression succeeded")
 }
 
-stopifnot(
-  identical(normalize_gse_accession("  gse148465  "), "GSE148465"),
-  identical(parse_cli(c("--gse", "GSE148465", "--outdir", "/tmp/example"))$gse, "GSE148465")
-)
+stopifnot(identical(normalize_gse_accession("GSE148465"), "GSE148465"))
+expect_error(normalize_gse_accession("  gse148465  "))
+stopifnot(identical(parse_cli(c("GSE148465"))$gse, "GSE148465"))
 expect_error(normalize_gse_accession("SRR9984183"))
 expect_error(normalize_gse_accession("GSE148465,GSE1"))
 expect_error(normalize_gse_accession(""))
-expect_error(parse_cli(c("--gse", "GSE148465")))
-expect_error(parse_cli(c("--gse", "GSE1", "--gse", "GSE2", "--outdir", "/tmp/example")))
+expect_error(parse_cli(character()))
+expect_error(parse_cli(c("GSE148465", "GSE2")))
+expect_error(parse_cli(c("--gse", "GSE148465", "--outdir", "/tmp/example")))
 
 strategy_fields <- list(
   title = "bulk RNA from cultured cells",

@@ -26,10 +26,11 @@ def experiment(srrs, facts=None, **extra):
             "technical_facts": facts or [technical()], **extra}
 
 
-assert parse_gsm_selection("ALL", ["GSM1", "GSM2"], ["GSM1"]) == {"mode": "ALL", "selected_gsms": ["GSM1"]}
+assert parse_gsm_selection("All", ["GSM1", "GSM2"], ["GSM1"]) == {"mode": "ALL", "selected_gsms": ["GSM1"]}
+assert parse_gsm_selection("A", ["GSM1", "GSM2"], ["GSM1"]) == {"mode": "ALL", "selected_gsms": ["GSM1"]}
 assert parse_gsm_selection("GSM2 GSM1", ["GSM1", "GSM2"], ["GSM1", "GSM2"])["selected_gsms"] == ["GSM1", "GSM2"]
 assert parse_gsm_selection("Q", ["GSM1"], ["GSM1"])["mode"] == "QUIT"
-for value in ("SRX1", "SRR1", "1", "sample title", "GSM9"):
+for value in ("SRX1", "SRR1", "1", "sample title", "GSM9", "ALL", "all", "a", "QUIT", "quit", "q", "GSM1,GSM2", "GSM1\tGSM2", "A GSM1"):
     try:
         parse_gsm_selection(value, ["GSM1"], ["GSM1"])
         raise AssertionError(f"invalid selection accepted: {value}")

@@ -92,7 +92,7 @@ class MetadataClient:
                 wait = self.ncbi_interval - (time.monotonic() - self.last_ncbi_request)
                 if wait > 0:
                     time.sleep(wait)
-            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.5.0 metadata-only"})
+            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.7.0 metadata-only"})
             try:
                 if is_ncbi:
                     self.last_ncbi_request = time.monotonic()
@@ -345,13 +345,18 @@ def _observation_row(source_system, query, url, retrieved, record_type, accessio
 
 
 def prompt_selection(gse, roster, eligible, input_fn=input, output_fn=print):
+    print("[STAGE] GSM selection", file=sys.stderr)
+    output_fn("")
     output_fn("Final ELIGIBLE GSM accessions: " + (" ".join(sorted(eligible)) if eligible else "none"))
-    output_fn("Select ALL, one or more GSM accessions, or Q/QUIT:")
+    output_fn("All [A]")
+    output_fn("Select desired GSMs: enter uppercase GSM accessions separated by spaces")
+    output_fn("Quit [Q]")
+    output_fn("")
     while True:
         try:
-            response = input_fn("GSM selection: ")
+            response = input_fn("Selection: ")
         except EOFError:
-            return {"mode": "QUIT", "selected_gsms": []}
+            return {"mode": "EOF", "selected_gsms": []}
         try:
             return parse_gsm_selection(response, roster, eligible)
         except SelectionError as error:
@@ -549,6 +554,10 @@ def resolve(gse, outdir):
     else:
         choice = {"mode": "NONE", "selected_gsms": []}
         print("No final ELIGIBLE GSM is selectable; no acquisition state was created.", file=sys.stderr)
+    if choice["mode"] == "QUIT":
+        return 3
+    if choice["mode"] == "EOF":
+        return 4
     selection_utc = utc_now() if choice["mode"] in {"ALL", "SUBSET"} else ""
     result = reconcile_identity(gse, samples, experiments, choice["selected_gsms"], choice["mode"], selection_utc)
     write_outputs(outdir, gse, samples_meta, result, edges, identity_evidence, retrieval_started,

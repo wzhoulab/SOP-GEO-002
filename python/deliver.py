@@ -31,6 +31,11 @@ PHASE_II_MAX_FASTQS = 16
 PHASE_II_MAX_BYTES = 10 * 1024**3
 
 
+def emit_stage(description):
+    """Emit the small human-facing progress surface used by the routine path."""
+    print(f"[STAGE] {description}", file=sys.stderr, flush=True)
+
+
 def toolchain_parameter_hash():
     payload = {"toolchain": EXPECTED, "profile": "conda", "download_method": "ftp", "max_memory": "12.GB", "nextflow_resume_policy": "CONTROLLER_ONLY"}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -671,7 +676,9 @@ class DeliveryController:
         for name in ("sample_metadata.tsv", "metadata_evidence.tsv", "supplementary_candidates.tsv", "gsm_selection.tsv", "library_metadata.tsv", "identity_nodes.tsv", "identity_edges.tsv", "identity_evidence.tsv", "identity_summary.tsv", "accession_manifest.tsv"):
             source = ctx.identity / name
             if source.is_file():
-                shutil.copy2(source, ctx.candidate / ("09_manifest" if name == "accession_manifest.tsv" else "01_metadata") / name)
+                target = ctx.candidate / ("09_manifest" if name == "accession_manifest.tsv" else "01_metadata") / name
+                if source.resolve() != target.resolve():
+                    shutil.copy2(source, target)
         for name in ("approved_srrs.txt", "approved_srrs.sha256"):
             source = ctx.identity / name
             if source.is_file():
@@ -733,7 +740,7 @@ class DeliveryController:
             ctx.lifecycle_current, ctx.snapshot_id, ctx.start or utc(), utc(),
             parent=ctx.lifecycle_prior, relation=relation, relation_reason=relation_reason,
             top_level_status=SUCCESS, delivery_completeness=delivery_completeness, formal_location=str(ctx.formal),
-            software_version=os.environ.get("SOP_GEO_002_PRODUCT_VERSION", "0.5.0"),
+            software_version=os.environ.get("SOP_GEO_002_PRODUCT_VERSION", "0.7.0"),
             toolchain_refs="00_source/phase_ii_metadata_validation/command_manifest.tsv" if ctx.metadata else "",
             supporting_refs="snapshot_comparison.tsv;approved_srrs.sha256;expected_artifacts.sha256;artifact_reconciliation.tsv;delivery_completeness.tsv",
         )
@@ -800,6 +807,7 @@ class DeliveryController:
             ctx.observations = (runner.probe(runtime_root) if hasattr(runner, "probe") else []) + control_observations
             if hasattr(runner, "resume_mode"):
                 runner.resume_mode = ctx.resume_mode
+            emit_stage("FASTQ acquisition")
             for attempt in range(1, 4):
                 attempt_root = ctx.work if attempt == 1 else ctx.work / f"attempt-{attempt}"
                 attempt_full = full if attempt == 1 else attempt_root / "full-out"
@@ -842,6 +850,7 @@ class DeliveryController:
             validate_zero_retry_trace(result["trace_path"]); validate_retries_count(result["nextflow_log"])
             full_resolved,_=parse_resolved_sets(full); set_mismatch("FULL_RUN",execution_srrs,full_resolved); ctx.full_resolved=full_resolved; ctx.stages["download_state"]=SUCCESS
             write_workflow_checkpoint(ctx, "QUALIFICATION_IN_PROGRESS", top=STOPPED)
+            emit_stage("Artifact qualification and reconciliation")
             full_facts=expected_file_facts(full/"samplesheet/samplesheet.csv")
             expected_execution_facts = [row for row in facts if row.get("srr") in set(execution_srrs)]
             if file_fact_signature(full_facts)!=file_fact_signature(expected_execution_facts): raise TechnicalFailure(["FULL_RUN_FILE_FACT_MISMATCH"])
@@ -902,6 +911,7 @@ class DeliveryController:
             self._prepare_snapshot_identity(ctx, candidate_rows)
             write_workflow_checkpoint(ctx, "TERMINAL_RECORDS_COMPLETE", top=STOPPED)
             write_workflow_checkpoint(ctx, "PUBLICATION_READY", top=STOPPED)
+            emit_stage("Formal publication")
             persist_status(ctx,STOPPED,["PUBLICATION_NOT_COMPLETED"],file_rows=candidate_rows)
             try: self.renamer(ctx.candidate,ctx.formal)
             except Exception as error:
@@ -1003,6 +1013,9 @@ class DeliveryController:
             selected_gsms = canonical_scope.get("selected_gsms", [])
             ctx = Context(row["gse_accession"], candidate / "01_metadata", candidate, paths["work"], paths["formal"], pathlib.Path(project_root).resolve(), pathlib.Path(tool_root or os.environ.get("SOP_GEO_002_TOOL_ROOT", ".")).resolve(), manifests, True)
             ctx.resume_mode = True; ctx.start = row.get("start_utc", "") or utc(); ctx.formal_root = root
+            for stage in ("identity_state", "preflight_state", "authorization_state", "download_state", "reconciliation_state", "publication_state"):
+                if row.get(stage):
+                    ctx.stages[stage] = row[stage]
             ctx.operation_occurrence_id = row["operation_occurrence_id"]; ctx.observation_id = row["observation_id"]; ctx.comparison_id = row["comparison_id"]
             ctx.approved = approved; ctx.expected_rows = expected_rows; ctx.expected_hash = expected_hash
             ctx.input_hash = execution_inputs["full_hash"]; ctx.execution_input_path = physical_input
@@ -1045,6 +1058,7 @@ class DeliveryController:
                 ctx.runtime_root.mkdir(parents=True, exist_ok=True)
                 ctx.observations = runner.probe(ctx.runtime_root) if hasattr(runner, "probe") else []
                 if hasattr(runner, "resume_mode"): runner.resume_mode = True
+                emit_stage("FASTQ acquisition")
                 execution_srrs = [item for item in (physical_input.read_text(encoding="ascii").splitlines()) if item]
                 for attempt in range(max_attempt + 1, 4):
                     attempt_root = paths["work"] if attempt == 1 else paths["work"] / f"attempt-{attempt}"
@@ -1080,6 +1094,7 @@ class DeliveryController:
             write_workflow_checkpoint(ctx, "QUALIFICATION_COMPLETE", top=STOPPED)
             write_workflow_checkpoint(ctx, "TERMINAL_RECORDS_COMPLETE", top=STOPPED)
             write_workflow_checkpoint(ctx, "PUBLICATION_READY", top=STOPPED)
+            emit_stage("Formal publication")
             persist_status(ctx, STOPPED, ["PUBLICATION_NOT_COMPLETED"], file_rows=ctx.audit_file_rows)
             self.renamer(candidate, paths["formal"])
             self.boundary(paths["formal"])
@@ -1129,7 +1144,9 @@ class DeliveryController:
         for name in ("sample_metadata.tsv", "metadata_evidence.tsv", "supplementary_candidates.tsv", "gsm_selection.tsv", "library_metadata.tsv",
                      "identity_nodes.tsv", "identity_edges.tsv", "identity_evidence.tsv", "identity_summary.tsv", "accession_manifest.tsv"):
             source = ctx.identity / name
-            if source.is_file(): shutil.copy2(source, ctx.candidate / "01_metadata" / name)
+            if source.is_file():
+                target = ctx.candidate / "01_metadata" / name
+                if source.resolve() != target.resolve(): shutil.copy2(source, target)
         self._prepare_snapshot_identity(ctx, [], delivery_completeness="NONE")
         persist_status(ctx, STOPPED, ["PUBLICATION_NOT_COMPLETED"])
         try:
@@ -1167,6 +1184,7 @@ def parse_args(argv=None):
     parser=argparse.ArgumentParser()
     for name in ("gse","identity-dir","metadata-validation-dir","candidate","work","formal","project-root","formal-root","resume-candidate"): parser.add_argument("--"+name)
     parser.add_argument("--authorized-download",action="store_true")
+    parser.add_argument("--authorization-source", default="--authorized-download")
     parser.add_argument("--resume",action="store_true")
     args = parser.parse_args(argv)
     if args.resume:
@@ -1187,6 +1205,6 @@ def main(argv=None):
         print(f"resume status: {state}", file=sys.stderr if state != SUCCESS else sys.stdout)
         return EXIT_CODES[state]
     ctx=Context(args.gse,pathlib.Path(args.identity_dir).resolve(),pathlib.Path(args.candidate).resolve(),pathlib.Path(args.work).resolve(),pathlib.Path(args.formal).resolve(),pathlib.Path(args.project_root).resolve(),pathlib.Path(tool),pathlib.Path(args.metadata_validation_dir).resolve(),args.authorized_download)
-    ctx.original_authorization_source = "--authorized-download"
+    ctx.original_authorization_source = args.authorization_source
     state=controller.run(ctx); print(f"delivery status: {state}; candidate={ctx.candidate}; work={ctx.work}",file=sys.stderr if state!=SUCCESS else sys.stdout); return EXIT_CODES[state]
 if __name__=="__main__": raise SystemExit(main())

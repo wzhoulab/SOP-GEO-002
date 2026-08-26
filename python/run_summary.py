@@ -9,7 +9,14 @@ import pathlib
 from collections import Counter
 
 SCHEMA = "0.5.0-dev"
-PRODUCT_VERSION = "0.5.0"
+
+
+def product_version():
+    """Read the product version from the repository's single VERSION source."""
+    return (pathlib.Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
+
+
+PRODUCT_VERSION = product_version()
 ELIGIBILITY_STATES = ("ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED")
 SUMMARY_FIELDS = [
     "schema_version", "gse_accession", "sop_version", "run_identifier", "run_mode",
@@ -149,6 +156,11 @@ def render_readme(summary, objects):
         f"- SOP version: {summary['sop_version']}",
         f"- Run identity: {summary['run_identifier']}",
         f"- Run mode: {summary['run_mode']}", "",
+        f"- Routine command: `SOP-GEO-002 {summary['gse_accession']}`", "",
+        "## Methods", "",
+        f"SOP-GEO-002 evaluated {summary['gse_accession']} with {summary['selected_gsm_count']} selected GSM(s) under the recorded GSM selection authority.",
+        f"Source identity reconciliation froze {summary['approved_srr_count']} approved SRR(s) for the supported public direct FASTQ route.",
+        f"Expected-artifact and delivery records report {summary['expected_fastq_count'] or 'an unknown number of'} expected FASTQ object(s) and delivery completeness {summary['delivery_completeness']}.", "",
         "## Archive lifecycle", "",
         f"- Change class: {summary['archive_change_class'] or 'not evaluated'}",
         f"- Acquisition action: {summary['acquisition_action'] or 'not evaluated'}",
@@ -297,7 +309,8 @@ def build_summary(root, identity_root=None):
         raise ValueError("delivery approved SRR count disagrees with accession manifest")
     if mode == "METADATA_ONLY" and integer(controller.get("approved_srr_count"), "approved_srr_count") != len(approved_srrs):
         raise ValueError("identity approved SRR count disagrees with accession manifest")
-    population_controller = identity_summary if mode in {"AUTHORIZED_DELIVERY", "OBSERVATION_ONLY"} else controller
+    delivery_mode = mode in {"AUTHORIZED_DELIVERY", "RESUME"}
+    population_controller = identity_summary if mode in {"AUTHORIZED_DELIVERY", "RESUME", "OBSERVATION_ONLY"} else controller
     for field, observed in (("approved_gsm_count", len(approved_gsms)), ("approved_srx_count", len(approved_srxs))):
         if population_controller.get(field, "") != "" and integer(population_controller[field], field) != observed:
             raise ValueError(f"{field} disagrees with accession manifest")
@@ -328,7 +341,7 @@ def build_summary(root, identity_root=None):
         # always writes delivery_completeness.tsv before publication.
         completeness = "COMPLETE"
 
-    delivery_chain_complete = mode == "AUTHORIZED_DELIVERY" and all((
+    delivery_chain_complete = delivery_mode and all((
         controller.get("identity_state") == "SUCCESS",
         authorization_state == "SUCCESS",
         download_authorized == "TRUE",
@@ -337,22 +350,22 @@ def build_summary(root, identity_root=None):
         publication_state == "SUCCESS",
     ))
     final_ready = top == "SUCCESS" and delivery_chain_complete
-    if top == "SUCCESS" and mode == "AUTHORIZED_DELIVERY":
+    if top == "SUCCESS" and delivery_mode:
         if not final_ready or completeness not in {"COMPLETE", "PARTIAL", "NONE"}:
             raise ValueError("delivery SUCCESS disagrees with delivery, completeness, or publication facts")
         if completeness == "COMPLETE" and (delivered_srr != len(approved_srrs) or delivered_fastq != integer(expected_fastq, "expected_fastq_count") or integrity_state != "PASS"):
             raise ValueError("delivery SUCCESS disagrees with complete approved/file facts")
-    partial_state = completeness if mode in {"AUTHORIZED_DELIVERY", "OBSERVATION_ONLY"} else "NOT_APPLICABLE"
+    partial_state = completeness if mode in {"AUTHORIZED_DELIVERY", "RESUME", "OBSERVATION_ONLY"} else "NOT_APPLICABLE"
     analysis_ready = ("NOT_EVALUATED" if mode == "DISCOVERY_ONLY" else
                       "COMPLETE" if mode == "OBSERVATION_ONLY" and completeness == "COMPLETE" else
                       "NOT_EVALUATED" if mode == "OBSERVATION_ONLY" else
                       "COMPLETE" if completeness == "COMPLETE" else
                       "PARTIAL" if completeness == "PARTIAL" else
                       "NO" if completeness == "NONE" else "UNRESOLVED")
-    readiness = readiness_facts(root) if mode == "AUTHORIZED_DELIVERY" else {"profile": "", "yes": 0, "no": 0, "reasons": ""}
+    readiness = readiness_facts(root) if delivery_mode else {"profile": "", "yes": 0, "no": 0, "reasons": ""}
 
     affected = [item["gsm"] for item in objects]
-    if mode == "AUTHORIZED_DELIVERY":
+    if delivery_mode:
         affected.extend(row.get("srr_accession", "") for row in manifest if row.get("delivery_reason_codes") and row.get("srr_accession"))
     affected = sorted(set(value for value in affected if value))
     gse = controller.get("gse_accession", "")

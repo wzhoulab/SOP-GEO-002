@@ -4,7 +4,7 @@ SOP-GEO-002 accepts one GSE accession and builds an auditable biological GSM pop
 
 ## Development status
 
-The current development version is `0.6.0` on `dev/v0.6.0`. This stage preserves the v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, and v0.5 snapshot authorities while adding bounded occurrence recovery and a read-only doctor. It does not implement or authorize SOP-BRS, v0.7 history work, or a formal release.
+The current development version is `0.7.0` on `dev/v0.7.0`. This stage preserves the v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot authority, and v0.6 bounded recovery/Doctor. It adds the routine positional interaction and final result projection; it does not implement or authorize SOP-BRS, installation, or a formal release.
 
 The accepted reference platform and v0.2 scientific controls remain in force: pinned nf-core/fetchngs and Nextflow, exact approved/preflight/full-run SRR protection, remote MD5/byte/gzip reconciliation, atomic no-clobber publication, and a GSM denominator independent of delivery availability.
 
@@ -16,7 +16,7 @@ single GSE
 → preliminary GSM biological assessment for every GSM
 → metadata-only SRX/SRR identity and technical-scope resolution
 → final GSM eligibility
-→ explicit ALL / GSM subset / Q selection
+→ explicit All / A / GSM subset / Q selection
 → frozen selected GSM denominator
 → complete confirmed in-scope descendants for selected GSMs
 → optional existing acquisition path
@@ -29,12 +29,12 @@ Biological selection authority is always GSM. SRX, SRR, FASTQ, titles, rows, fil
 ## User entry
 
 ```bash
-Rscript SOP_GEO_002_v0.6.0.R \
-  --gse GSE148465 \
-  --outdir <explicit-empty-output-directory>
+Rscript SOP_GEO_002_v0.7.0.R GSE148465
 ```
 
-After final eligibility, the entry displays the final `ELIGIBLE` GSM accessions and accepts `ALL`, a whitespace- or comma-separated GSM subset, or `Q`/`QUIT`. Invalid accessions and non-GSM identifiers are rejected without writing a partial selection record.
+Routine use starts from the canonical Home directory and derives the established `$HOME/Lab_Project/Public_GEO_RNAseq_FASTQ` project parent. After final eligibility, the entry displays `All [A]`, accepts `All`, `A`, or an uppercase space-separated GSM subset, and accepts `Quit`/`Q`; invalid input is rejected without changing `gsm_selection.tsv`.
+
+Every new FASTQ acquisition displays `Proceed [P]` or `Quit [Q]` after identity and metadata-only preflight facts are frozen. Quitting before `Proceed/P` removes the exact current invocation roots; after `Proceed/P`, the v0.6 occurrence checkpoint and bounded recovery evidence are retained. `--execute-download` is not a supported public routine argument; installation of an actual `SOP-GEO-002` wrapper remains v0.8 scope.
 
 ## Canonical records
 
@@ -50,8 +50,8 @@ For v0.5, `snapshot_identity.tsv` is one row for one newly accepted formal snaps
 
 ## Boundaries
 
-The supported acquisition route is public direct archive `.fastq.gz` through fetchngs FTP. v0.3-v0.6 supports exactly one `SINGLE` object or exactly `R1`+`R2` for `PAIRED` per SRR. SRA conversion, orphan/technical reads, >2 objects, supplementary fallback, filename-based identity, sequence QC, multi-SRR merging, migration, registries, and generalized history/state frameworks remain out of scope. Formal release, push, merge, tag, and release publication remain outside this development contract.
+The supported acquisition route is public direct archive `.fastq.gz` through fetchngs FTP. v0.3-v0.7 supports exactly one `SINGLE` object or exactly `R1`+`R2` for `PAIRED` per SRR. SRA conversion, orphan/technical reads, >2 objects, supplementary fallback, filename-based identity, sequence QC, multi-SRR merging, migration, registries, and generalized history/state frameworks remain out of scope. Formal release, push, merge, tag, and release publication remain outside this development contract.
 
-Operational recovery is available only through `SOP_GEO_002_v0.6.0.R` as `GSE<number> --resume`, `--resume`, or `--doctor`, from the canonical home directory. Recovery reuses the frozen occurrence input and expected-artifact facts; it does not rediscover or reselect GSMs. `--doctor` is read-only. v0.6 does not implement BRS handoff, installer work, batch orchestration, or v0.7+ behavior.
+Operational recovery is available through `SOP_GEO_002_v0.7.0.R` as `GSE<number> --resume`, `--resume`, `GSE<number> --doctor`, or `--doctor`, from the canonical Home directory. Resume reuses the frozen occurrence input and expected-artifact facts; it does not rediscover, reselect GSMs, or repeat `Proceed`. `--doctor` is read-only. Progress uses concise unnumbered `[STAGE]` messages, and the final result projects status, completeness, selected/complete/BRS-ready GSM counts, formal location, and bounded next-action information from canonical records.
 
 See [the scientific contract](docs/scientific_contract.md), [architecture decisions](docs/architecture_decisions.md), [GEO discovery](docs/geo_discovery.md), [identity resolution](docs/identity_resolution.md), and [download/delivery](docs/download_delivery.md).

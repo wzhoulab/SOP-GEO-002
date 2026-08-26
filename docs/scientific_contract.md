@@ -1,6 +1,6 @@
-# SOP-GEO-002 v0.6 Scientific Contract
+# SOP-GEO-002 v0.7 Scientific Contract
 
-This document records the active v0.6 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release. The v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, and v0.5 snapshot contracts remain frozen.
+This document records the active v0.7 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release. The v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot, and v0.6 recovery contracts remain frozen.
 
 ## Population and eligibility
 
@@ -12,7 +12,7 @@ This document records the active v0.6 development behavior. Git tag `v0.1.0` rem
    - any relevant `UNRESOLVED` SRX makes the GSM `REVIEW_REQUIRED`;
    - all observed SRXs `OUT_OF_SCOPE` makes the GSM `NOT_ELIGIBLE`;
    - no observed SRX does not itself make an otherwise biologically eligible GSM ineligible.
-4. Selection authority is GSM only. The final eligible GSM set is shown after identity/scope resolution. `ALL` means exactly that set; a subset must contain only final eligible GSM accessions; `Q`/`QUIT` does not enter acquisition. Invalid input is rejected without a partial `gsm_selection.tsv`.
+4. Selection authority is GSM only. The final eligible GSM set is shown after identity/scope resolution. `All`/`A` means exactly that set; a subset must contain only uppercase final eligible GSM accessions separated by ASCII spaces; `Quit`/`Q` does not enter acquisition. Invalid input is rejected without a partial `gsm_selection.tsv`.
 5. `gsm_selection.tsv` is the single canonical selection record. It contains GSE, selected GSM, `ALL`/`SUBSET`, and UTC time only. Selected GSMs remain the v0.2 denominator even when they have no SRX, no SRR, no public file facts, or later acquisition failure.
 
 ## Identity and technical scope
@@ -47,7 +47,7 @@ Candidates are never downloaded, used as fallback, used for eligibility, added t
 
 The optional acquisition path supports only public direct archive `.fastq.gz` through the pinned fetchngs FTP route. `expected_artifacts.tsv/.sha256` freezes one `SINGLE` object or `R1`+`R2` per approved SRR before acquisition. `artifact_reconciliation.tsv` retains every expected, missing, extra, and ambiguous object; `delivery_completeness.tsv` independently aggregates SRR, GSM, and GSE conclusions. Approved, fetchngs execution-resolved, preflight, and full-run SRR sets remain exact. A selected GSM with zero approved SRR remains recorded and can publish metadata-only `NONE` only with conclusive absence; it never fabricates execution input.
 
-SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, migration, registries, generalized state/snapshot frameworks, batch orchestration, downstream analysis, installer/CI work, v0.7+ behavior, and formal release artifacts remain deferred to later governed stages.
+SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, migration, registries, generalized state/snapshot frameworks, batch orchestration, downstream analysis, installer/CI work, v0.8+ behavior, and formal release artifacts remain deferred to later governed stages. v0.7 adds only the positional routine interaction, pre-authorization authorization boundary, concise stage progress, final result projection, and fact-grounded run README Methods section.
 
 ## Bounded occurrence recovery
 

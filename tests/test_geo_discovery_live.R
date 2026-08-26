@@ -8,21 +8,18 @@ output_root <- normalizePath(args[1L], mustWork = FALSE)
 dir.create(output_root, recursive = TRUE, showWarnings = FALSE)
 if (length(list.files(output_root, all.files = TRUE, no.. = TRUE))) stop("Live test root must be empty")
 
+source(file.path(root, "R", "eligibility.R"))
+source(file.path(root, "R", "geo_discovery.R"))
+
 `%||%` <- function(x, y) if (is.null(x)) y else x
 
 expected <- sort(readLines(file.path(root, "tests", "fixtures", "GSE148465_expected_gsms.txt"), warn = FALSE))
 runs <- file.path(output_root, c("run1", "run2"))
 
 for (run in runs) {
-  status <- system2(
-    command = file.path(R.home("bin"), "Rscript"),
-    args = c(shQuote(file.path(root, "SOP_GEO_002_v0.6.0.R")), "--gse", shQuote(" gse148465 "), "--outdir", shQuote(run)),
-    input = "ALL\n",
-    stdout = TRUE,
-    stderr = TRUE
-  )
-  exit <- attr(status, "status") %||% 0L
-  if (exit != 0L) stop("Discovery command failed for ", run, ":\n", paste(status, collapse = "\n"))
+  dir.create(run, recursive = TRUE, showWarnings = FALSE)
+  discovery <- discover_geo("GSE148465", run)
+  if (discovery$summary$run_result[[1L]] != "SUCCESS") stop("Discovery command failed for ", run)
 }
 
 read_tsv <- function(path) utils::read.delim(path, sep = "\t", quote = "\"", check.names = FALSE, stringsAsFactors = FALSE)

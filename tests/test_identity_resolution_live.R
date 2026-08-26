@@ -8,12 +8,18 @@ output_root <- normalizePath(args[1L], mustWork = FALSE)
 dir.create(output_root, recursive = TRUE, showWarnings = FALSE)
 if (length(list.files(output_root, all.files = TRUE, no.. = TRUE))) stop("Live test root must be empty")
 
+source(file.path(root, "R", "eligibility.R"))
+source(file.path(root, "R", "geo_discovery.R"))
+
 runs <- file.path(output_root, c("run1", "run2"))
 for (run in runs) {
+  dir.create(run, recursive = TRUE, showWarnings = FALSE)
+  discovery <- discover_geo("GSE148465", run)
+  if (discovery$summary$run_result[[1L]] != "SUCCESS") stop("GEO discovery failed for ", run)
   status <- system2(
-    command = file.path(R.home("bin"), "Rscript"),
-    args = c(shQuote(file.path(root, "SOP_GEO_002_v0.6.0.R")), "--gse", "GSE148465", "--outdir", shQuote(run)),
-    input = "ALL\n",
+    command = "python3",
+    args = c(shQuote(file.path(root, "python", "resolve_identity.py")), "--gse", "GSE148465", "--outdir", shQuote(run)),
+    input = "All\n",
     stdout = TRUE,
     stderr = TRUE
   )

@@ -181,14 +181,17 @@ def parse_gsm_selection(response, roster, eligible):
     eligible_set = set(normalized(eligible))
     if not eligible_set:
         raise SelectionError("NO_SELECTABLE_ELIGIBLE_GSM")
-    text = str(response or "").strip().upper()
-    if text in {"Q", "QUIT"}:
+    raw_text = str(response or "")
+    if any(character in raw_text for character in "\t\r\n"):
+        raise SelectionError("SELECTION_ACCEPTS_ASCII_SPACES_ONLY")
+    text = raw_text.strip()
+    if text in {"Quit", "Q"}:
         return {"mode": "QUIT", "selected_gsms": []}
-    if text == "ALL":
+    if text in {"All", "A"}:
         return {"mode": "ALL", "selected_gsms": sorted(eligible_set)}
-    tokens = [token for token in re.split(r"[\s,]+", text) if token]
-    if not tokens or any(not GSM_RE.fullmatch(token) for token in tokens):
+    if not text or "," in text or not re.fullmatch(r"GSM[0-9]+(?: +GSM[0-9]+)*", text):
         raise SelectionError("SELECTION_ACCEPTS_GSM_ACCESSIONS_ONLY")
+    tokens = text.split(" ")
     if len(tokens) != len(set(tokens)):
         raise SelectionError("DUPLICATE_GSM_SELECTION")
     unknown = sorted(set(tokens) - roster_set)

@@ -14,7 +14,7 @@ complete GEO roster
 → selected GSM and descendant freeze
 ```
 
-The prompt displays final `ELIGIBLE` GSM accessions and accepts `ALL`, a GSM subset, or `Q`/`QUIT`. Invalid input is rejected in memory. `gsm_selection.tsv` is written only for a valid `ALL` or `SUBSET`; it is the single canonical selection authority. A selected GSM with no SRX or SRR is still represented in `accession_manifest.tsv` and summary counts.
+The routine prompt displays final `ELIGIBLE` GSM accessions and accepts `All`/`A`, an uppercase space-separated GSM subset, or `Quit`/`Q`. Invalid input is rejected in memory and reprompted without changing the canonical selection authority. `gsm_selection.tsv` is written only for a valid `ALL` or `SUBSET`; it is the single canonical selection authority. A selected GSM with no SRX or SRR is still represented in `accession_manifest.tsv` and summary counts.
 
 ## Technical scope
 
