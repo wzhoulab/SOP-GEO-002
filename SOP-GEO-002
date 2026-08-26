@@ -40,7 +40,7 @@ if [ "${1-}" = "--version" ]; then
   exit 0
 fi
 
-python3="${SOP_GEO_002_BOOTSTRAP_PYTHON:-/usr/bin/python3}"
+python3="/usr/bin/python3"
 if [ ! -x "$python3" ]; then
   echo "SOP-GEO-002: system python3 is required for lifecycle operations" >&2
   exit 2
