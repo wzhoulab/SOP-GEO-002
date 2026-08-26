@@ -201,7 +201,10 @@ with tempfile.TemporaryDirectory() as temporary:
             return {"exit_code": 0, "trace_path": runtime_root / "logs/download.trace.txt", "nextflow_log": runtime_root / ".nextflow.log", "provenance": {"override_config_sha256": "x", "workflow_path_sha256": "y"}}
 
     partial_work = root / "partial-work"; partial_candidate = root / "partial-candidate"; partial_formal = root / "partial-formal"; partial_work.mkdir()
+    isolated_formal_root = root / "formal-root"
+    isolated_formal_root.mkdir()
     context = deliver.Context("GSE3", partial_identity, partial_candidate, partial_work, partial_formal, ROOT, root / "tools", metadata, True)
+    context.formal_root = isolated_formal_root
     with mock.patch.object(deliver, "parse_resolved_sets", return_value=(["SRR1", "SRR2"], {})), mock.patch.object(deliver, "expected_file_facts", return_value=partial_facts), mock.patch.object(deliver.shutil, "disk_usage", return_value=type("Usage", (), {"free": 100 * 1024**3})()):
         assert deliver.DeliveryController(PartialRunner(), boundary=lambda path: None).run(context) == deliver.SUCCESS
     published = sorted(path.name for path in (partial_formal / "02_fastq").glob("*.fastq.gz"))
@@ -225,6 +228,7 @@ with tempfile.TemporaryDirectory() as temporary:
     retry_work = root / "retry-work"; retry_candidate = root / "retry-candidate"; retry_formal = root / "retry-formal"; retry_work.mkdir()
     retry_runner = RetryRunner()
     retry_context = deliver.Context("GSE3", partial_identity, retry_candidate, retry_work, retry_formal, ROOT, root / "tools", metadata, True)
+    retry_context.formal_root = isolated_formal_root
     with mock.patch.object(deliver, "parse_resolved_sets", return_value=(["SRR1", "SRR2"], {})), mock.patch.object(deliver, "expected_file_facts", return_value=partial_facts), mock.patch.object(deliver.shutil, "disk_usage", return_value=type("Usage", (), {"free": 100 * 1024**3})()):
         assert deliver.DeliveryController(retry_runner, boundary=lambda path: None).run(retry_context) == deliver.SUCCESS
     assert retry_runner.count == 2 and len(retry_context.attempts) == 2

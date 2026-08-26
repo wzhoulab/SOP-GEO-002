@@ -29,6 +29,8 @@ EXPECTED = {"nextflow":"25.10.7","java":"21.0.10","conda":"26.5.3","python":"3.1
 PHASE_II_MAX_SRRS = 8
 PHASE_II_MAX_FASTQS = 16
 PHASE_II_MAX_BYTES = 10 * 1024**3
+PROCEED_HANDOFF_NAME = ".proceed_handoff"
+INVOCATION_OWNERSHIP_MARKER_NAME = ".sop_geo_002_invocation_owner"
 
 
 def emit_stage(description):
@@ -86,6 +88,7 @@ class Context:
     original_authorization_source: str = ""; active_attempt: str = ""; last_attempt: str = ""
     last_failure_code: str = ""; last_failure_evidence_ref: str = ""; resume_mode: bool = False
     runtime_root: pathlib.Path | None = None; cache_root: pathlib.Path | None = None
+    authorization_handoff: pathlib.Path | None = None; authorization_requested: bool = False
 
 
 def utc(): return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -117,6 +120,33 @@ def verify_execution_evidence(root, mode, expected_hash):
     tokens = checksum_path.read_text(encoding="ascii").strip().split()
     if len(tokens) != 2 or tokens[1] != input_path.name or tokens[0] != expected_hash or file_hash(input_path) != expected_hash:
         raise TechnicalFailure(["PHYSICAL_EXECUTION_INPUT_RETENTION_FAILED"])
+
+
+def validate_proceed_handoff(ctx):
+    """Validate the launcher's transient Proceed handoff without authorizing it alone."""
+    handoff = pathlib.Path(ctx.authorization_handoff or "")
+    expected = ctx.candidate / PROCEED_HANDOFF_NAME
+    if handoff != expected or handoff.is_symlink() or not handoff.is_file():
+        raise TechnicalFailure(["PROCEED_HANDOFF_INVALID"])
+    try:
+        values = {}
+        for line in handoff.read_text(encoding="ascii").splitlines():
+            key, separator, value = line.partition("=")
+            if not separator or key in values:
+                raise ValueError
+            values[key] = value
+    except (OSError, UnicodeError, ValueError) as error:
+        raise TechnicalFailure(["PROCEED_HANDOFF_INVALID"]) from error
+    required = {
+        "schema": "SOP_GEO_002_PROCEED_HANDOFF_V0.7",
+        "gse_accession": ctx.gse,
+        "candidate": str(ctx.candidate),
+        "run_identifier": ctx.candidate.name,
+    }
+    if any(values.get(key) != value for key, value in required.items()) or not values.get("token"):
+        raise TechnicalFailure(["PROCEED_HANDOFF_INVALID"])
+    ctx.authorization_requested = True
+    ctx.original_authorization_source = "Proceed"
 def write_tsv(path, fields, rows):
     path=pathlib.Path(path); path.parent.mkdir(parents=True,exist_ok=True); temporary=path.with_name(path.name+".tmp")
     with temporary.open("w",encoding="utf-8",newline="") as handle:
@@ -450,7 +480,7 @@ class FetchngsRuntimeRunner:
 
 
 def validate_metadata_authorization(ctx):
-    if not ctx.authorized or ctx.metadata is None:
+    if not (ctx.authorized or ctx.authorization_requested) or ctx.metadata is None:
         raise TechnicalFailure(["DOWNLOAD_NOT_AUTHORIZED"])
     root=pathlib.Path(ctx.metadata)
     summaries=read_tsv(root/"metadata_validation_summary.tsv")
@@ -693,6 +723,60 @@ class DeliveryController:
                     if name in {"expected_artifacts.tsv", "expected_artifacts.sha256"}:
                         shutil.copy2(source, ctx.candidate / "09_manifest" / name)
 
+    def _establish_authorization(self, ctx):
+        """Commit and validate the existing v0.6 authorization checkpoint."""
+        if ctx.authorization_handoff is None:
+            return
+        ctx.authorized = True
+        try:
+            write_workflow_checkpoint(ctx, "SCOPE_AUTH_FROZEN", top=STOPPED)
+            validate_recovery_manifest(ctx.candidate, ctx.formal_root or ctx.formal.parent, ctx.gse)
+        except (ReviewStop, TechnicalFailure):
+            ctx.authorized = False
+            ctx.stages["authorization_state"] = "NOT_STARTED"
+            raise
+        except Exception as error:
+            ctx.authorized = False
+            ctx.stages["authorization_state"] = "NOT_STARTED"
+            raise TechnicalFailure(["AUTHORIZATION_CHECKPOINT_INVALID"]) from error
+        ctx.stages["authorization_state"] = SUCCESS
+        self._consume_invocation_controls(ctx)
+
+    def _consume_invocation_controls(self, ctx):
+        # These files are launcher handoff controls, not project evidence.  They
+        # must be consumed before any candidate can be promoted to formal output.
+        for name in (PROCEED_HANDOFF_NAME, INVOCATION_OWNERSHIP_MARKER_NAME):
+            marker = ctx.candidate / name
+            if marker.is_symlink() or (marker.exists() and not marker.is_file()):
+                raise TechnicalFailure(["INVOCATION_HANDOFF_MARKER_INVALID"])
+            if marker.is_file():
+                marker.unlink()
+
+    def _promote_work_root(self, ctx):
+        """Move the preauthorization work child to the existing v0.6 sibling root."""
+        if ctx.work.parent != ctx.candidate:
+            return None
+        prefix = f".{ctx.gse}.candidate."
+        if not ctx.candidate.name.startswith(prefix):
+            raise TechnicalFailure(["INVOCATION_WORK_ROOT_INVALID"])
+        invocation_id = ctx.candidate.name[len(prefix):]
+        target = ctx.candidate.parent / f".{ctx.gse}.work.{invocation_id}"
+        if target.exists() or target.is_symlink():
+            raise TechnicalFailure(["INVOCATION_WORK_ROOT_COLLISION"])
+        previous = ctx.work
+        previous.rename(target)
+        ctx.work = target
+        return previous
+
+    @staticmethod
+    def _restore_work_root(ctx, previous):
+        if previous is None or ctx.work == previous:
+            return
+        if previous.exists() or previous.is_symlink():
+            raise TechnicalFailure(["INVOCATION_WORK_ROOT_RESTORE_FAILED"])
+        ctx.work.rename(previous)
+        ctx.work = previous
+
     def _publish_observation(self, ctx):
         self._copy_identity_evidence(ctx)
         prior = ctx.lifecycle_prior or {}
@@ -749,10 +833,17 @@ class DeliveryController:
     def run(self, ctx):
         ctx.start=utc(); ctx.candidate.mkdir(parents=True,exist_ok=True); ctx.work.mkdir(parents=True,exist_ok=True)
         try:
+            if ctx.formal_root is None:
+                ctx.formal_root = ctx.formal.parent
+            if ctx.authorization_handoff is not None:
+                validate_proceed_handoff(ctx)
             if ctx.formal.exists(): raise TechnicalFailure(["PUBLICATION_TARGET_EXISTS"])
             if not (ctx.identity / "approved_srrs.txt").is_file():
-                if not ctx.authorized:
+                if not (ctx.authorized or ctx.authorization_requested):
                     raise TechnicalFailure(["DOWNLOAD_NOT_AUTHORIZED"])
+                if ctx.authorization_handoff is not None:
+                    ctx.authorized = True
+                    self._consume_invocation_controls(ctx)
                 self._prepare_lifecycle(ctx)
                 if ctx.lifecycle_decision.get("action") == "REUSED_EXISTING":
                     return self._publish_observation(ctx)
@@ -764,7 +855,11 @@ class DeliveryController:
             if ctx.lifecycle_decision.get("action") == "REUSED_EXISTING":
                 return self._publish_observation(ctx)
             ctx.preflight_exit=summary["preflight_exit_code"]; ctx.preflight_resolved=resolved
-            ctx.stages["preflight_state"]=SUCCESS; ctx.stages["authorization_state"]=SUCCESS
+            ctx.stages["preflight_state"]=SUCCESS
+            if ctx.authorized and ctx.authorization_handoff is None:
+                # Explicit in-process controller fixtures are the only path
+                # allowed to provide an already-authorized context.
+                ctx.stages["authorization_state"] = SUCCESS
             expected_bytes=sum(item["expected_bytes"] for item in facts); free=shutil.disk_usage(ctx.work).free
             # v0.6 owns one stable runtime/cache/work root for this occurrence;
             # each acquisition attempt gets a fresh output/log root underneath it.
@@ -795,7 +890,7 @@ class DeliveryController:
             if ctx.delta_srrs:
                 shutil.copy2(execution_input, manifest_root / "additive_execution_input.csv")
                 shutil.copy2(ctx.physical_execution_checksum_path, manifest_root / "additive_execution_input.sha256")
-            write_workflow_checkpoint(ctx, "SCOPE_AUTH_FROZEN", top=STOPPED)
+            self._establish_authorization(ctx)
             control_observations=[]
             for component,expected,observed in (("profile","conda","conda"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("physical_execution_input_sha256",ctx.physical_execution_input_hash,ctx.physical_execution_input_hash),("physical_execution_mode",ctx.physical_execution_mode,ctx.physical_execution_mode),("physical_execution_input_file",ctx.execution_input_path.name,ctx.execution_input_path.name),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
@@ -909,7 +1004,12 @@ class DeliveryController:
             if candidate_state!=SUCCESS or (ctx.delta_srrs and sorted(set(candidate_delivered) | {row.get("srr") for row in ctx.inherited_rows if row.get("state") == "DELIVERED"})!=complete_srrs) or (not ctx.delta_srrs and candidate_delivered!=complete_srrs): self._delivery_failure(candidate_rows)
             ctx.stages["reconciliation_state"]=SUCCESS
             self._prepare_snapshot_identity(ctx, candidate_rows)
-            write_workflow_checkpoint(ctx, "TERMINAL_RECORDS_COMPLETE", top=STOPPED)
+            previous_work = self._promote_work_root(ctx)
+            try:
+                write_workflow_checkpoint(ctx, "TERMINAL_RECORDS_COMPLETE", top=STOPPED)
+            except Exception:
+                self._restore_work_root(ctx, previous_work)
+                raise
             write_workflow_checkpoint(ctx, "PUBLICATION_READY", top=STOPPED)
             emit_stage("Formal publication")
             persist_status(ctx,STOPPED,["PUBLICATION_NOT_COMPLETED"],file_rows=candidate_rows)
@@ -1092,7 +1192,12 @@ class DeliveryController:
                 raise TechnicalFailure(["RECOVERY_OUTPUT_INCOMPLETE"], file_rows=ctx.audit_file_rows)
             ctx.publication_srrs = sorted(complete_srrs); ctx.stages.update({"download_state": SUCCESS, "reconciliation_state": SUCCESS})
             write_workflow_checkpoint(ctx, "QUALIFICATION_COMPLETE", top=STOPPED)
-            write_workflow_checkpoint(ctx, "TERMINAL_RECORDS_COMPLETE", top=STOPPED)
+            previous_work = self._promote_work_root(ctx)
+            try:
+                write_workflow_checkpoint(ctx, "TERMINAL_RECORDS_COMPLETE", top=STOPPED)
+            except Exception:
+                self._restore_work_root(ctx, previous_work)
+                raise
             write_workflow_checkpoint(ctx, "PUBLICATION_READY", top=STOPPED)
             emit_stage("Formal publication")
             persist_status(ctx, STOPPED, ["PUBLICATION_NOT_COMPLETED"], file_rows=ctx.audit_file_rows)
@@ -1183,8 +1288,7 @@ class DeliveryController:
 def parse_args(argv=None):
     parser=argparse.ArgumentParser()
     for name in ("gse","identity-dir","metadata-validation-dir","candidate","work","formal","project-root","formal-root","resume-candidate"): parser.add_argument("--"+name)
-    parser.add_argument("--authorized-download",action="store_true")
-    parser.add_argument("--authorization-source", default="--authorized-download")
+    parser.add_argument("--proceed-handoff")
     parser.add_argument("--resume",action="store_true")
     args = parser.parse_args(argv)
     if args.resume:
@@ -1194,8 +1298,8 @@ def parse_args(argv=None):
     required = {"gse": args.gse, "identity_dir": args.identity_dir, "metadata_validation_dir": args.metadata_validation_dir,
                 "candidate": args.candidate, "work": args.work, "formal": args.formal, "project_root": args.project_root}
     missing = [name for name, value in required.items() if not value]
-    if missing or not args.authorized_download:
-        parser.error("ordinary delivery requires --gse, identity/metadata/candidate/work/formal/project-root and --authorized-download")
+    if missing or not args.proceed_handoff:
+        parser.error("ordinary delivery requires frozen inputs and the launcher's Proceed handoff")
     return args
 def main(argv=None):
     args=parse_args(argv); tool=os.environ.get("SOP_GEO_002_TOOL_ROOT","")
@@ -1204,7 +1308,8 @@ def main(argv=None):
         state = controller.resume(args.formal_root, args.project_root, args.gse or "", tool or None)
         print(f"resume status: {state}", file=sys.stderr if state != SUCCESS else sys.stdout)
         return EXIT_CODES[state]
-    ctx=Context(args.gse,pathlib.Path(args.identity_dir).resolve(),pathlib.Path(args.candidate).resolve(),pathlib.Path(args.work).resolve(),pathlib.Path(args.formal).resolve(),pathlib.Path(args.project_root).resolve(),pathlib.Path(tool),pathlib.Path(args.metadata_validation_dir).resolve(),args.authorized_download)
-    ctx.original_authorization_source = args.authorization_source
+    ctx=Context(args.gse,pathlib.Path(args.identity_dir).resolve(),pathlib.Path(args.candidate).resolve(),pathlib.Path(args.work).resolve(),pathlib.Path(args.formal).resolve(),pathlib.Path(args.project_root).resolve(),pathlib.Path(tool),pathlib.Path(args.metadata_validation_dir).resolve(),False)
+    ctx.formal_root = ctx.formal.parent
+    ctx.authorization_handoff = pathlib.Path(args.proceed_handoff).resolve()
     state=controller.run(ctx); print(f"delivery status: {state}; candidate={ctx.candidate}; work={ctx.work}",file=sys.stderr if state!=SUCCESS else sys.stdout); return EXIT_CODES[state]
 if __name__=="__main__": raise SystemExit(main())

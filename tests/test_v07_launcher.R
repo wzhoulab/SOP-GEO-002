@@ -48,6 +48,44 @@ writeLines("owned", file.path(paths$work, "owned.txt"))
 cleanup_invocation_paths(paths)
 stopifnot(!dir.exists(paths$candidate), !dir.exists(paths$work))
 
+# Cleanup requires the exact current root and marker; same-pattern neighbors
+# and a symlink alias cannot authorize deletion.
+paths <- new_invocation_paths(home, "GSE1")
+foreign <- file.path(home, ".GSE1.candidate.foreign")
+dir.create(file.path(foreign, "work"), recursive = TRUE)
+writeLines("foreign", file.path(foreign, "sentinel"))
+foreign_paths <- paths
+foreign_paths$candidate <- foreign
+foreign_paths$work <- file.path(foreign, "work")
+expect_error(cleanup_invocation_paths(foreign_paths))
+stopifnot(file.exists(file.path(foreign, "sentinel")))
+unlink(foreign, recursive = TRUE, force = TRUE)
+
+historical <- file.path(home, ".GSE1.candidate.historical")
+dir.create(historical)
+writeLines("historical", file.path(historical, "sentinel"))
+alias <- file.path(home, ".GSE1.candidate.alias")
+file.symlink(historical, alias)
+alias_paths <- paths
+alias_paths$candidate <- alias
+alias_paths$work <- file.path(alias, "work")
+expect_error(cleanup_invocation_paths(alias_paths))
+stopifnot(file.exists(file.path(historical, "sentinel")))
+unlink(alias, force = TRUE); unlink(historical, recursive = TRUE, force = TRUE)
+
+external <- file.path(home, "external-sentinel")
+writeLines("external", external)
+internal <- new_invocation_paths(home, "GSE1")
+file.symlink(external, file.path(internal$candidate, "internal-link"))
+cleanup_invocation_paths(internal)
+stopifnot(file.exists(external), readLines(external, warn = FALSE) == "external")
+unlink(external, force = TRUE)
+
+unsafe <- paths
+unsafe$candidate <- "/"
+unsafe$work <- "/work"
+expect_error(cleanup_invocation_paths(unsafe))
+
 # Production-shaped routine fixture: the launcher is copied outside the
 # repository and receives a fake offline GEO discovery plus fake Python
 # resolver/validator/delivery executables.  This exercises the actual main()
@@ -66,7 +104,9 @@ writeLines(c(
   "set -eu",
   "printf '%s\\n' \"$*\" >> \"$SOP_GEO_002_TEST_LOG\"",
   "case \"$*\" in",
+  "  -c*) exit 1;;",
   "  *resolve_identity.py*)",
+  "    if [ \"${SOP_GEO_002_TEST_MODE:-}\" = \"resolver-failure\" ]; then exit 1; fi",
   "    outdir=",
   "    while [ \"$#\" -gt 0 ]; do case \"$1\" in --outdir) outdir=\"$2\"; shift 2;; *) shift;; esac; done",
   "    IFS= read -r selection || true",
@@ -87,7 +127,7 @@ writeLines(c(
 ), fake_python)
 Sys.chmod(fake_python, "0755")
 launcher <- file.path(fixture_project, "SOP_GEO_002_v0.7.0.R")
-run_launcher <- function(cwd, input) {
+run_launcher <- function(cwd, input, mode = "") {
   previous <- getwd()
   on.exit(setwd(previous), add = TRUE)
   setwd(cwd)
@@ -97,7 +137,7 @@ run_launcher <- function(cwd, input) {
     input = input,
     stdout = TRUE,
     stderr = TRUE,
-    env = c(paste0("HOME=", home), paste0("PATH=", bin, ":/usr/bin:/bin"), paste0("SOP_GEO_002_TEST_LOG=", log), paste0("SOP_GEO_002_TOOL_ROOT=", tool))
+    env = c(paste0("HOME=", home), paste0("PATH=", bin, ":/usr/bin:/bin"), paste0("SOP_GEO_002_TEST_LOG=", log), paste0("SOP_GEO_002_TOOL_ROOT=", tool), paste0("SOP_GEO_002_TEST_MODE=", mode))
   )
   list(output = output, status = if (is.null(attr(output, "status"))) 0L else as.integer(attr(output, "status")))
 }
@@ -108,16 +148,37 @@ no_invocation_roots <- function() {
 }
 non_home <- suppressWarnings(run_launcher(other, "All\n"))
 stopifnot(non_home$status != 0L, !dir.exists(formal_parent), !file.exists(log))
+preauth_exception <- run_launcher(home, "All\n", "resolver-failure")
+preauth_exception_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
+stopifnot(preauth_exception$status != 0L, length(preauth_exception_calls) == 1L, grepl("resolve_identity.py", preauth_exception_calls), no_invocation_roots())
+unlink(log, force = TRUE)
 selection_quit <- run_launcher(home, "Quit\n")
 selection_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
 stopifnot(selection_quit$status == 0L, length(selection_calls) == 1L, grepl("resolve_identity.py", selection_calls), no_invocation_roots())
 unlink(log, force = TRUE)
+selection_q <- run_launcher(home, "Q\n")
+selection_q_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
+stopifnot(selection_q$status == 0L, length(selection_q_calls) == 1L, grepl("resolve_identity.py", selection_q_calls), no_invocation_roots())
+unlink(log, force = TRUE)
 auth_quit <- run_launcher(home, "All\nQuit\n")
 auth_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
 stopifnot(auth_quit$status == 0L, length(auth_calls) == 2L, any(grepl("resolve_identity.py", auth_calls)), any(grepl("validate_phase_ii_metadata.py", auth_calls)), !any(grepl("deliver.py", auth_calls)), no_invocation_roots())
+unlink(log, force = TRUE)
+auth_q <- run_launcher(home, "All\nQ\n")
+auth_q_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
+stopifnot(auth_q$status == 0L, length(auth_q_calls) == 2L, any(grepl("resolve_identity.py", auth_q_calls)), any(grepl("validate_phase_ii_metadata.py", auth_q_calls)), !any(grepl("deliver.py", auth_q_calls)), no_invocation_roots())
+unlink(log, force = TRUE)
+auth_invalid_q <- run_launcher(home, "All\ninvalid\nQ\n")
+auth_invalid_q_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
+stopifnot(auth_invalid_q$status == 0L, length(auth_invalid_q_calls) == 2L, any(grepl("validate_phase_ii_metadata.py", auth_invalid_q_calls)), !any(grepl("deliver.py", auth_invalid_q_calls)), no_invocation_roots())
+unlink(log, force = TRUE)
+auth_eof <- run_launcher(home, "All\n")
+auth_eof_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
+stopifnot(auth_eof$status != 0L, length(auth_eof_calls) == 2L, any(grepl("validate_phase_ii_metadata.py", auth_eof_calls)), !any(grepl("deliver.py", auth_eof_calls)), no_invocation_roots())
+unlink(log, force = TRUE)
 proceed <- run_launcher(home, "All\nProceed\n")
 proceed_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
-stopifnot(proceed$status == 0L, any(grepl("deliver.py", proceed_calls)), any(grepl("--authorization-source Proceed", proceed_calls)), any(grepl("\\.GSE1\\.(candidate|work)\\.", list.files(formal_parent, all.files = TRUE))))
+stopifnot(proceed$status == 0L, any(grepl("deliver.py", proceed_calls)), any(grepl("--proceed-handoff", proceed_calls)), !any(grepl("--authorized-download", proceed_calls)), no_invocation_roots())
 unlink(fixture_project, recursive = TRUE, force = TRUE)
 
 result_root <- tempfile("sopgeo-v07-result-"); dir.create(file.path(result_root, "09_manifest"), recursive = TRUE)
@@ -129,8 +190,27 @@ writeLines(c(
   "failure_stage\tcheckpoint_stage\tlast_failure_code\tlast_failure_evidence_ref",
   "preflight_state\tPREFLIGHT_STOPPED\tEXPECTED_FACT_CONFLICT\t09_manifest/workflow_manifest.tsv"
 ), file.path(result_root, "09_manifest", "workflow_manifest.tsv"))
+writeLines(c(
+  "entity_level\tentity_accession\tparent_gse_accession\tparent_gsm_accession\tparent_srx_accession\tcompleteness",
+  "GSE\tGSE1\t\t\t\tUNRESOLVED"
+), file.path(result_root, "09_manifest", "delivery_completeness.tsv"))
 result_output <- capture.output(emit_final_result(result_root))
 stopifnot(any(grepl("Stage: preflight_state", result_output)), any(grepl("Reason: EXPECTED_FACT_CONFLICT", result_output)), any(grepl("Evidence: 09_manifest/workflow_manifest.tsv", result_output)), any(grepl("Next action: Run `SOP-GEO-002 GSE1 --doctor`", result_output)))
 unlink(result_root, recursive = TRUE, force = TRUE)
+
+# A stale summary cannot override the canonical completeness record.
+conflict_root <- tempfile("sopgeo-v07-conflict-"); dir.create(file.path(conflict_root, "09_manifest"), recursive = TRUE)
+writeLines(c(
+  "top_level_result\tdelivery_completeness\tselected_gsm_count\tcomplete_selected_gsm_count\tselected_brs_ready_count\tformal_project_location\tprimary_reason_code\tgse_accession",
+  "SUCCESS\tCOMPLETE\t1\t1\t1\t/tmp/formal/GSE1\t\tGSE1"
+), file.path(conflict_root, "09_manifest", "run_summary.tsv"))
+writeLines(c(
+  "entity_level\tentity_accession\tparent_gse_accession\tparent_gsm_accession\tparent_srx_accession\tcompleteness",
+  "GSE\tGSE1\t\t\t\tPARTIAL"
+), file.path(conflict_root, "09_manifest", "delivery_completeness.tsv"))
+writeLines(c("failure_stage\tcheckpoint_stage\tlast_failure_code\tlast_failure_evidence_ref", "\t\t\t\t"), file.path(conflict_root, "09_manifest", "workflow_manifest.tsv"))
+conflict_output <- capture.output(emit_final_result(conflict_root))
+stopifnot(any(grepl("Status: STOPPED_FOR_REVIEW", conflict_output)), any(grepl("Delivery completeness: CANONICAL_RECORD_CONFLICT", conflict_output)), any(grepl("Reason: CANONICAL_WORKFLOW_DISAGREEMENT", conflict_output)), any(grepl("Next action: NO_SAFE_ACTION", conflict_output)))
+unlink(conflict_root, recursive = TRUE, force = TRUE)
 
 cat("PASS: v0.7 launcher grammar, Home gate, authorization reprompt, and exact invocation cleanup\n")

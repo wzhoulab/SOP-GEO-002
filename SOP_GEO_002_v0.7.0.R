@@ -50,25 +50,91 @@ product_parent <- function(home_directory = path.expand("~")) {
 
 new_invocation_paths <- function(parent, gse) {
   dir.create(parent, recursive = TRUE, showWarnings = FALSE)
-  run_id <- paste0(format(Sys.time(), "%Y%m%dT%H%M%SZ", tz = "UTC"), "-", Sys.getpid())
+  parent <- normalizePath(parent, winslash = "/", mustWork = TRUE)
+  random_part <- basename(tempfile("sop-geo-invocation-"))
+  run_id <- paste0(format(Sys.time(), "%Y%m%dT%H%M%SZ", tz = "UTC"), "-", Sys.getpid(), "-", random_part)
   candidate <- file.path(parent, paste0(".", gse, ".candidate.", run_id))
-  work <- file.path(parent, paste0(".", gse, ".work.", run_id))
-  if (file.exists(candidate) || dir.exists(candidate) || file.exists(work) || dir.exists(work)) stop("Could not allocate a unique invocation root", call. = FALSE)
-  dir.create(candidate, recursive = TRUE, showWarnings = FALSE)
-  dir.create(work, recursive = TRUE, showWarnings = FALSE)
-  list(candidate = normalizePath(candidate, winslash = "/", mustWork = TRUE), work = normalizePath(work, winslash = "/", mustWork = TRUE), parent = normalizePath(parent, winslash = "/", mustWork = TRUE), gse = gse)
+  if (file.exists(candidate) || dir.exists(candidate)) stop("Could not allocate a unique invocation root", call. = FALSE)
+  if (!dir.create(candidate, recursive = FALSE, showWarnings = FALSE)) stop("Could not create the invocation root", call. = FALSE)
+  work <- file.path(candidate, "work")
+  if (!dir.create(work, recursive = FALSE, showWarnings = FALSE)) {
+    unlink(candidate, recursive = TRUE, force = TRUE)
+    stop("Could not create the invocation work root", call. = FALSE)
+  }
+  paths <- list(candidate = normalizePath(candidate, winslash = "/", mustWork = TRUE),
+                work = normalizePath(work, winslash = "/", mustWork = TRUE), parent = parent,
+                gse = gse, invocation_id = run_id,
+                ownership_marker = file.path(normalizePath(candidate, winslash = "/", mustWork = TRUE), ".sop_geo_002_invocation_owner"))
+  marker_tmp <- paste0(paths$ownership_marker, ".tmp")
+  writeLines(c("schema=SOP_GEO_002_PREAUTH_OWNERSHIP_V0.7", paste0("gse_accession=", gse),
+               paste0("candidate=", paths$candidate), paste0("run_identifier=", run_id)), marker_tmp, useBytes = TRUE)
+  if (!file.rename(marker_tmp, paths$ownership_marker)) {
+    unlink(marker_tmp, force = TRUE)
+    unlink(paths$candidate, recursive = TRUE, force = TRUE)
+    stop("Could not establish invocation ownership", call. = FALSE)
+  }
+  paths
+}
+
+is_symlink_path <- function(path) {
+  value <- Sys.readlink(path)
+  is.character(value) && length(value) == 1L && nzchar(value)
 }
 
 cleanup_invocation_paths <- function(paths) {
-  if (is.null(paths)) return(invisible(NULL))
-  parent <- normalizePath(paths$parent, winslash = "/", mustWork = FALSE)
-  candidate <- normalizePath(paths$candidate, winslash = "/", mustWork = FALSE)
-  work <- normalizePath(paths$work, winslash = "/", mustWork = FALSE)
-  if (!identical(dirname(candidate), parent) || !identical(dirname(work), parent) || !startsWith(basename(candidate), paste0(".", paths$gse, ".candidate.")) || !startsWith(basename(work), paste0(".", paths$gse, ".work.")) || identical(candidate, parent) || identical(work, parent)) stop("Refusing to clean an unsafe invocation path", call. = FALSE)
-  if (dir.exists(candidate) || file.exists(candidate)) unlink(candidate, recursive = TRUE, force = TRUE)
-  if (dir.exists(work) || file.exists(work)) unlink(work, recursive = TRUE, force = TRUE)
-  if (dir.exists(candidate) || file.exists(candidate) || dir.exists(work) || file.exists(work)) stop("Invocation cleanup did not remove its exact roots", call. = FALSE)
+  if (is.null(paths) || !all(c("parent", "candidate", "work", "gse", "invocation_id") %in% names(paths))) stop("Refusing to clean an unproven invocation path", call. = FALSE)
+  raw_parent <- as.character(paths$parent); raw_candidate <- as.character(paths$candidate); raw_work <- as.character(paths$work)
+  if (any(!nzchar(c(raw_parent, raw_candidate, raw_work, as.character(paths$gse), as.character(paths$invocation_id)))) ||
+      any(!grepl("^/", c(raw_parent, raw_candidate, raw_work))) ||
+      any(grepl("(^|/)(\\.{1,2})(/|$)", c(raw_parent, raw_candidate, raw_work))) ||
+      any(grepl("[*?\\[\\]]", c(raw_parent, raw_candidate, raw_work)))) stop("Refusing to clean an unsafe invocation path", call. = FALSE)
+  if (is_symlink_path(raw_parent) || is_symlink_path(raw_candidate) || is_symlink_path(raw_work)) stop("Refusing to clean a symlink invocation path", call. = FALSE)
+  if (!dir.exists(raw_parent) || !dir.exists(raw_candidate) || !dir.exists(raw_work)) stop("Refusing to clean a missing invocation root", call. = FALSE)
+  parent <- normalizePath(raw_parent, winslash = "/", mustWork = TRUE)
+  candidate <- normalizePath(raw_candidate, winslash = "/", mustWork = TRUE)
+  work <- normalizePath(raw_work, winslash = "/", mustWork = TRUE)
+  expected_name <- paste0(".", paths$gse, ".candidate.", paths$invocation_id)
+  if (!identical(dirname(candidate), parent) || !identical(basename(candidate), expected_name) ||
+      !identical(work, file.path(candidate, "work")) || identical(candidate, parent)) stop("Refusing to clean an unsafe invocation path", call. = FALSE)
+  marker <- file.path(candidate, ".sop_geo_002_invocation_owner")
+  if (is_symlink_path(marker) || !file.exists(marker) || !isTRUE(file.info(marker)$isdir == FALSE)) stop("Refusing to clean an unowned invocation root", call. = FALSE)
+  expected_marker <- c("schema=SOP_GEO_002_PREAUTH_OWNERSHIP_V0.7", paste0("gse_accession=", paths$gse), paste0("candidate=", candidate), paste0("run_identifier=", paths$invocation_id))
+  observed_marker <- tryCatch(readLines(marker, warn = FALSE), error = function(error) character())
+  if (!identical(observed_marker, expected_marker)) stop("Refusing to clean an unowned invocation root", call. = FALSE)
+  unlink(candidate, recursive = TRUE, force = TRUE)
+  if (dir.exists(candidate) || file.exists(candidate)) stop("Invocation cleanup did not remove its exact root", call. = FALSE)
   invisible(NULL)
+}
+
+create_proceed_handoff <- function(paths, gse) {
+  handoff <- file.path(paths$candidate, ".proceed_handoff")
+  temporary <- paste0(handoff, ".tmp")
+  token <- basename(tempfile("sop-geo-proceed-"))
+  writeLines(c("schema=SOP_GEO_002_PROCEED_HANDOFF_V0.7", paste0("gse_accession=", gse),
+               paste0("candidate=", paths$candidate), paste0("run_identifier=", paths$invocation_id),
+               paste0("token=", token)), temporary, useBytes = TRUE)
+  if (!file.rename(temporary, handoff)) {
+    unlink(temporary, force = TRUE)
+    stop("Could not establish Proceed handoff", call. = FALSE)
+  }
+  handoff
+}
+
+durable_checkpoint_exists <- function(python, formal_root, gse, paths) {
+  if (!nzchar(python)) return(NA)
+  code <- paste0(
+    "import sys; sys.path.insert(0, ", shQuote(file.path(project_root, "python")), "); ",
+    "try:\n import pathlib\n from snapshot_lifecycle import validate_recovery_manifest, discover_resumable_candidates\nexcept Exception:\n raise SystemExit(3)\n",
+    "valid=False\n",
+    "try:\n validate_recovery_manifest(", shQuote(paths$candidate), ",", shQuote(formal_root), ",", shQuote(gse), ")\n valid=True\nexcept Exception:\n pass\n",
+    "if not valid:\n valid=any(item.get('classification')=='UNFINISHED' and item.get('record',{}).get('row',{}).get('gse_accession','').upper()==", shQuote(gse), " for item in discover_resumable_candidates(", shQuote(formal_root), ",", shQuote(gse), "))\n",
+    "raise SystemExit(0 if valid else 1)"
+  )
+  status <- tryCatch(suppressWarnings(system2(python, args = c("-c", shQuote(code)), env = "PYTHONDONTWRITEBYTECODE=1", stdout = FALSE, stderr = FALSE)), error = function(error) NA_integer_)
+  status <- if (is.null(attr(status, "status"))) as.integer(status) else as.integer(attr(status, "status"))
+  if (!length(status)) status <- 0L
+  if (!length(status) || is.na(status)) return(NA)
+  if (status == 0L) TRUE else if (status == 1L) FALSE else NA
 }
 
 emit_stage <- function(description) message("[STAGE] ", description)
@@ -76,6 +142,24 @@ emit_stage <- function(description) message("[STAGE] ", description)
 read_one_tsv <- function(path) {
   if (!file.exists(path)) return(data.frame())
   utils::read.delim(path, sep = "\t", quote = "", check.names = FALSE, stringsAsFactors = FALSE)
+}
+
+canonical_delivery_projection <- function(root, gse) {
+  path <- file.path(root, "09_manifest", "delivery_completeness.tsv")
+  if (!file.exists(path)) return(list(valid = FALSE, completeness = "", reason = "CANONICAL_COMPLETENESS_MISSING", path = path))
+  data <- tryCatch(read_one_tsv(path), error = function(error) NULL)
+  required <- c("entity_level", "entity_accession", "parent_gse_accession", "parent_gsm_accession", "parent_srx_accession", "completeness")
+  if (is.null(data) || any(!required %in% names(data))) return(list(valid = FALSE, completeness = "", reason = "CANONICAL_COMPLETENESS_INVALID", path = path))
+  gse_rows <- data[data$entity_level == "GSE", , drop = FALSE]
+  parent_values <- gse_rows[1L, c("parent_gse_accession", "parent_gsm_accession", "parent_srx_accession"), drop = FALSE]
+  parent_nonempty <- any(!is.na(parent_values) & nzchar(as.character(parent_values)))
+  if (nrow(gse_rows) != 1L || !identical(as.character(gse_rows$entity_accession[[1L]]), gse) ||
+      parent_nonempty ||
+      !as.character(gse_rows$completeness[[1L]]) %in% c("NOT_EVALUATED", "COMPLETE", "PARTIAL", "NONE", "UNRESOLVED") ||
+      ("gse_accession" %in% names(data) && any(!is.na(data$gse_accession) & nzchar(as.character(data$gse_accession)) & data$gse_accession != gse))) {
+    return(list(valid = FALSE, completeness = "", reason = "CANONICAL_COMPLETENESS_INVALID", path = path))
+  }
+  list(valid = TRUE, completeness = as.character(gse_rows$completeness[[1L]]), reason = "", path = path)
 }
 
 display_acquisition_summary <- function(identity_out, validation_root, gse, formal) {
@@ -89,9 +173,14 @@ display_acquisition_summary <- function(identity_out, validation_root, gse, form
   invisible(NULL)
 }
 
+authorization_stdin_connection <- NULL
+
 read_authorization_line <- function(prompt) {
   cat(prompt)
-  value <- readLines("stdin", n = 1L)
+  if (is.null(authorization_stdin_connection) || !isOpen(authorization_stdin_connection)) {
+    authorization_stdin_connection <<- file("stdin", open = "r")
+  }
+  value <- readLines(authorization_stdin_connection, n = 1L)
   if (!length(value)) return(NA_character_)
   value[[1L]]
 }
@@ -119,13 +208,28 @@ emit_final_result <- function(root) {
   workflow_value <- function(field, fallback = "UNKNOWN") {
     if (nrow(workflow) == 1L && field %in% names(workflow) && !is.na(workflow[[field]][[1L]]) && nzchar(as.character(workflow[[field]][[1L]]))) as.character(workflow[[field]][[1L]]) else fallback
   }
+  display_status <- value("top_level_result")
+  display_completeness <- value("delivery_completeness")
+  canonical <- canonical_delivery_projection(root, value("gse_accession"))
+  canonical_conflict <- display_completeness != "NOT_EVALUATED" && (!canonical$valid || !identical(canonical$completeness, display_completeness))
+  if (canonical_conflict) {
+    display_status <- "STOPPED_FOR_REVIEW"
+    display_completeness <- "CANONICAL_RECORD_CONFLICT"
+  }
   emit_stage("Final result")
-  cat("Status: ", value("top_level_result"), "\n", "Delivery completeness: ", value("delivery_completeness"), "\n", "Selected GSM count: ", value("selected_gsm_count", "0"), "\n", "Complete GSM count: ", value("complete_selected_gsm_count", "0"), "\n", "BRS-ready GSM count: ", value("selected_brs_ready_count", "0"), "\n", "Formal project location: ", value("formal_project_location", "none"), "\n", sep = "")
-  if (!identical(value("top_level_result"), "SUCCESS")) {
+  cat("Status: ", display_status, "\n", "Delivery completeness: ", display_completeness, "\n", "Selected GSM count: ", value("selected_gsm_count", "0"), "\n", "Complete GSM count: ", value("complete_selected_gsm_count", "0"), "\n", "BRS-ready GSM count: ", value("selected_brs_ready_count", "0"), "\n", "Formal project location: ", value("formal_project_location", "none"), "\n", sep = "")
+  if (!identical(display_status, "SUCCESS")) {
     stage <- workflow_value("failure_stage", workflow_value("checkpoint_stage"))
     reason <- value("primary_reason_code", workflow_value("last_failure_code"))
     evidence <- workflow_value("last_failure_evidence_ref")
-    next_action <- if (value("gse_accession") != "UNKNOWN" && stage != "UNKNOWN") paste0("Run `SOP-GEO-002 ", value("gse_accession"), " --doctor` to inspect retained evidence.") else "NO_SAFE_ACTION"
+    if (canonical_conflict) {
+      stage <- "final_result"
+      reason <- if (canonical$valid) "CANONICAL_WORKFLOW_DISAGREEMENT" else canonical$reason
+      evidence <- canonical$path
+      next_action <- "NO_SAFE_ACTION"
+    } else {
+      next_action <- if (value("gse_accession") != "UNKNOWN" && stage != "UNKNOWN") paste0("Run `SOP-GEO-002 ", value("gse_accession"), " --doctor` to inspect retained evidence.") else "NO_SAFE_ACTION"
+    }
     cat("Stage: ", stage, "\n", "Reason: ", reason, "\n", "Evidence: ", evidence, "\n", "Next action: ", next_action, "\n", sep = "")
   }
   invisible(NULL)
@@ -162,8 +266,8 @@ main <- function() {
   if (file.exists(formal) || dir.exists(formal)) stop("Formal delivery target already exists; refusing overwrite or merge", call. = FALSE)
   paths <- new_invocation_paths(formal_root, gse)
   preauthorization_cleanup <- TRUE
-  authorized <- FALSE
-  on.exit({ if (preauthorization_cleanup && !authorized) cleanup_invocation_paths(paths) }, add = TRUE)
+  durable_authorization <- FALSE
+  on.exit({ if (preauthorization_cleanup && !durable_authorization) cleanup_invocation_paths(paths) }, add = TRUE)
   identity_out <- file.path(paths$candidate, "01_metadata")
 
   emit_stage("GEO discovery and eligibility")
@@ -176,7 +280,7 @@ main <- function() {
 
   emit_stage("Identity resolution")
   resolver <- file.path(project_root, "python", "resolve_identity.py")
-  resolver_env <- c("SOP_GEO_002_PRODUCT_VERSION=0.7.0", paste0("SOP_GEO_002_FORMAL_ROOT=", formal_root), paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())), paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))), paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase"))))
+  resolver_env <- c("PYTHONDONTWRITEBYTECODE=1", "SOP_GEO_002_PRODUCT_VERSION=0.7.0", paste0("SOP_GEO_002_FORMAL_ROOT=", formal_root), paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())), paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))), paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase"))))
   status <- as.integer(system2(python, args = c(shQuote(resolver), "--gse", gse, "--outdir", shQuote(identity_out)), env = resolver_env))
   if (identical(status, 3L)) {
     message("Run cancelled; no current-invocation evidence was retained.")
@@ -229,11 +333,21 @@ main <- function() {
     message("Input ended before acquisition authorization; no current-invocation evidence was retained.")
     return(130L)
   }
-  authorized <- TRUE
+  handoff <- create_proceed_handoff(paths, gse)
 
   deliver <- file.path(project_root, "python", "deliver.py")
-  delivery_args <- c(shQuote(deliver), "--gse", gse, "--identity-dir", shQuote(identity_out), "--metadata-validation-dir", shQuote(validation_root), "--authorized-download", "--authorization-source", "Proceed", "--candidate", shQuote(paths$candidate), "--work", shQuote(paths$work), "--formal", shQuote(formal), "--project-root", shQuote(project_root))
+  delivery_args <- c(shQuote(deliver), "--gse", gse, "--identity-dir", shQuote(identity_out), "--metadata-validation-dir", shQuote(validation_root), "--proceed-handoff", shQuote(handoff), "--candidate", shQuote(paths$candidate), "--work", shQuote(paths$work), "--formal", shQuote(formal), "--project-root", shQuote(project_root))
   delivery_status <- as.integer(system2(python, args = delivery_args, env = resolver_env))
+  checkpoint_state <- durable_checkpoint_exists(python, formal_root, gse, paths)
+  if (isTRUE(checkpoint_state) || (!dir.exists(paths$candidate) && dir.exists(formal))) {
+    durable_authorization <- TRUE
+    preauthorization_cleanup <- FALSE
+  } else if (is.na(checkpoint_state)) {
+    # Never delete an occurrence when the existing validator itself could not
+    # establish whether the durable boundary was reached.
+    preauthorization_cleanup <- FALSE
+    message("Could not validate the durable recovery checkpoint; occurrence evidence was retained at ", paths$candidate)
+  }
   result_root <- if (dir.exists(formal)) formal else paths$candidate
   if (dir.exists(result_root)) emit_final_result(result_root)
   if (identical(delivery_status, 2L)) {

@@ -191,7 +191,9 @@ def parse_gsm_selection(response, roster, eligible):
         return {"mode": "ALL", "selected_gsms": sorted(eligible_set)}
     if not text or "," in text or not re.fullmatch(r"GSM[0-9]+(?: +GSM[0-9]+)*", text):
         raise SelectionError("SELECTION_ACCEPTS_GSM_ACCESSIONS_ONLY")
-    tokens = text.split(" ")
+    # The frozen grammar permits one or more ASCII spaces as separators, but
+    # deliberately does not normalize tabs, commas, or other whitespace.
+    tokens = re.split(r" +", text)
     if len(tokens) != len(set(tokens)):
         raise SelectionError("DUPLICATE_GSM_SELECTION")
     unknown = sorted(set(tokens) - roster_set)

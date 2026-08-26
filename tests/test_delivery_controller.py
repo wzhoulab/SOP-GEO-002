@@ -245,8 +245,9 @@ with tempfile.TemporaryDirectory() as tmp:
 # explicitly authorized delivery controller with that exact validation root.
 entry=(ROOT/"SOP_GEO_002_v0.7.0.R").read_text()
 assert entry.index('validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")') < entry.index("metadata_status <-") < entry.rindex("delivery_status <-")
-for token in ("--maintainer-metadata-only","--metadata-validation-dir","--authorized-download"):
+for token in ("--maintainer-metadata-only","--metadata-validation-dir","--proceed-handoff"):
     assert token in entry
+assert "--authorized-download" not in entry
 
 # Additive production path retains the exact physical delta input while the
 # full logical approved/expected authorities remain unchanged.
@@ -309,5 +310,108 @@ with tempfile.TemporaryDirectory() as tmp:
     assert {row["artifact_id"] for row in reconciliation} == {item["artifact_id"] for item in current_expected}
     assert {row["artifact_origin"] for row in reconciliation} == {"INHERITED_SNAPSHOT", "CURRENT_ACQUISITION"}
     assert prior_fastq.exists() and (formal / "09_manifest/execution_input.csv").read_bytes() != runner.captured[0]
+
+def proceed_context(base):
+    existing_context, fact, source = case_setup(base)
+    identity_root = existing_context.identity
+    metadata_root = existing_context.metadata
+    candidate = pathlib.Path(base) / ".GSE1.candidate.proceed"
+    work = candidate / "work"
+    formal = pathlib.Path(base) / "GSE1"
+    candidate.mkdir(); work.mkdir()
+    handoff = candidate / deliver.PROCEED_HANDOFF_NAME
+    handoff.write_text("\n".join((
+        "schema=SOP_GEO_002_PROCEED_HANDOFF_V0.7",
+        "gse_accession=GSE1",
+        f"candidate={candidate}",
+        f"run_identifier={candidate.name}",
+        "token=test-token",
+    )) + "\n")
+    context = deliver.Context("GSE1", identity_root, candidate, work, formal, ROOT, pathlib.Path(base) / "tools", metadata_root, False)
+    context.formal_root = pathlib.Path(base)
+    context.authorization_handoff = handoff
+    return context, fact, source, metadata_root
+
+
+# The production-shaped Proceed path writes and validates the existing v0.6
+# checkpoint before the first runner call.  Expected and approved facts remain
+# in their existing records; the handoff is only a transient control.
+with tempfile.TemporaryDirectory() as temporary:
+    base = pathlib.Path(temporary); context, fact, source, metadata_root = proceed_context(base)
+    observed = {}
+
+    class CheckpointRunner(Runner):
+        def run_full(self, execution_input, outdir, root):
+            workflow = list(csv.DictReader((context.candidate / "09_manifest/workflow_manifest.tsv").open(), delimiter="\t"))[0]
+            observed.update(workflow)
+            # The controller validates SCOPE_AUTH_FROZEN before advancing the
+            # existing workflow checkpoint to the attempt boundary.  The
+            # runner therefore observes the validated, current checkpoint.
+            assert deliver.validate_recovery_manifest(context.candidate, base, "GSE1")["row"]["checkpoint_stage"] == "ACQUISITION_ATTEMPT_STARTED"
+            return super().run_full(execution_input, outdir, root)
+
+    runner = CheckpointRunner(source)
+    summary = {"validation_state": "PASS", "download_authorized": "FALSE", "preflight_exit_code": "0"}
+    with mock.patch.object(deliver, "validate_metadata_authorization", return_value=(summary, metadata_root / "preflight", ["SRR1"], [fact], {})), mock.patch.object(deliver, "parse_resolved_sets", return_value=(['SRR1'], {})), mock.patch.object(deliver, "expected_file_facts", return_value=[fact]), mock.patch.object(deliver.shutil, "disk_usage", return_value=types.SimpleNamespace(free=100 * 1024**3)):
+        state = deliver.DeliveryController(workflow_runner=runner).run(context)
+    assert state == deliver.SUCCESS and len(runner.calls) == 1 and context.formal.exists()
+    assert observed["original_acquisition_authorization"] == "TRUE" and observed["checkpoint_stage"] == "ACQUISITION_ATTEMPT_STARTED"
+    assert observed["approved_srrs_sha256"] == context.approved["sha256"] and observed["expected_artifacts_sha256"] == context.expected_hash
+    assert not (context.formal / deliver.PROCEED_HANDOFF_NAME).exists()
+
+# A failure immediately after the valid attempt checkpoint, before the runner
+# is entered, retains that already durable occurrence and invokes no runner.
+with tempfile.TemporaryDirectory() as temporary:
+    base = pathlib.Path(temporary); context, fact, source, metadata_root = proceed_context(base)
+    runner = Runner(source)
+    original_checkpoint = deliver.write_workflow_checkpoint
+    def fail_after_attempt_checkpoint(ctx, stage, top=deliver.FAILURE, reasons=()):
+        result = original_checkpoint(ctx, stage, top, reasons)
+        if stage == "ACQUISITION_ATTEMPT_STARTED":
+            raise RuntimeError("injected post-checkpoint pre-runner failure")
+        return result
+    summary = {"validation_state": "PASS", "download_authorized": "FALSE", "preflight_exit_code": "0"}
+    with mock.patch.object(deliver, "validate_metadata_authorization", return_value=(summary, metadata_root / "preflight", ["SRR1"], [fact], {})), mock.patch.object(deliver, "parse_resolved_sets", return_value=(['SRR1'], {})), mock.patch.object(deliver, "expected_file_facts", return_value=[fact]), mock.patch.object(deliver, "write_workflow_checkpoint", side_effect=fail_after_attempt_checkpoint), mock.patch.object(deliver.shutil, "disk_usage", return_value=types.SimpleNamespace(free=100 * 1024**3)):
+        state = deliver.DeliveryController(workflow_runner=runner).run(context)
+    assert state == deliver.FAILURE and not runner.calls
+    recovery = deliver.validate_recovery_manifest(context.candidate, base, "GSE1")
+    assert recovery["row"]["checkpoint_stage"] == "ACQUISITION_ATTEMPT_STARTED"
+    assert recovery["row"]["original_acquisition_authorization"] == "TRUE"
+
+# A checkpoint write failure leaves no valid resumable occurrence and no runner
+# call; the launcher cleanup seam owns removal of the exact preauthorization root.
+with tempfile.TemporaryDirectory() as temporary:
+    base = pathlib.Path(temporary); context, fact, source, metadata_root = proceed_context(base)
+    runner = Runner(source)
+    summary = {"validation_state": "PASS", "download_authorized": "FALSE", "preflight_exit_code": "0"}
+    original_checkpoint = deliver.write_workflow_checkpoint
+    def fail_initial_checkpoint(ctx, stage, top=deliver.FAILURE, reasons=()):
+        if stage == "SCOPE_AUTH_FROZEN":
+            raise OSError("injected checkpoint failure")
+        return original_checkpoint(ctx, stage, top, reasons)
+    with mock.patch.object(deliver, "validate_metadata_authorization", return_value=(summary, metadata_root / "preflight", ["SRR1"], [fact], {})), mock.patch.object(deliver, "parse_resolved_sets", return_value=(['SRR1'], {})), mock.patch.object(deliver, "expected_file_facts", return_value=[fact]), mock.patch.object(deliver, "write_workflow_checkpoint", side_effect=fail_initial_checkpoint), mock.patch.object(deliver.shutil, "disk_usage", return_value=types.SimpleNamespace(free=100 * 1024**3)):
+        state = deliver.DeliveryController(workflow_runner=runner).run(context)
+    assert state == deliver.FAILURE and not runner.calls
+    # The existing failure projection may write a terminal diagnostic record,
+    # but the injected failure must not leave a valid resumable checkpoint.
+    recovery_manifest = context.candidate / "09_manifest/workflow_manifest.tsv"
+    assert recovery_manifest.exists()
+    try:
+        deliver.validate_recovery_manifest(context.candidate, base, "GSE1")
+    except deliver.LifecycleError:
+        pass
+    else:
+        raise AssertionError("injected checkpoint failure left a valid recovery checkpoint")
+
+# A first-run technical failure occurs after the validated checkpoint and is
+# therefore retained for the existing recovery path.
+with tempfile.TemporaryDirectory() as temporary:
+    base = pathlib.Path(temporary); context, fact, source, metadata_root = proceed_context(base)
+    runner = Runner(source, codes=(1,))
+    summary = {"validation_state": "PASS", "download_authorized": "FALSE", "preflight_exit_code": "0"}
+    with mock.patch.object(deliver, "validate_metadata_authorization", return_value=(summary, metadata_root / "preflight", ["SRR1"], [fact], {})), mock.patch.object(deliver, "parse_resolved_sets", return_value=(['SRR1'], {})), mock.patch.object(deliver, "expected_file_facts", return_value=[fact]), mock.patch.object(deliver.shutil, "disk_usage", return_value=types.SimpleNamespace(free=100 * 1024**3)):
+        state = deliver.DeliveryController(workflow_runner=runner).run(context)
+    assert state == deliver.FAILURE and len(runner.calls) == 1
+    assert deliver.validate_recovery_manifest(context.candidate, base, "GSE1")["row"]["original_acquisition_authorization"] == "TRUE"
 
 print("PASS: delivery controller fault injection, typed states, provenance, and publication ordering")
