@@ -61,6 +61,24 @@ expect_error(cleanup_invocation_paths(foreign_paths))
 stopifnot(file.exists(file.path(foreign, "sentinel")))
 unlink(foreign, recursive = TRUE, force = TRUE)
 
+# A current-shaped root with a foreign ownership identifier is also refused.
+foreign_marker <- new_invocation_paths(home, "GSE1")
+writeLines(c(
+  "schema=SOP_GEO_002_PREAUTH_OWNERSHIP_V0.7",
+  "gse_accession=GSE1",
+  paste0("candidate=", foreign_marker$candidate),
+  "run_identifier=foreign-ownership"
+), foreign_marker$ownership_marker, useBytes = TRUE)
+expect_error(cleanup_invocation_paths(foreign_marker))
+stopifnot(dir.exists(foreign_marker$candidate), dir.exists(foreign_marker$work))
+writeLines(c(
+  "schema=SOP_GEO_002_PREAUTH_OWNERSHIP_V0.7",
+  "gse_accession=GSE1",
+  paste0("candidate=", foreign_marker$candidate),
+  paste0("run_identifier=", foreign_marker$invocation_id)
+), foreign_marker$ownership_marker, useBytes = TRUE)
+cleanup_invocation_paths(foreign_marker)
+
 historical <- file.path(home, ".GSE1.candidate.historical")
 dir.create(historical)
 writeLines("historical", file.path(historical, "sentinel"))
