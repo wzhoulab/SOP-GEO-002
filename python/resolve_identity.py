@@ -92,7 +92,7 @@ class MetadataClient:
                 wait = self.ncbi_interval - (time.monotonic() - self.last_ncbi_request)
                 if wait > 0:
                     time.sleep(wait)
-            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.7.0 metadata-only"})
+            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.8.0 metadata-only"})
             try:
                 if is_ncbi:
                     self.last_ncbi_request = time.monotonic()

@@ -25,7 +25,44 @@ from snapshot_lifecycle import (SNAPSHOT_COMPARISON_FIELDS, SNAPSHOT_IDENTITY_FI
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
 WORKFLOW_SCHEMA = "0.6.0-dev"
-EXPECTED = {"nextflow":"25.10.7","java":"21.0.10","conda":"26.5.3","python":"3.14.4","r":"4.6.1","geoquery":"2.80.0","biobase":"2.72.0","coreutils":"9.5","fetchngs":"1.12.0","fetchngs_commit":"8ec2d934f9301c818d961b1e4fdf7fc79610bdc5"}
+
+
+def _dependency_manifest_path(root=None):
+    configured = os.environ.get("SOP_GEO_002_PRODUCT_ROOT", "")
+    base = pathlib.Path(configured) if configured else pathlib.Path(root or pathlib.Path(__file__).resolve().parents[1])
+    candidate = base / "config" / "product_dependencies.tsv"
+    if not candidate.is_file() and (base / "releases").is_dir():
+        active = os.environ.get("SOP_GEO_002_ACTIVE_RELEASE", "")
+        if not active:
+            manifest = base / "INSTALL_MANIFEST.json"
+            if manifest.is_file():
+                try: active = json.loads(manifest.read_text(encoding="utf-8")).get("active_release", "")
+                except (OSError, json.JSONDecodeError): active = ""
+        if active:
+            candidate = base / "releases" / active / "config" / "product_dependencies.tsv"
+    return candidate
+
+
+def load_dependency_expectations(root=None):
+    """Load runtime pins from the single product-owned dependency record."""
+    path = _dependency_manifest_path(root)
+    if not path.is_file():
+        raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_MISSING")
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle, delimiter="\t"))
+    values = {}
+    component_keys = {"R": "r", "GEOquery": "geoquery", "Biobase": "biobase", "Python": "python", "Java": "java", "Conda": "conda", "Nextflow": "nextflow", "fetchngs": "fetchngs", "GNU-coreutils": "coreutils", "fetchngs_commit": "fetchngs_commit"}
+    for row in rows:
+        component = row.get("component", "")
+        if component in component_keys:
+            values[component_keys[component]] = row.get("version", "")
+    required = {"nextflow", "java", "conda", "python", "r", "geoquery", "biobase", "coreutils", "fetchngs", "fetchngs_commit"}
+    if set(values) != required or any(not values[key] for key in required):
+        raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_INCOMPLETE")
+    return values
+
+
+EXPECTED = load_dependency_expectations()
 PHASE_II_MAX_SRRS = 8
 PHASE_II_MAX_FASTQS = 16
 PHASE_II_MAX_BYTES = 10 * 1024**3
@@ -269,7 +306,9 @@ def observed_version(label, expected, executable, command, pattern, runner, env,
 
 
 def probe_runtime(ctx, runner, env):
-    runtime_bin=ctx.tool_root/"java-env/bin"; nextflow=ctx.tool_root/"nextflow"; conda=pathlib.Path(shutil.which("conda",path=env.get("PATH")) or "")
+    runtime_bin=ctx.tool_root/"java-env/bin"
+    if not runtime_bin.is_dir(): runtime_bin=ctx.tool_root/"bin"
+    nextflow=ctx.tool_root/"nextflow"; conda=pathlib.Path(shutil.which("conda",path=env.get("PATH")) or "")
     executables={"nextflow":nextflow,"java":runtime_bin/"java","date":runtime_bin/"date","conda":conda,"python":pathlib.Path(sys.executable)}
     if any(not path.is_file() for path in executables.values()): raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
     if "NXF_SYNTAX_PARSER" in env: raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
@@ -288,7 +327,7 @@ def probe_runtime(ctx, runner, env):
         rows.append({"schema_version":SCHEMA,"component":name,"expected":EXPECTED[name],"observed":value,"executable_path":"R_UNIFIED_ENTRY","probe_exit_code":0,"sanitized_raw_evidence":value})
         mismatch=mismatch or value != EXPECTED[name]
     if mismatch: raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"],rows)
-    version_command=[str(nextflow),"run","nf-core/fetchngs","-r","1.12.0","-profile","conda","--version"]
+    version_command=[str(nextflow),"run","nf-core/fetchngs","-r",EXPECTED["fetchngs"],"-profile","conda","--version"]
     code,raw=runner.probe(version_command,env,ctx.work)
     asset=pathlib.Path(env["NXF_HOME"])/"assets/nf-core/fetchngs"
     commit_code,commit=runner.probe(["git","-C",str(asset),"rev-parse","HEAD"],env,ctx.work)
@@ -386,7 +425,7 @@ class FetchngsRuntimeRunner:
         self.resume_mode=False
 
     def _prepare_workflow_environment(self,root,probe_env,executables):
-        runtime_bin=(self.tool_root/"java-env/bin").resolve()
+        runtime_bin=(self.tool_root/"java-env/bin" if (self.tool_root/"java-env/bin").is_dir() else self.tool_root/"bin").resolve()
         host_bin=pathlib.Path(root)/"host-runtime-bin"; host_bin.mkdir(parents=True, exist_ok=True)
         links={}
         for name in ("java","conda","date"):
@@ -436,13 +475,19 @@ class FetchngsRuntimeRunner:
         return workflow_env,provenance
 
     def probe(self,validation_root):
-        root=pathlib.Path(validation_root); runtime_bin=self.tool_root/"java-env/bin"
+        root=pathlib.Path(validation_root); runtime_bin=self.tool_root/"java-env/bin" if (self.tool_root/"java-env/bin").is_dir() else self.tool_root/"bin"
         self.occurrence_root = root.resolve()
         env=os.environ.copy(); env["PATH"]=str(runtime_bin)+os.pathsep+env["PATH"]
         env["NXF_HOME"]=str(root/"nxf-home"); env["NXF_CONDA_CACHEDIR"]=str(root/"conda-cache")
         env["NXF_VER"]=EXPECTED["nextflow"]; env.pop("NXF_SYNTAX_PARSER",None)
+        env["JAVA_HOME"]=str(self.tool_root)
         condarc=root/"condarc"; condarc.write_text("channels:\n  - conda-forge\n  - bioconda\n  - defaults\nchannel_priority: flexible\n")
         env["CONDARC"]=str(condarc)
+        bundled_asset=self.tool_root/"nxf-home/assets/nf-core/fetchngs"
+        run_asset=root/"nxf-home/assets/nf-core/fetchngs"
+        if bundled_asset.is_dir() and not run_asset.exists():
+            run_asset.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(bundled_asset, run_asset, symlinks=False)
         observations,executables=probe_runtime(SimpleNamespace(tool_root=self.tool_root,work=root),self.command_runner,env)
         workflow_env,provenance=self._prepare_workflow_environment(root,env,executables)
         python_rows=[row for row in observations if row.get("component")=="python"]
@@ -464,7 +509,7 @@ class FetchngsRuntimeRunner:
         override,override_hash=write_full_override_config(root)
         provenance.update({"override_config":str(override),"override_config_sha256":override_hash,
                            "retry_policy":"NO_AUTOMATIC_RETRY","expected_max_retries":"0"})
-        command=[str(executables["nextflow"]),"-c",str(override),"run","nf-core/fetchngs","-r","1.12.0",
+        command=[str(executables["nextflow"]),"-c",str(override),"run","nf-core/fetchngs","-r",EXPECTED["fetchngs"],
                  "-profile","conda","--input",str(execution_input),"--outdir",str(outdir),
                  "--download_method","ftp","--max_memory","12.GB","-work-dir",str(work),
                  "-with-trace",str(logs/"download.trace.txt"),"-with-report",str(reports/"download.report.html"),
@@ -824,7 +869,7 @@ class DeliveryController:
             ctx.lifecycle_current, ctx.snapshot_id, ctx.start or utc(), utc(),
             parent=ctx.lifecycle_prior, relation=relation, relation_reason=relation_reason,
             top_level_status=SUCCESS, delivery_completeness=delivery_completeness, formal_location=str(ctx.formal),
-            software_version=os.environ.get("SOP_GEO_002_PRODUCT_VERSION", "0.7.0"),
+            software_version=os.environ.get("SOP_GEO_002_PRODUCT_VERSION", "0.8.0"),
             toolchain_refs="00_source/phase_ii_metadata_validation/command_manifest.tsv" if ctx.metadata else "",
             supporting_refs="snapshot_comparison.tsv;approved_srrs.sha256;expected_artifacts.sha256;artifact_reconciliation.tsv;delivery_completeness.tsv",
         )

@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -eu
+
+PRODUCT="SOP-GEO-002"
+PRODUCT_VERSION="0.8.0"
+HOME_DIR="${HOME:?HOME is required}"
+PRODUCT_ROOT="$HOME_DIR/.local/share/$PRODUCT"
+MANIFEST="$PRODUCT_ROOT/INSTALL_MANIFEST.json"
+
+usage() {
+  cat <<'EOF'
+SOP-GEO-002
+
+Purpose:
+  Select and deliver public direct-archive FASTQ objects from one NCBI GEO Series.
+  Scientific selection stops at GSM; downstream analysis is not included.
+
+Routine usage:
+  SOP-GEO-002 GSE<number>
+  SOP-GEO-002 GSE<number> --resume
+  SOP-GEO-002 GSE<number> --doctor
+
+Lifecycle:
+  SOP-GEO-002 --install
+  SOP-GEO-002 --upgrade
+  SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
+  SOP-GEO-002 --uninstall
+
+The default upgrade search reads only the current directory. --from requires
+an absolute archive path. User data remain under ~/Lab_Project and are never
+removed by uninstall. Mac ARM has candidate groundwork only and is not a
+formally supported platform.
+EOF
+}
+
+json_value() {
+  key="$1"
+  awk -F'"' -v wanted="$key" '{ for (i = 1; i <= NF; i++) if ($i == wanted) { print $(i + 2); exit } }' "$MANIFEST"
+}
+
+if [ "${1-}" = "--help" ]; then
+  usage
+  exit 0
+fi
+if [ "${1-}" = "--version" ]; then
+  if [ -f "$MANIFEST" ]; then
+    printf '%s %s release_identity=%s active_release=%s\n' "$PRODUCT" "$(json_value version)" "$(json_value release_identity)" "$(json_value active_release)"
+  else
+    printf '%s %s (not installed)\n' "$PRODUCT" "$PRODUCT_VERSION"
+  fi
+  exit 0
+fi
+
+if [ "${1-}" = "--uninstall" ]; then
+  if [ ! -f "$PRODUCT_ROOT/lifecycle.py" ]; then
+    printf '%s\n' "$PRODUCT: already uninstalled"
+    exit 0
+  fi
+  python3 "$PRODUCT_ROOT/lifecycle.py" --uninstall
+  exit $?
+fi
+
+if [ "${1-}" = "--upgrade" ]; then
+  [ -f "$PRODUCT_ROOT/lifecycle.py" ] || { echo "$PRODUCT: no active installation" >&2; exit 2; }
+  shift
+  exec python3 "$PRODUCT_ROOT/lifecycle.py" --upgrade "$@"
+fi
+
+[ -f "$MANIFEST" ] || { echo "$PRODUCT: no active installation; run the bundle with --install" >&2; exit 2; }
+active_release="$(json_value active_release)"
+active_path="$(json_value active_release_path)"
+toolchain_path="$(json_value toolchain_path)"
+release_identity="$(json_value release_identity)"
+case "$active_release:$active_path:$toolchain_path:$release_identity" in
+  *[!A-Za-z0-9_./:-]*|*..*) echo "$PRODUCT: invalid active installation manifest" >&2; exit 2 ;;
+esac
+release_dir="$HOME_DIR/$active_path"
+toolchain_dir="$HOME_DIR/$toolchain_path"
+engine="$release_dir/SOP_GEO_002_v${active_release}.R"
+rscript="$toolchain_dir/bin/Rscript"
+python_runtime="$toolchain_dir/bin/python3"
+[ -f "$engine" ] && [ -x "$rscript" ] && [ -x "$python_runtime" ] || { echo "$PRODUCT: active runtime is incomplete" >&2; exit 2; }
+
+export SOP_GEO_002_ROOT="$release_dir"
+export SOP_GEO_002_PRODUCT_ROOT="$PRODUCT_ROOT"
+export SOP_GEO_002_TOOL_ROOT="$toolchain_dir"
+export SOP_GEO_002_PYTHON="$python_runtime"
+export PATH="$toolchain_dir/bin:$PATH"
+export JAVA_HOME="$toolchain_dir"
+export NXF_HOME="$toolchain_dir/nxf-home"
+export NXF_VER="25.10.7"
+cd "$HOME_DIR"
+exec "$rscript" --vanilla "$engine" "$@"

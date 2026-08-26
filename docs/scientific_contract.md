@@ -1,6 +1,6 @@
-# SOP-GEO-002 v0.7 Scientific Contract
+# SOP-GEO-002 v0.8 Scientific Contract
 
-This document records the active v0.7 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release. The v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot, and v0.6 recovery contracts remain frozen.
+This document records the active v0.8 development behavior. Git tag `v0.1.0` remains the formal historical baseline; this branch is not a formal release. The v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot, v0.6 recovery, and v0.7 routine interaction contracts remain frozen.
 
 ## Population and eligibility
 
@@ -47,7 +47,7 @@ Candidates are never downloaded, used as fallback, used for eligibility, added t
 
 The optional acquisition path supports only public direct archive `.fastq.gz` through the pinned fetchngs FTP route. `expected_artifacts.tsv/.sha256` freezes one `SINGLE` object or `R1`+`R2` per approved SRR before acquisition. `artifact_reconciliation.tsv` retains every expected, missing, extra, and ambiguous object; `delivery_completeness.tsv` independently aggregates SRR, GSM, and GSE conclusions. Approved, fetchngs execution-resolved, preflight, and full-run SRR sets remain exact. A selected GSM with zero approved SRR remains recorded and can publish metadata-only `NONE` only with conclusive absence; it never fabricates execution input.
 
-SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, migration, registries, generalized state/snapshot frameworks, batch orchestration, downstream analysis, installer/CI work, v0.8+ behavior, and formal release artifacts remain deferred to later governed stages. v0.7 adds only the positional routine interaction, pre-authorization authorization boundary, concise stage progress, final result projection, and fact-grounded run README Methods section.
+SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, migration, registries, generalized state/snapshot frameworks, batch orchestration, downstream analysis, formal Mac ARM support, installer/CI work beyond this product lifecycle, and formal release artifacts remain deferred to later governed stages. v0.8 adds only product-owned installation, archive-driven upgrade, transactional rollback, manifest-controlled uninstall, and static wrapper behavior.
 
 ## Bounded occurrence recovery
 

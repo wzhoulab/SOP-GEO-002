@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -eu
+
+PRODUCT_VERSION="0.8.0"
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+
+usage() {
+  cat <<'EOF'
+SOP-GEO-002
+
+Purpose:
+  Select and deliver public direct-archive FASTQ objects from one NCBI GEO Series.
+  Scientific selection stops at GSM; downstream analysis is not included.
+
+Routine usage:
+  SOP-GEO-002 GSE<number>
+  SOP-GEO-002 GSE<number> --resume
+  SOP-GEO-002 GSE<number> --doctor
+
+Lifecycle:
+  SOP-GEO-002 --install
+  SOP-GEO-002 --upgrade
+  SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
+  SOP-GEO-002 --uninstall
+
+Upgrade archives are read only from the current directory by default.
+--from requires one absolute archive path. Installation provisions pinned
+product-owned dependencies explicitly; routine execution does not install them.
+User data remain under ~/Lab_Project and are never removed by uninstall.
+Mac ARM has candidate groundwork only and is not a formally supported platform.
+EOF
+}
+
+if [ "${1-}" = "--help" ]; then
+  usage
+  exit 0
+fi
+if [ "${1-}" = "--version" ]; then
+  printf 'SOP-GEO-002 %s\n' "$PRODUCT_VERSION"
+  exit 0
+fi
+
+python3="${SOP_GEO_002_BOOTSTRAP_PYTHON:-$(command -v python3 || true)}"
+if [ -z "$python3" ]; then
+  echo "SOP-GEO-002: python3 is required for lifecycle operations" >&2
+  exit 2
+fi
+
+case "${1-}" in
+  --install)
+    shift
+    [ "$#" -eq 0 ] || { echo "SOP-GEO-002: --install accepts no extra arguments" >&2; exit 2; }
+    exec "$python3" "$SCRIPT_DIR/python/product_lifecycle.py" --bundle-root "$SCRIPT_DIR" --install
+    ;;
+  --upgrade)
+    shift
+    exec "$python3" "$SCRIPT_DIR/python/product_lifecycle.py" --upgrade "$@"
+    ;;
+  *)
+    echo "SOP-GEO-002: this bundle is an installer; run --install, or use the installed command" >&2
+    exit 2
+    ;;
+esac

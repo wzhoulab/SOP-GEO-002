@@ -3,7 +3,7 @@
 v0.3 uses one GEO family SOFT acquisition with `GSEMatrix = FALSE` and establishes the complete GSE → GSM roster before identity resolution or selection. The current launcher is:
 
 ```bash
-Rscript SOP_GEO_002_v0.7.0.R GSE148465
+SOP-GEO-002 GSE148465
 ```
 
 The raw SOFT, lossless repeated GSM field evidence, and all GSM rows are retained. GEO performs the preliminary four-dimensional biological assessment (bulk, RNA-seq, conventional transcript coverage, and short-read technology) with the existing `ELIGIBLE`, `NOT_ELIGIBLE`, and `REVIEW_REQUIRED` states. Every GSM is assessed; a preliminary review row is not silently removed.

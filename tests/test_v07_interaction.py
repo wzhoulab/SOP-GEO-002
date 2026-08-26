@@ -17,7 +17,7 @@ from run_summary import PRODUCT_VERSION, render_readme
 import deliver
 
 
-assert PRODUCT_VERSION == "0.7.0"
+assert PRODUCT_VERSION == "0.8.0"
 assert parse_gsm_selection("All", ["GSM1", "GSM2"], ["GSM1", "GSM2"])["selected_gsms"] == ["GSM1", "GSM2"]
 assert parse_gsm_selection("A", ["GSM1", "GSM2"], ["GSM1"])["mode"] == "ALL"
 assert parse_gsm_selection("GSM2 GSM1", ["GSM1", "GSM2"], ["GSM1", "GSM2"])["selected_gsms"] == ["GSM1", "GSM2"]
@@ -47,7 +47,7 @@ quit_result, messages = prompt_case(["GSM1,GSM2", "Q"])
 assert quit_result == {"mode": "QUIT", "selected_gsms": []}
 assert any("Rejected selection" in message for message in messages)
 
-entry = (ROOT / "SOP_GEO_002_v0.7.0.R").read_text(encoding="utf-8")
+entry = (ROOT / "SOP_GEO_002_v0.8.0.R").read_text(encoding="utf-8")
 resolver_entry = (ROOT / "python" / "resolve_identity.py").read_text(encoding="utf-8")
 assert "--execute-download" not in entry
 assert "--authorized-download" not in entry
@@ -63,7 +63,7 @@ with contextlib.redirect_stderr(io.StringIO()):
         raise AssertionError("former direct authorization argument was accepted")
 
 summary = collections.defaultdict(str, {
-    "gse_accession": "GSE1", "sop_version": "0.7.0", "run_identifier": "run-1",
+    "gse_accession": "GSE1", "sop_version": "0.8.0", "run_identifier": "run-1",
     "run_mode": "AUTHORIZED_DELIVERY", "selected_gsm_count": "2", "approved_srr_count": "2",
     "expected_fastq_count": "2", "delivery_completeness": "COMPLETE",
     "selected_brs_ready_count": "2", "selected_brs_not_ready_count": "0",
