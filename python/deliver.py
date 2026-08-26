@@ -998,20 +998,15 @@ class DeliveryController:
             for field in ("selected_gsm_set_sha256", "identity_scope_sha256", "approved_srrs_sha256", "expected_artifacts_sha256"):
                 if canonical_scope.get(field) != row.get(field):
                     raise TechnicalFailure(["RECOVERY_CANONICAL_SCOPE_DRIFT"])
-            physical_name = row.get("physical_execution_input_file", "")
-            physical_input = manifests / physical_name
-            if not physical_name or not physical_input.is_file() or file_hash(physical_input) != row.get("physical_input_sha256", ""):
-                raise TechnicalFailure(["RECOVERY_PHYSICAL_INPUT_INVALID"])
-            full_input = manifests / "execution_input.csv"
-            if not full_input.is_file() or file_hash(full_input) != row.get("full_execution_input_sha256", ""):
-                raise TechnicalFailure(["RECOVERY_EXECUTION_INPUT_INVALID"])
+            execution_inputs = record["execution_inputs"]
+            physical_input = execution_inputs["physical_input"]
             selected_gsms = canonical_scope.get("selected_gsms", [])
             ctx = Context(row["gse_accession"], candidate / "01_metadata", candidate, paths["work"], paths["formal"], pathlib.Path(project_root).resolve(), pathlib.Path(tool_root or os.environ.get("SOP_GEO_002_TOOL_ROOT", ".")).resolve(), manifests, True)
             ctx.resume_mode = True; ctx.start = row.get("start_utc", "") or utc(); ctx.formal_root = root
             ctx.operation_occurrence_id = row["operation_occurrence_id"]; ctx.observation_id = row["observation_id"]; ctx.comparison_id = row["comparison_id"]
             ctx.approved = approved; ctx.expected_rows = expected_rows; ctx.expected_hash = expected_hash
-            ctx.input_hash = row.get("full_execution_input_sha256", ""); ctx.execution_input_path = physical_input
-            ctx.physical_execution_mode = row.get("physical_execution_mode", "FULL_APPROVED"); ctx.physical_execution_input_hash = row.get("physical_input_sha256", "")
+            ctx.input_hash = execution_inputs["full_hash"]; ctx.execution_input_path = physical_input
+            ctx.physical_execution_mode = execution_inputs["mode"]; ctx.physical_execution_input_hash = execution_inputs["physical_hash"]
             ctx.lifecycle_current = {"gse_accession": ctx.gse, "selected_gsms": sorted(set(selected_gsms)),
                                      "selected_gsm_set_sha256": row.get("selected_gsm_set_sha256", ""),
                                      "identity_scope_sha256": row.get("identity_scope_sha256", ""),

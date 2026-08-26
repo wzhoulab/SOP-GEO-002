@@ -65,12 +65,15 @@ RECOVERABLE_CHECKPOINTS = RECOVERY_CHECKPOINTS - {"ACCEPTED_FORMAL_CLOSE", "TERM
 RECOVERY_REQUIRED_FIELDS = {
     "schema_version", "operation_occurrence_id", "gse_accession", "observation_id", "comparison_id",
     "checkpoint_stage", "checkpoint_utc", "original_acquisition_authorization", "selected_gsm_set_sha256",
-    "identity_scope_sha256", "approved_srrs_sha256", "expected_artifacts_sha256", "physical_input_sha256",
+    "identity_scope_sha256", "approved_srrs_sha256", "expected_artifacts_sha256",
+    "full_execution_input_sha256", "physical_execution_input_file", "physical_execution_input_sha256",
+    "physical_execution_mode", "physical_input_sha256",
     "max_acquisition_attempts", "attempt_history_json", "active_attempt", "last_attempt",
     "candidate_relative_path", "work_relative_path", "formal_relative_path", "owned_work_root_relative_path",
     "owned_runtime_root_relative_path", "owned_cache_root_relative_path", "terminal_record_state",
     "formal_publication_state", "toolchain_parameter_sha256", "last_failure_code", "last_failure_evidence_ref",
 }
+RECOVERY_EXECUTION_INPUT_MODES = {"FULL_APPROVED", "ADDITIVE_DELTA"}
 HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
@@ -116,6 +119,76 @@ def _safe_recovery_path(root, relative, label, required=False):
     return resolved
 
 
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with pathlib.Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _validate_recovery_execution_inputs(candidate, row):
+    """Validate the frozen logical and physical execution inputs together."""
+    manifest_root = pathlib.Path(candidate) / "09_manifest"
+    approved_input = _safe_recovery_path(manifest_root, "approved_srrs.txt", "approved_execution_input", required=True)
+    approved_hash = row.get("approved_srrs_sha256", "")
+    if not HEX64.fullmatch(approved_hash) or _sha256_file(approved_input) != approved_hash:
+        raise LifecycleError("stale recovery approved execution input hash")
+    full_input = _safe_recovery_path(manifest_root, "execution_input.csv", "full_execution_input", required=True)
+    full_hash = row.get("full_execution_input_sha256", "")
+    if not HEX64.fullmatch(full_hash):
+        raise LifecycleError("invalid recovery hash: full_execution_input_sha256")
+    if _sha256_file(full_input) != full_hash:
+        raise LifecycleError("stale recovery full execution input hash")
+    if full_input.read_bytes() != approved_input.read_bytes():
+        raise LifecycleError("full recovery input does not match approved input")
+
+    mode = row.get("physical_execution_mode", "")
+    if mode not in RECOVERY_EXECUTION_INPUT_MODES:
+        raise LifecycleError("unknown recovery physical execution mode")
+    physical_name = row.get("physical_execution_input_file", "")
+    physical_input = _safe_recovery_path(manifest_root, physical_name, "physical_execution_input", required=True)
+    physical_hash = row.get("physical_execution_input_sha256", "")
+    legacy_physical_hash = row.get("physical_input_sha256", "")
+    if not HEX64.fullmatch(physical_hash) or not HEX64.fullmatch(legacy_physical_hash):
+        raise LifecycleError("invalid recovery physical execution input hash")
+    if physical_hash != legacy_physical_hash:
+        raise LifecycleError("recovery physical execution input hash fields disagree")
+    if _sha256_file(physical_input) != physical_hash:
+        raise LifecycleError("stale recovery physical execution input hash")
+
+    if mode == "FULL_APPROVED":
+        if physical_input != full_input or physical_hash != full_hash:
+            raise LifecycleError("FULL recovery input identity is inconsistent")
+    else:
+        if physical_input.name != "additive_execution_input.csv" or physical_input == full_input:
+            raise LifecycleError("DELTA recovery input identity is inconsistent")
+        checksum_path = _safe_recovery_path(manifest_root, "additive_execution_input.sha256", "additive_execution_checksum", required=True)
+        try:
+            checksum_tokens = checksum_path.read_text(encoding="ascii").strip().split()
+        except (OSError, UnicodeError) as error:
+            raise LifecycleError("invalid DELTA recovery checksum evidence") from error
+        if checksum_tokens != [physical_hash, physical_input.name]:
+            raise LifecycleError("DELTA recovery checksum evidence disagrees")
+        try:
+            additive_srrs = physical_input.read_text(encoding="ascii").splitlines()
+            approved_srrs = (manifest_root / "approved_srrs.txt").read_text(encoding="ascii").splitlines()
+        except (OSError, UnicodeError) as error:
+            raise LifecycleError("missing DELTA recovery additive input evidence") from error
+        if not additive_srrs or additive_srrs != sorted(set(additive_srrs)):
+            raise LifecycleError("invalid DELTA recovery additive input")
+        if approved_srrs != sorted(set(approved_srrs)) or not set(additive_srrs).issubset(set(approved_srrs)):
+            raise LifecycleError("DELTA recovery input is not a valid approved subset")
+
+    return {
+        "mode": mode,
+        "full_input": full_input,
+        "full_hash": full_hash,
+        "physical_input": physical_input,
+        "physical_hash": physical_hash,
+    }
+
+
 def validate_recovery_manifest(candidate, formal_root, requested_gse=None):
     """Validate one unfinished occurrence using only its recorded facts.
 
@@ -149,7 +222,7 @@ def validate_recovery_manifest(candidate, formal_root, requested_gse=None):
         raise LifecycleError("recovery authorization is not confirmed")
     if row.get("max_acquisition_attempts") != "3":
         raise LifecycleError("invalid recovery attempt budget")
-    for key in ("selected_gsm_set_sha256", "identity_scope_sha256", "approved_srrs_sha256", "expected_artifacts_sha256", "physical_input_sha256"):
+    for key in ("selected_gsm_set_sha256", "identity_scope_sha256", "approved_srrs_sha256", "expected_artifacts_sha256", "physical_input_sha256", "physical_execution_input_sha256", "full_execution_input_sha256"):
         if not HEX64.fullmatch(row.get(key, "")):
             raise LifecycleError(f"invalid recovery hash: {key}")
     if not HEX64.fullmatch(row.get("toolchain_parameter_sha256", "")):
@@ -189,7 +262,9 @@ def validate_recovery_manifest(candidate, formal_root, requested_gse=None):
         raise LifecycleError("formal target already exists")
     if paths["work"] is None:
         raise LifecycleError("missing owned work path")
-    return {"fields": fields, "row": row, "attempts": history, "paths": paths, "root": root, "candidate": candidate}
+    execution_inputs = _validate_recovery_execution_inputs(candidate, row)
+    return {"fields": fields, "row": row, "attempts": history, "paths": paths, "root": root,
+            "candidate": candidate, "execution_inputs": execution_inputs}
 
 
 def classify_resumable_candidate(candidate, formal_root, requested_gse=None):
