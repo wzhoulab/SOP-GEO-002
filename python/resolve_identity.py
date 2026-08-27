@@ -38,6 +38,14 @@ from v04_readiness import LIBRARY_METADATA_FIELDS, build_library_metadata, write
 SCHEMA = "0.3.0-dev"
 NCBI_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 ENA_BASE = "https://www.ebi.ac.uk/ena/portal/api/filereport"
+
+
+def product_version():
+    version_path = pathlib.Path(__file__).resolve().parents[1] / "VERSION"
+    return version_path.read_text(encoding="utf-8").strip()
+
+
+PRODUCT_VERSION = product_version()
 ENA_FIELDS = [
     "run_accession", "experiment_accession", "sample_accession", "study_accession",
     "library_strategy", "library_source", "library_selection", "library_layout",
@@ -92,7 +100,7 @@ class MetadataClient:
                 wait = self.ncbi_interval - (time.monotonic() - self.last_ncbi_request)
                 if wait > 0:
                     time.sleep(wait)
-            request = urllib.request.Request(url, headers={"User-Agent": "SOP-GEO-002/0.8.0 metadata-only"})
+            request = urllib.request.Request(url, headers={"User-Agent": f"SOP-GEO-002/{PRODUCT_VERSION} metadata-only"})
             try:
                 if is_ncbi:
                     self.last_ncbi_request = time.monotonic()

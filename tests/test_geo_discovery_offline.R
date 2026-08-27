@@ -3,7 +3,7 @@ script <- sub("^--file=", "", grep("^--file=", args, value = TRUE))
 root <- normalizePath(file.path(dirname(script), ".."), mustWork = TRUE)
 source(file.path(root, "R", "eligibility.R"))
 Sys.setenv(SOP_GEO_002_ROOT = root)
-source(file.path(root, "SOP_GEO_002_v0.8.0.R"))
+source(file.path(root, "SOP_GEO_002_v0.9.0.R"))
 Sys.unsetenv("SOP_GEO_002_ROOT")
 
 expect_error <- function(expression) {

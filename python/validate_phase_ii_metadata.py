@@ -12,7 +12,8 @@ import re
 import sys
 from datetime import datetime, timezone
 
-from deliver import FetchngsRuntimeRunner, TechnicalFailure, validate_execution_trace
+from deliver import (FetchngsRuntimeRunner, TechnicalFailure, load_dependency_expectations,
+                     validate_execution_trace)
 from delivery_core import (build_expected_artifacts, expected_file_facts, parse_resolved_sets,
                            validate_approved, write_execution_input, write_expected_artifacts)
 from phase_ii_provenance import compare_file_facts, parse_ena_source_facts, topology_audit_join
@@ -91,6 +92,13 @@ def write_tsv(path, fields, rows):
     temporary.replace(path)
 
 
+def canonical_fetchngs_version():
+    version = load_dependency_expectations().get("fetchngs", "")
+    if not version:
+        raise TechnicalFailure(["PRODUCT_DEPENDENCY_MANIFEST_INCOMPLETE"])
+    return version
+
+
 class NextflowMetadataRunner(FetchngsRuntimeRunner):
     """Production runner: observed runtime gate plus one metadata-only command."""
     def run(self, execution_input, outdir, validation_root):
@@ -103,7 +111,8 @@ class NextflowMetadataRunner(FetchngsRuntimeRunner):
         override, override_sha256 = write_override_config(root, self.tool_root)
         provenance.update({"override_config":str(override), "override_config_sha256":override_sha256,
                            "retry_policy":"NO_AUTOMATIC_RETRY", "expected_max_retries":"0"})
-        command = [str(executables["nextflow"]), "-c", str(override), "run", "nf-core/fetchngs", "-r", "1.12.0",
+        fetchngs_version = canonical_fetchngs_version()
+        command = [str(executables["nextflow"]), "-c", str(override), "run", "nf-core/fetchngs", "-r", fetchngs_version,
                    "-profile", "conda", "--input", str(execution_input), "--outdir", str(outdir),
                    "--skip_fastq_download", "--download_method", "ftp", "--max_memory", "12.GB",
                    "-work-dir", str(work), "-with-trace", str(logs / "preflight.trace.txt"),
@@ -237,7 +246,7 @@ class MetadataValidationController:
         observed = {row.get("component", ""): row.get("observed", "") for row in observations}
         command_record = {"schema_version":SCHEMA,"validation_root":root.resolve().as_posix(),
                           "validation_root_device":root.stat().st_dev,"validation_root_inode":root.stat().st_ino,
-                          "execution_input_sha256":input_hash,"expected_fetchngs_tag":"1.12.0",
+                          "execution_input_sha256":input_hash,"expected_fetchngs_tag":canonical_fetchngs_version(),
                           "observed_fetchngs_tag":observed.get("fetchngs", ""),
                           "observed_fetchngs_commit":observed.get("fetchngs_commit", ""),
                           "start_utc":start,"end_utc":end,"exit_code":preflight_exit,

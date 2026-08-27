@@ -5,11 +5,12 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
-from deliver import TechnicalFailure
+from deliver import TechnicalFailure, load_dependency_expectations
 from delivery_core import SCHEMA, expected_file_facts
 from phase_ii_provenance import compare_file_facts
 from validate_phase_ii_metadata import (MetadataValidationController, NextflowMetadataRunner, EXIT_CODES,
                                         override_config_text, validate_no_task_retries)
+import validate_phase_ii_metadata as metadata_validation
 
 
 def write_tsv(path, fields, rows):
@@ -118,6 +119,8 @@ def read_one(path): return list(csv.DictReader(path.open(),delimiter="\t"))[0]
 # Exact independent ENA/fetchngs physical facts pass despite ftp:// spelling variance.
 h,root,state,pre,download=run_case(); assert state=="PASS" and EXIT_CODES[state]==0 and pre.calls==1 and download.calls==0
 summary=read_one(root/"metadata_validation_summary.tsv"); assert summary["download_authorized"]=="FALSE" and "top_level_result" not in summary and "delivery_state" not in summary
+command_manifest=read_one(root/"command_manifest.tsv")
+assert command_manifest["expected_fetchngs_tag"] == "1.12.0"
 assert summary["validated_gsm_count"]==summary["validated_srx_count"]==summary["validated_branch_count"]=="1"
 branch=read_one(root/"phase_ii_branch_validation.tsv")
 assert branch["gsm_accession"]=="GSM1" and branch["srx_accession"]=="SRX1"
@@ -269,6 +272,11 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in (tool/"nextflow",runtime/"java",runtime/"date",runtime/"conda"):
         path.write_text(""); path.chmod(0o755)
     root=base/"validation"; root.mkdir(); fake=FakeCommandRunner(); runner=NextflowMetadataRunner(tool,fake)
+    canonical_manifest = base / "config" / "product_dependencies.tsv"
+    canonical_manifest.parent.mkdir()
+    canonical_manifest.write_text((ROOT / "config" / "product_dependencies.tsv").read_text(encoding="utf-8"), encoding="utf-8")
+    projection = base / "config" / "delivery_dependencies.tsv"
+    projection.write_text("component\tauthority\tresponsibility\nNextflow\tprojection\t9.99.9\n", encoding="utf-8")
     inherited_prefix="/synthetic/inherited/conda-env"
     unrelated_bin="/synthetic/unrelated/bin"
     contaminated_path=os.pathsep.join([inherited_prefix+"/bin",unrelated_bin,os.environ["PATH"]])
@@ -279,7 +287,9 @@ with tempfile.TemporaryDirectory() as tmp:
                      "PATH":contaminated_path,"SOP_GEO_002_R_VERSION":"4.6.1",
                      "SOP_GEO_002_GEOQUERY_VERSION":"2.80.0","SOP_GEO_002_BIOBASE_VERSION":"2.72.0"}
     with mock.patch.dict("os.environ",inherited_state,clear=False):
-        runner.probe(root); execution=root/"execution_input.csv"; execution.write_text("SRR1\n"); result=runner.run(execution,root/"preflight",root)
+        runner.probe(root); execution=root/"execution_input.csv"; execution.write_text("SRR1\n")
+        with mock.patch.object(metadata_validation, "load_dependency_expectations", lambda: load_dependency_expectations(base)):
+            result=runner.run(execution,root/"preflight",root)
     observations,executables,workflow_env,provenance=runner.prepared
     assert provenance["probe_path"].split(os.pathsep)[0]==str(runtime)
     workflow_path=workflow_env["PATH"].split(os.pathsep)
@@ -320,7 +330,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert pathlib.Path(shutil.which("python",path=simulated_path)).resolve()==task_python.resolve()
     command=result["command"]
     assert command[1]=="-c" and command[3]=="run"
-    assert "--skip_fastq_download" in command and command[command.index("-r")+1]=="1.12.0"
+    canonical_fetchngs = load_dependency_expectations(base)["fetchngs"]
+    assert "--skip_fastq_download" in command and command[command.index("-r")+1]==canonical_fetchngs
+    assert metadata_validation.canonical_fetchngs_version.__name__ == "canonical_fetchngs_version"
+    assert "1.12.0" not in (ROOT / "python" / "validate_phase_ii_metadata.py").read_text(encoding="utf-8")
+    assert projection.read_text(encoding="utf-8").splitlines()[-1].endswith("9.99.9")
     assert "-resume" not in command and "--execute-download" not in command
     assert pathlib.Path(command[command.index("--input")+1]).is_relative_to(root)
     assert pathlib.Path(command[command.index("--outdir")+1]).is_relative_to(root)

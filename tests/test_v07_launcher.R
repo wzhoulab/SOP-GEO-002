@@ -2,7 +2,7 @@ args <- commandArgs(trailingOnly = FALSE)
 script <- sub("^--file=", "", grep("^--file=", args, value = TRUE))
 root <- normalizePath(file.path(dirname(script), ".."), mustWork = TRUE)
 Sys.setenv(SOP_GEO_002_ROOT = root)
-source(file.path(root, "SOP_GEO_002_v0.8.0.R"))
+source(file.path(root, "SOP_GEO_002_v0.9.0.R"))
 Sys.unsetenv("SOP_GEO_002_ROOT")
 
 expect_error <- function(expression) {
@@ -110,7 +110,7 @@ expect_error(cleanup_invocation_paths(unsafe))
 # handoff and its side-effect ordering without network or acquisition.
 fixture_project <- tempfile("sopgeo-v07-project-")
 dir.create(file.path(fixture_project, "R"), recursive = TRUE)
-invisible(file.copy(file.path(root, "SOP_GEO_002_v0.8.0.R"), fixture_project))
+invisible(file.copy(file.path(root, "SOP_GEO_002_v0.9.0.R"), fixture_project))
 writeLines("discover_geo <- function(gse, outdir) { dir.create(outdir, recursive = TRUE, showWarnings = FALSE); list(summary = data.frame(run_result = 'SUCCESS', stringsAsFactors = FALSE)) }", file.path(fixture_project, "R", "geo_discovery.R"))
 writeLines("invisible(NULL)", file.path(fixture_project, "R", "eligibility.R"))
 bin <- file.path(fixture_project, "bin"); dir.create(bin)
@@ -144,7 +144,7 @@ writeLines(c(
   "esac"
 ), fake_python)
 Sys.chmod(fake_python, "0755")
-launcher <- file.path(fixture_project, "SOP_GEO_002_v0.8.0.R")
+launcher <- file.path(fixture_project, "SOP_GEO_002_v0.9.0.R")
 run_launcher <- function(cwd, input, mode = "") {
   previous <- getwd()
   on.exit(setwd(previous), add = TRUE)

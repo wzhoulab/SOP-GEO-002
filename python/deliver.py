@@ -12,7 +12,7 @@ from delivery_core import (RECONCILIATION_FIELDS, SCHEMA, GateError, artifact_re
                            complete_delivered_srrs, expected_file_facts, expansion_gate,
                            parse_resolved_sets, read_expected_artifacts, reconcile_files,
                            validate_approved, write_execution_input)
-from run_summary import write_run_summary
+from run_summary import PRODUCT_VERSION, write_run_summary
 from run_topology import delivery_completeness_rows, write_delivery_completeness
 from v04_readiness import build_sample_readiness, write_sample_readiness
 from snapshot_lifecycle import (SNAPSHOT_COMPARISON_FIELDS, SNAPSHOT_IDENTITY_FIELDS,
@@ -869,7 +869,7 @@ class DeliveryController:
             ctx.lifecycle_current, ctx.snapshot_id, ctx.start or utc(), utc(),
             parent=ctx.lifecycle_prior, relation=relation, relation_reason=relation_reason,
             top_level_status=SUCCESS, delivery_completeness=delivery_completeness, formal_location=str(ctx.formal),
-            software_version=os.environ.get("SOP_GEO_002_PRODUCT_VERSION", "0.8.0"),
+            software_version=os.environ.get("SOP_GEO_002_PRODUCT_VERSION", PRODUCT_VERSION),
             toolchain_refs="00_source/phase_ii_metadata_validation/command_manifest.tsv" if ctx.metadata else "",
             supporting_refs="snapshot_comparison.tsv;approved_srrs.sha256;expected_artifacts.sha256;artifact_reconciliation.tsv;delivery_completeness.tsv",
         )

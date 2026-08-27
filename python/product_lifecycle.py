@@ -28,12 +28,20 @@ from datetime import datetime, timezone
 
 
 PRODUCT = "SOP-GEO-002"
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 RELEASE_SCHEMA = "sop-geo-002-release-manifest-v1"
 INSTALL_SCHEMA = "sop-geo-002-install-manifest-v1"
 ARCHIVE_PATTERN = re.compile(r"^SOP-GEO-002-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)-(?P<platform>[A-Za-z0-9_.-]+)\.tar\.gz$")
 SAFE_RELATIVE = re.compile(r"^[^/][^\0]*$")
 BOOTSTRAP_COMPONENT = "Conda-bootstrap"
+RELEASE_DOCUMENTS = (
+    "docs/scientific_contract.md",
+    "docs/geo_discovery.md",
+    "docs/identity_resolution.md",
+    "docs/download_delivery.md",
+    "docs/architecture_decisions.md",
+    "docs/phase_ii_multi_srr.md",
+)
 
 
 class LifecycleError(RuntimeError):
@@ -94,7 +102,7 @@ def platform_label() -> str:
 def atomic_noreplace(source: pathlib.Path, target: pathlib.Path) -> None:
     """Publish a new path without replacing an existing path.
 
-    Linux is the only v0.8 platform with an exercised primitive.  Darwin is
+    Linux is the only v0.9 platform with an exercised primitive.  Darwin is
     intentionally fail-closed until a real ARM qualification establishes an
     equivalent no-replace operation.
     """
@@ -328,13 +336,13 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, 
     files += sorted((source_root / "python").glob("*.py"))
     files += sorted((source_root / "config").glob("*.tsv"))
     files += sorted((source_root / "config").glob("*.env"))
-    files += sorted((source_root / "docs").glob("*.md"))
+    files += [source_root / relative for relative in RELEASE_DOCUMENTS]
     for source in files:
         relative = source.relative_to(source_root)
         _copy_regular(source, release / relative)
     dependencies = read_dependency_manifest(release / "config" / "product_dependencies.tsv")
     framework_path = _framework_asset_path(release / "config" / "toolchain_assets", dependencies)
-    _copy_regular(source_root / "SOP_GEO_002_v0.8.0.R", release / f"SOP_GEO_002_v{version}.R")
+    _copy_regular(source_root / f"SOP_GEO_002_v{version}.R", release / f"SOP_GEO_002_v{version}.R")
     _copy_regular(lock, release / "config" / "conda_explicit_spec.txt")
     _copy_regular(nextflow, release / "config" / "toolchain_assets" / "nextflow")
     _copy_regular(nextflow_jar, framework_path)

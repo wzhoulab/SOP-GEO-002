@@ -4,7 +4,7 @@ SOP-GEO-002 accepts one GSE accession and builds an auditable biological GSM pop
 
 ## Development status
 
-The current development version is `0.8.0` on `dev/v0.8.0`. This stage preserves the v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot authority, v0.6 bounded recovery/Doctor, and v0.7 routine interaction. It adds the product-owned installation and lifecycle boundary; it does not implement or authorize SOP-BRS, a formal release, or formal Mac ARM support.
+The current development version is `0.9.0` on `dev/v0.9.0`. This consolidation preserves the v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot authority, v0.6 bounded recovery/Doctor, v0.7 routine interaction, and v0.8 product lifecycle. It does not add scientific scope, change machine-record schemas, authorize SOP-BRS, create a formal release, or provide formal Mac ARM support.
 
 The accepted reference platform and v0.2 scientific controls remain in force: pinned nf-core/fetchngs and Nextflow, exact approved/preflight/full-run SRR protection, remote MD5/byte/gzip reconciliation, atomic no-clobber publication, and a GSM denominator independent of delivery availability.
 
@@ -32,7 +32,7 @@ Biological selection authority is always GSM. SRX, SRR, FASTQ, titles, rows, fil
 SOP-GEO-002 GSE148465
 ```
 
-Install from the root of a validated v0.8 bundle with `./SOP-GEO-002 --install`. Installation explicitly provisions the pinned product-owned runtime. Routine use starts from the installed command from any working directory, derives the established `$HOME/Lab_Project/Public_GEO_RNAseq_FASTQ` project parent, and preserves the v0.7 selection and authorization interaction. `SOP-GEO-002 --help` and `--version` are static wrapper operations.
+Install from the root of a validated v0.9 bundle with `./SOP-GEO-002 --install`. Installation explicitly provisions the pinned product-owned runtime. Routine use starts from the installed command from any working directory, derives the established `$HOME/Lab_Project/Public_GEO_RNAseq_FASTQ` project parent, and preserves the v0.7 selection and authorization interaction. `SOP-GEO-002 --help` and `--version` are static wrapper operations.
 
 Lifecycle commands are `SOP-GEO-002 --upgrade`, `SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz`, and `SOP-GEO-002 --uninstall`. Default upgrade discovery reads only the current directory; same-identity upgrades are no-ops and downgrades are rejected. A successful upgrade removes the old manifest-owned release after post-activation validation. Uninstall preserves `~/Lab_Project`, shared caches and host tools. There is no `--repair` or `--maintain` command. Mac ARM has candidate groundwork only and is not formally supported.
 

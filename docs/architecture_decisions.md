@@ -46,7 +46,16 @@
 
 ## Validated toolchain
 
-Nextflow `25.10.7` and nf-core/fetchngs `1.12.0` at commit `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5` are fixed for the first implementation. The validated environment used Java `21.0.10` and the `conda` profile. Details and host-specific runtime conditions are recorded in [the toolchain probe](toolchain_probe.md).
+Nextflow `25.10.7` and nf-core/fetchngs `1.12.0` at commit `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5` are fixed for the first implementation. The validated environment used Java `21.0.10` and the `conda` profile. Host-specific probe evidence remains development-only and is not a runtime dependency.
+
+## v0.9 authority and schema freeze
+
+- GEO/GEOquery remains authoritative for the complete GSM roster and biological/sample facts. SRA remains authoritative for SRX identity and SRX–SRR relationships; ENA supplies accession and public file-fact cross-checks; fetchngs supplies execution-time resolution and download behavior.
+- GEO-002 owns the frozen GSM eligibility/selection and identity gates, approved SRR exact-set gate, expected-artifact freeze, observed artifact qualification, hierarchical delivery completeness, formal publication, and producer-readiness projection. `config/product_dependencies.tsv` is the single product dependency authority.
+- `expected_artifacts.tsv` is the pre-acquisition physical-object authority. `artifact_reconciliation.tsv` is the post-acquisition observed/qualification authority. They are intentionally separate records and are never merged by writing observed state back into expected facts.
+- Canonical records remain `gsm_selection.tsv`, identity evidence/edges/nodes, `approved_srrs.txt/.sha256`, `expected_artifacts.tsv/.sha256`, `artifact_reconciliation.tsv`, `delivery_completeness.tsv`, `library_metadata.tsv`, `sample_readiness.tsv`, and the bounded snapshot/workflow records. `branch_delivery.tsv`, `run_summary.tsv`, and `artifact_inventory.tsv` are compatibility or human/file projections and do not replace their upstream authorities.
+- `RELEASE_MANIFEST.json` owns release content identity and `INSTALL_MANIFEST.json` owns installed-file ownership. Neither is a second dependency-version authority.
+- Existing machine-record schemas and `schema_version` values are frozen for v0.9. No migration or historical-record rewrite is required; legacy records remain readable through the existing compatibility paths.
 
 ## Deferred decisions
 

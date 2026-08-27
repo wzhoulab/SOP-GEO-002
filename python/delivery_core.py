@@ -191,6 +191,9 @@ def build_expected_artifacts(gse_accession, manifest, source_facts, fetchngs_fac
 def artifact_reconciliation_rows(gse_accession, identity_manifest, expected_rows, file_rows,
                                  expected_hash, attempt=1, validation_utc="", publication_srrs=None):
     """Project every expected and observed object into the canonical reconciliation record."""
+    # expected_rows are the frozen pre-acquisition authority; file_rows are
+    # post-acquisition observations and qualification facts, never a rewrite
+    # of expected_artifacts.tsv.
     identities = {row.get("srr_accession", ""): row for row in identity_manifest}
     expected_by = {row.get("basename", row.get("expected_local_basename", "")): row for row in expected_rows}
     publication_srrs = set(publication_srrs or [])
