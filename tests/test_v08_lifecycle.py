@@ -30,6 +30,7 @@ def fake_bundle(root, marker, version="0.8.0"):
     write_file(release / "VERSION", f"{version}\n")
     write_file(release / "README.md", f"v0.8 lifecycle fixture {marker}\n")
     write_file(release / f"SOP_GEO_002_v{version}.R", "# fixture\n")
+    write_file(release / "python" / "bytecode_probe.py", "VALUE = 1\n")
     write_file(release / "config" / "product_dependencies.tsv", (ROOT / "config" / "product_dependencies.tsv").read_text(encoding="utf-8"))
     write_file(release / "config" / "conda_explicit_spec.txt", "@EXPLICIT\n")
     write_file(release / "config" / "toolchain_assets" / "nextflow", "nextflow fixture\n", 0o755)
@@ -68,7 +69,12 @@ provision_count = 0
 def fake_provisioner(stage, release, dependencies):
     global provision_count
     provision_count += 1
-    for relative in ("bin/Rscript", "bin/conda", "bin/java", "nextflow"):
+    rscript_fixture = """#!/bin/sh
+set -eu
+PYTHONPATH="$SOP_GEO_002_ROOT/python" exec "$SOP_GEO_002_PYTHON" -c 'import os; assert os.environ.get("PYTHONDONTWRITEBYTECODE") == "1"; import bytecode_probe'
+"""
+    write_file(stage / "bin/Rscript", rscript_fixture, 0o755)
+    for relative in ("bin/conda", "bin/java", "nextflow"):
         write_file(stage / relative, "runtime fixture\n", 0o755)
     python_runtime = stage / "bin/python3"
     python_runtime.parent.mkdir(parents=True, exist_ok=True)
@@ -204,6 +210,16 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
         assert error.reason == "DEPENDENCY_PROVISION_FAILED"
     assert not (fresh_failure_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").exists()
     wrapper = home / ".local/bin/SOP-GEO-002"
+    routine_result = subprocess.run(
+        [wrapper, "GSE1"],
+        env={**os.environ, "HOME": str(home)},
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert routine_result.returncode == 0, routine_result.stderr or routine_result.stdout
+    assert not list(installed_release.rglob("__pycache__"))
+    assert not list(installed_release.rglob("*.pyc"))
     version = subprocess.run([wrapper, "--version"], env={**os.environ, "HOME": str(home)}, text=True, capture_output=True, check=False)
     assert version.returncode == 0 and "release_identity=" in version.stdout
     arbitrary_cwd_version = subprocess.run([wrapper, "--version"], cwd=str(base), env={**os.environ, "HOME": str(home)}, text=True, capture_output=True, check=False)
