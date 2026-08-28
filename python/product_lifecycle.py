@@ -191,6 +191,27 @@ def _dependency_row(dependencies: list[dict[str, str]], component: str) -> dict[
     return rows[0]
 
 
+def _wget_version_is_compatible(version: str, constraint: str) -> bool:
+    match = re.fullmatch(r">=([0-9]+\.[0-9]+\.[0-9]+),<([0-9]+\.[0-9]+(?:\.[0-9]+)?)", constraint)
+    if not match or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        return False
+
+    def parts(value: str) -> tuple[int, ...]:
+        result = tuple(int(part) for part in value.split("."))
+        return result + (0,) * (3 - len(result))
+
+    return parts(match.group(1)) <= parts(version) < parts(match.group(2))
+
+
+def _validate_wget_contract(dependencies: list[dict[str, str]]) -> tuple[dict[str, str], dict[str, str]]:
+    wget = _dependency_row(dependencies, "GNU-wget")
+    compatibility = _dependency_row(dependencies, "GNU-wget-compatibility")
+    if compatibility.get("source") != "development-constraint" or not _wget_version_is_compatible(
+            wget.get("version", ""), compatibility.get("version", "")):
+        raise LifecycleError("WGET_COMPATIBILITY_CONTRACT_INVALID", wget.get("version", ""))
+    return wget, compatibility
+
+
 def _conda_lock_relative(dependencies: list[dict[str, str]]) -> pathlib.PurePosixPath:
     relative = ensure_relative(_dependency_row(dependencies, "R")["lock_path"])
     if not relative.parts or relative.parts[0] != "config":
@@ -212,7 +233,7 @@ def _dependency_lock_relatives(dependencies: list[dict[str, str]]) -> list[pathl
 
 
 def _wget_task_lock_relative(dependencies: list[dict[str, str]]) -> pathlib.PurePosixPath:
-    wget = _dependency_row(dependencies, "GNU-wget")
+    wget, _ = _validate_wget_contract(dependencies)
     lock_row = _dependency_row(dependencies, "GNU-wget-lock")
     relative = ensure_relative(wget["lock_path"])
     if (relative != ensure_relative(lock_row["lock_path"])
@@ -230,7 +251,43 @@ def _validate_wget_task_lock(root: pathlib.Path, dependencies: list[dict[str, st
             or lock.read_text(encoding="utf-8").splitlines().count(
                 f'{wget["source_url"]}#{wget["expected_sha256"]}') != 1):
         raise LifecycleError("WGET_TASK_LOCK_INVALID", str(lock))
+    _wget_lock_identities(lock)
     return lock
+
+
+def _wget_lock_identities(lock: pathlib.Path) -> set[str]:
+    lines = lock.read_text(encoding="utf-8").splitlines()
+    packages = [line for line in lines if line and not line.startswith("#") and line != "@EXPLICIT"]
+    if (len(packages) != 9 or len(set(packages)) != len(packages)
+            or any(not re.fullmatch(r"https://[^#]+#[0-9a-f]{64}", line) for line in packages)
+            or any("/linux-" in line for line in packages)):
+        raise LifecycleError("WGET_TASK_LOCK_INVALID", str(lock))
+    return set(packages)
+
+
+def _validate_wget_task_runtime(runtime: pathlib.Path, lock: pathlib.Path, dependencies: list[dict[str, str]]) -> None:
+    wget, _ = _validate_wget_contract(dependencies)
+    expected = _wget_lock_identities(lock)
+    records = []
+    try:
+        for path in sorted((runtime / "conda-meta").glob("*.json")):
+            records.append(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, json.JSONDecodeError) as error:
+        raise LifecycleError("WGET_TASK_RUNTIME_INVALID", str(runtime)) from error
+    observed = {f'{record.get("url", "")}#{record.get("sha256", "")}' for record in records}
+    wget_records = [record for record in records if record.get("name") == "wget"]
+    binary = runtime / "bin" / "wget"
+    if (observed != expected or len(wget_records) != 1 or not binary.is_file() or binary.is_symlink()
+            or wget_records[0].get("version") != wget["version"]
+            or wget_records[0].get("build") not in wget.get("source_reference", "")
+            or wget_records[0].get("subdir") != "osx-arm64"
+            or f'{wget_records[0].get("url", "")}#{wget_records[0].get("sha256", "")}'
+               != f'{wget.get("source_url", "")}#{wget.get("expected_sha256", "")}'):
+        raise LifecycleError("WGET_TASK_RUNTIME_INVALID", str(runtime))
+    result = subprocess.run([str(binary), "--version"], text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, check=False)
+    if result.returncode or not re.search(rf"^GNU Wget {re.escape(wget['version'])}\b", result.stdout):
+        raise LifecycleError("WGET_TASK_RUNTIME_INVALID", str(runtime))
 
 
 def _framework_asset_path(assets: pathlib.Path, dependencies: list[dict[str, str]]) -> pathlib.Path:
@@ -405,13 +462,13 @@ def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path, depe
     module = destination / "modules" / "local" / "sra_fastq_ftp" / "main.nf"
     original = module.read_text(encoding="utf-8")
     expected = '    conda "conda-forge::wget=1.20.1"'
-    projected = f'    conda "${{projectDir}}/../../../../task-locks/{lock.name}"'
+    projected = '    conda "${projectDir}/../../../../task-runtimes/wget"'
     if original.count(expected) != 1 or original.count("conda-forge::wget=") != 1:
         raise LifecycleError("WGET_TASK_PROJECTION_INVALID", str(module))
     updated = original.replace(expected, projected)
     if updated.count(projected) != 1 or updated.count(expected) != 0:
         raise LifecycleError("WGET_TASK_PROJECTION_INVALID", str(module))
-    module.write_text(updated, encoding="utf-8", newline="\n")
+    module.write_text(updated, encoding="utf-8")
 
 
 def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, lock: pathlib.Path, nextflow: pathlib.Path, nextflow_jar: pathlib.Path, fetchngs: pathlib.Path, r_library: pathlib.Path | None) -> None:
@@ -684,6 +741,11 @@ def provision_toolchain(stage: pathlib.Path, release_root: pathlib.Path, depende
     if platform_label() == "darwin-arm64":
         wget_lock = _validate_wget_task_lock(release_root, dependencies)
         _copy_regular(wget_lock, target / "task-locks" / wget_lock.name)
+        wget_runtime = target / "task-runtimes" / "wget"
+        completed = _run_bootstrap_create(bootstrap, bootstrap_root, package_cache, wget_lock, wget_runtime)
+        if completed.returncode:
+            raise LifecycleError("WGET_TASK_RUNTIME_PROVISION_FAILED", completed.stdout[-2000:])
+        _validate_wget_task_runtime(wget_runtime, wget_lock, dependencies)
     assets = release_root / "config" / "toolchain_assets"
     nextflow = assets / "nextflow"
     if not nextflow.is_file():

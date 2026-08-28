@@ -52,6 +52,14 @@ def _product_platform():
     return f"unsupported-{sys.platform}-{machine}"
 
 
+def _wget_version_is_compatible(version, constraint):
+    match = re.fullmatch(r">=([0-9]+\.[0-9]+\.[0-9]+),<([0-9]+\.[0-9]+(?:\.[0-9]+)?)", constraint)
+    if not match or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        return False
+    parts = lambda value: tuple(int(part) for part in value.split(".")) + (0,) * (3 - len(value.split(".")))
+    return parts(match.group(1)) <= parts(version) < parts(match.group(2))
+
+
 def load_dependency_records(root=None):
     """Load this host's rows from the single product-owned dependency record."""
     path = _dependency_manifest_path(root)
@@ -578,32 +586,53 @@ class FetchngsRuntimeRunner:
         if _product_platform() == "darwin-arm64":
             records = {row["component"]: row for row in load_dependency_records()}
             wget = records.get("GNU-wget", {})
+            compatibility = records.get("GNU-wget-compatibility", {})
             wget_lock = records.get("GNU-wget-lock", {})
             lock_name = pathlib.PurePosixPath(wget.get("lock_path", "")).name
             source_lock = self.tool_root / "task-locks" / lock_name
+            source_runtime = self.tool_root / "task-runtimes" / "wget"
             expected_lock_hash = wget_lock.get("expected_sha256", "")
             expected_package = f'{wget.get("source_url", "")}#{wget.get("expected_sha256", "")}'
-            projected_line = f'    conda "${{projectDir}}/../../../../task-locks/{lock_name}"'
+            projected_line = '    conda "${projectDir}/../../../../task-runtimes/wget"'
             module = run_asset / "modules" / "local" / "sra_fastq_ftp" / "main.nf"
             try:
                 lock_lines = source_lock.read_text(encoding="utf-8").splitlines()
                 module_text = module.read_text(encoding="utf-8")
-            except OSError as error:
+                runtime_records = [json.loads(path.read_text(encoding="utf-8"))
+                                   for path in sorted((source_runtime / "conda-meta").glob("*.json"))]
+            except (OSError, json.JSONDecodeError) as error:
                 raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"]) from error
             package_lines = [line for line in lock_lines if line and not line.startswith("#") and line != "@EXPLICIT"]
-            if (wget.get("version") != "1.20.3" or not re.fullmatch(r"[0-9a-f]{64}", expected_lock_hash)
+            runtime_packages = {f'{record.get("url", "")}#{record.get("sha256", "")}' for record in runtime_records}
+            runtime_wget = [record for record in runtime_records if record.get("name") == "wget"]
+            wget_binary = source_runtime / "bin" / "wget"
+            if not source_runtime.is_dir() or source_runtime.is_symlink() or not wget_binary.is_file() or wget_binary.is_symlink():
+                raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
+            code, raw = self.command_runner.probe([wget_binary, "--version"], env, root)
+            if (compatibility.get("source") != "development-constraint"
+                    or not _wget_version_is_compatible(wget.get("version", ""), compatibility.get("version", ""))
+                    or not re.fullmatch(r"[0-9a-f]{64}", expected_lock_hash)
                     or file_hash(source_lock) != expected_lock_hash or lock_lines.count(expected_package) != 1
                     or len(package_lines) != 9 or any(not re.fullmatch(r"https://[^#]+#[0-9a-f]{64}", line) for line in package_lines)
-                    or any("/linux-" in line for line in package_lines) or module_text.count(projected_line) != 1):
+                    or any("/linux-" in line for line in package_lines) or module_text.count(projected_line) != 1
+                    or runtime_packages != set(package_lines) or len(runtime_wget) != 1
+                    or runtime_wget[0].get("version") != wget.get("version")
+                    or runtime_wget[0].get("build") not in wget.get("source_reference", "")
+                    or runtime_wget[0].get("subdir") != "osx-arm64" or code
+                    or not re.search(rf"^GNU Wget {re.escape(wget.get('version', ''))}\b", raw)):
                 raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
-            run_lock = root / "task-locks" / lock_name
-            run_lock.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source_lock, run_lock)
-            if file_hash(run_lock) != expected_lock_hash:
+            run_runtime = root / "task-runtimes" / "wget"
+            run_runtime.parent.mkdir(parents=True, exist_ok=True)
+            if not run_runtime.exists() and not run_runtime.is_symlink():
+                run_runtime.symlink_to(source_runtime, target_is_directory=True)
+            if not run_runtime.is_symlink() or run_runtime.resolve() != source_runtime.resolve():
                 raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
             observations.append({"schema_version":SCHEMA,"component":"wget_task_lock","expected":expected_lock_hash,
-                                 "observed":file_hash(run_lock),"executable_path":str(run_lock),"probe_exit_code":0,
+                                 "observed":file_hash(source_lock),"executable_path":str(source_lock),"probe_exit_code":0,
                                  "sanitized_raw_evidence":f'{wget.get("source_reference", "")};packages={len(package_lines)}'})
+            observations.append({"schema_version":SCHEMA,"component":"wget_task_runtime","expected":wget.get("version", ""),
+                                 "observed":runtime_wget[0].get("version", ""),"executable_path":str(wget_binary),
+                                 "probe_exit_code":code,"sanitized_raw_evidence":raw[:500].replace("\n", " | ")})
         workflow_env,provenance=self._prepare_workflow_environment(root,env,executables)
         python_rows=[row for row in observations if row.get("component")=="python"]
         if len(python_rows)!=1 or pathlib.Path(python_rows[0]["executable_path"]).resolve()!=pathlib.Path(executables["python"]).resolve():

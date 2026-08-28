@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline lifecycle probes for the product lifecycle boundary."""
 
+import csv
 import hashlib
 import io
 import json
@@ -16,6 +17,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 import sys
 sys.path.insert(0, str(ROOT / "python"))
 import product_lifecycle as lifecycle
+
+assert 'write_text(updated, encoding="utf-8", newline=' not in (
+    ROOT / "python" / "product_lifecycle.py"
+).read_text(encoding="utf-8")
 
 
 def write_file(path, text, mode=0o644):
@@ -124,6 +129,23 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     assert installed_wrapper.count("export PYTHONDONTWRITEBYTECODE=1") == 1
     assert bytecode_guard < installed_wrapper.index('if [ "${1-}" = "--uninstall" ]')
     assert bytecode_guard < installed_wrapper.index('if [ "${1-}" = "--upgrade" ]')
+    with (ROOT / "config" / "product_dependencies.tsv").open(newline="", encoding="utf-8") as handle:
+        dependency_rows = list(csv.DictReader(handle, delimiter="\t"))
+    wget_rows = {(row["platform"], row["component"]): row for row in dependency_rows}
+    constraint = ">=1.20.1,<1.21"
+    assert wget_rows[("linux-x86_64", "GNU-wget")]["version"] == "1.20.1"
+    assert wget_rows[("darwin-arm64", "GNU-wget")]["version"] == "1.20.3"
+    assert wget_rows[("linux-x86_64", "GNU-wget-compatibility")]["version"] == constraint
+    assert wget_rows[("darwin-arm64", "GNU-wget-compatibility")]["version"] == constraint
+    assert lifecycle._wget_version_is_compatible("1.20.1", constraint)
+    assert lifecycle._wget_version_is_compatible("1.20.3", constraint)
+    assert not lifecycle._wget_version_is_compatible("1.21.4", constraint)
+    assert not lifecycle._wget_version_is_compatible("1.25.0", constraint)
+    compatible = [version for version in ("1.20.1", "1.20.3", "1.21.4", "1.25.0")
+                  if lifecycle._wget_version_is_compatible(version, constraint)]
+    assert max(compatible, key=lambda value: tuple(map(int, value.split(".")))) == "1.20.3"
+    assert lifecycle.sha256_file(ROOT / "config" / "conda_explicit_spec.txt") == \
+        "229adb08fb6f0e0dcb8ae5831fae258c2e885b257d9430216ce7a25e3e5f58b1"
     assert len(lifecycle.epoch_millis()) == 13 and lifecycle.epoch_millis().isdigit()
     original_platform = lifecycle.sys.platform
     lifecycle.sys.platform = "darwin"
@@ -420,13 +442,18 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
 
     if lifecycle.platform_label() == "darwin-arm64":
         # Darwin projects the one frozen upstream Wget pin to the product-owned,
-        # exact osx-arm64 task lock while preserving the rest of the module.
+        # pre-materialized exact osx-arm64 task runtime while preserving the module.
         dependencies = lifecycle.read_dependency_manifest(ROOT / "config" / "product_dependencies.tsv")
+        expect_error(lambda: lifecycle._validate_wget_task_lock(base / "missing-wget-lock", dependencies),
+                     "WGET_TASK_LOCK_INVALID")
+        first_lock = lifecycle._validate_wget_task_lock(ROOT, dependencies)
+        second_lock = lifecycle._validate_wget_task_lock(ROOT, dependencies)
+        assert first_lock == second_lock and lifecycle.sha256_file(first_lock) == lifecycle.sha256_file(second_lock)
         projected_runtime = base / "fetchngs-runtime-projected"
         lifecycle._copy_fetchngs_runtime(fetchngs_source, projected_runtime, dependencies)
         upstream_module = (fetchngs_source / "modules" / "local" / "sra_fastq_ftp" / "main.nf").read_text()
         projected_module = (projected_runtime / "modules" / "local" / "sra_fastq_ftp" / "main.nf").read_text()
-        projected_line = '    conda "${projectDir}/../../../../task-locks/conda_explicit_spec_osx_arm64_wget_1.20.3.txt"'
+        projected_line = '    conda "${projectDir}/../../../../task-runtimes/wget"'
         assert upstream_module.count('    conda "conda-forge::wget=1.20.1"') == 1
         assert projected_module.count(projected_line) == 1
         assert 'conda-forge::wget=1.20.1' not in projected_module

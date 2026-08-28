@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-import csv, hashlib, os, pathlib, shutil, sys, tempfile
+import csv, hashlib, json, os, pathlib, shutil, sys, tempfile
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -272,6 +272,7 @@ class FakeCommandRunner:
         if executable=="nextflow": return 0,"nextflow version 25.10.7"
         if executable=="java": return 0,'openjdk version "21.0.10"'
         if executable=="conda": return 0,"conda 26.5.3"
+        if executable=="wget": return 0,"GNU Wget 1.20.3 built on darwin20.0.0."
         if executable.startswith("python"): return 0,"Python 3.14.4"
         return 1,"unknown"
     def run(self, command, env, cwd, stdout_path, stderr_path):
@@ -291,10 +292,23 @@ with tempfile.TemporaryDirectory() as tmp:
     wget_lock=tool/"task-locks"/wget_lock_name
     wget_lock.parent.mkdir(parents=True)
     shutil.copy2(ROOT/"config"/wget_lock_name,wget_lock)
+    wget_runtime=tool/"task-runtimes/wget"
+    (wget_runtime/"bin").mkdir(parents=True)
+    (wget_runtime/"bin/wget").write_text("#!/bin/sh\necho 'GNU Wget 1.20.3 built on darwin20.0.0.'\n")
+    (wget_runtime/"bin/wget").chmod(0o755)
+    (wget_runtime/"conda-meta").mkdir()
+    package_lines=[line for line in wget_lock.read_text().splitlines()
+                   if line.startswith("https://")]
+    for index,line in enumerate(package_lines):
+        url,sha=line.rsplit("#",1)
+        record={"name":f"dependency-{index}","url":url,"sha256":sha,"subdir":"osx-arm64"}
+        if "/wget-1.20.3-h470526e_1.tar.bz2" in url:
+            record.update({"name":"wget","version":"1.20.3","build":"h470526e_1"})
+        (wget_runtime/"conda-meta"/f"record-{index}.json").write_text(json.dumps(record)+"\n")
     projected_module=bundled_pipeline/"modules/local/sra_fastq_ftp/main.nf"
     projected_module.parent.mkdir(parents=True)
     projected_module.write_text(
-        f'process SRA_FASTQ_FTP {{\n    conda "${{projectDir}}/../../../../task-locks/{wget_lock_name}"\n}}\n'
+        'process SRA_FASTQ_FTP {\n    conda "${projectDir}/../../../../task-runtimes/wget"\n}\n'
     )
     (bundled_pipeline/".sop_geo_002_fetchngs_commit").write_text("8ec2d934f9301c818d961b1e4fdf7fc79610bdc5\n")
     root=base/"validation"; root.mkdir(); fake=FakeCommandRunner(); runner=NextflowMetadataRunner(tool,fake)
@@ -319,9 +333,11 @@ with tempfile.TemporaryDirectory() as tmp:
     observations,executables,workflow_env,provenance=runner.prepared
     lock_observation=[row for row in observations if row["component"]=="wget_task_lock"]
     assert len(lock_observation)==1
-    occurrence_lock=root/"task-locks"/wget_lock_name
-    assert occurrence_lock.is_file() and not occurrence_lock.is_relative_to(tool)
-    assert hashlib.sha256(occurrence_lock.read_bytes()).hexdigest()==lock_observation[0]["expected"]==lock_observation[0]["observed"]
+    runtime_observation=[row for row in observations if row["component"]=="wget_task_runtime"]
+    assert len(runtime_observation)==1 and runtime_observation[0]["observed"]=="1.20.3"
+    occurrence_runtime=root/"task-runtimes/wget"
+    assert occurrence_runtime.is_symlink() and occurrence_runtime.resolve()==wget_runtime.resolve()
+    assert hashlib.sha256(wget_lock.read_bytes()).hexdigest()==lock_observation[0]["expected"]==lock_observation[0]["observed"]
     assert pathlib.Path(provenance["probe_path"].split(os.pathsep)[0]).resolve()==runtime.resolve()
     workflow_path=workflow_env["PATH"].split(os.pathsep)
     assert all(pathlib.Path(entry).resolve()!=runtime.resolve() for entry in workflow_path[1:] if entry)
@@ -412,12 +428,52 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "--skip_fastq_download" not in full_command and "-resume" not in full_command
     full_local_pipeline=full_root/"nxf-home/assets/nf-core/fetchngs"
     assert full_command[4]==str(full_local_pipeline.resolve()) and "-r" not in full_command
-    assert (full_root/"task-locks"/wget_lock_name).read_bytes()==wget_lock.read_bytes()
+    assert (full_root/"task-runtimes/wget").is_symlink()
+    assert (full_root/"task-runtimes/wget").resolve()==wget_runtime.resolve()
     full_config=pathlib.Path(full_command[2]).read_text()
     assert full_config == (full_attempt / "full_download_override.config").read_text()
     assert "withLabel: 'error_retry'" in full_config and "maxRetries = 0" in full_config
     assert "attempt" in full_config and len(fake.run_calls)==3
     assert fake.run_calls[2]["env"]==full_runner.prepared[2]
+
+    # The installed exact runtime is authoritative; a host executable, a
+    # wrong-version runtime record, or a changed lock fails before Nextflow.
+    assert pathlib.Path(runtime_observation[0]["executable_path"]).resolve().is_relative_to(wget_runtime.resolve())
+    wget_record=next(path for path in (wget_runtime/"conda-meta").glob("*.json")
+                     if json.loads(path.read_text())["name"]=="wget")
+    original_record=wget_record.read_text()
+    for field,value in (("version","1.21.4"),("sha256","0"*64)):
+        record=json.loads(original_record); record[field]=value; wget_record.write_text(json.dumps(record)+"\n")
+        invalid_root=base/f"invalid-wget-{field}"; invalid_root.mkdir()
+        try:
+            with mock.patch.dict("os.environ",inherited_state,clear=False):
+                NextflowMetadataRunner(tool,FakeCommandRunner()).probe(invalid_root)
+            raise AssertionError(f"wrong Wget {field} was accepted")
+        except TechnicalFailure as error:
+            assert error.reasons==["WGET_TASK_LOCK_INVALID"], (error.reasons, error.observations)
+        finally:
+            wget_record.write_text(original_record)
+    original_lock=wget_lock.read_bytes(); wget_lock.write_bytes(original_lock+b"\n")
+    invalid_root=base/"invalid-wget-lock"; invalid_root.mkdir()
+    try:
+        with mock.patch.dict("os.environ",inherited_state,clear=False):
+            NextflowMetadataRunner(tool,FakeCommandRunner()).probe(invalid_root)
+        raise AssertionError("changed Wget lock was accepted")
+    except TechnicalFailure as error:
+        assert error.reasons==["WGET_TASK_LOCK_INVALID"]
+    finally:
+        wget_lock.write_bytes(original_lock)
+    unavailable_runtime=wget_runtime.with_name("wget-unavailable")
+    wget_runtime.rename(unavailable_runtime)
+    invalid_root=base/"missing-wget-runtime"; invalid_root.mkdir()
+    try:
+        with mock.patch.dict("os.environ",inherited_state,clear=False):
+            NextflowMetadataRunner(tool,FakeCommandRunner()).probe(invalid_root)
+        raise AssertionError("missing product-owned Wget runtime was accepted")
+    except TechnicalFailure as error:
+        assert error.reasons==["WGET_TASK_LOCK_INVALID"]
+    finally:
+        unavailable_runtime.rename(wget_runtime)
 
 smoke_source=(ROOT/"tests/test_phase_ii_task_runtime_smoke.py").read_text()
 assert "runner.probe(root)" in smoke_source and "runner.execute_nextflow(" in smoke_source
