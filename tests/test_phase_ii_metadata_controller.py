@@ -390,15 +390,16 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # The full-download production path inherits the same preparation helper,
     # but omits metadata-only and resume flags and overrides upstream retries.
-    full_root=base/"full-validation"; full_root.mkdir(); full_runner=NextflowMetadataRunner(tool,fake)
+    full_root=base/"full-validation"; full_root.mkdir(); full_attempt=base/"full-attempt"; full_attempt.mkdir(); full_runner=NextflowMetadataRunner(tool,fake)
     with mock.patch.dict("os.environ",inherited_state,clear=False):
-        full_runner.probe(full_root); full_result=full_runner.run_full(execution,base/"full-out",full_root)
+        full_runner.probe(full_root); full_result=full_runner.run_full(execution,base/"full-out",full_attempt)
     full_command=full_result["command"]
     assert full_command[1]=="-c" and full_command[3]=="run"
     assert "--skip_fastq_download" not in full_command and "-resume" not in full_command
     full_local_pipeline=full_root/"nxf-home/assets/nf-core/fetchngs"
-    assert full_command[4]==str(full_local_pipeline) and "-r" not in full_command
+    assert full_command[4]==str(full_local_pipeline.resolve()) and "-r" not in full_command
     full_config=pathlib.Path(full_command[2]).read_text()
+    assert full_config == (full_attempt / "full_download_override.config").read_text()
     assert "withLabel: 'error_retry'" in full_config and "maxRetries = 0" in full_config
     assert "attempt" in full_config and len(fake.run_calls)==3
     assert fake.run_calls[2]["env"]==full_runner.prepared[2]

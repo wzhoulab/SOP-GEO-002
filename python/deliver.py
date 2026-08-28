@@ -583,7 +583,8 @@ class FetchngsRuntimeRunner:
         override,override_hash=write_full_override_config(root)
         provenance.update({"override_config":str(override),"override_config_sha256":override_hash,
                            "retry_policy":"NO_AUTOMATIC_RETRY","expected_max_retries":"0"})
-        command=[str(executables["nextflow"]),"-c",str(override),"run",*self.pipeline_arguments(root),
+        pipeline_root = self.occurrence_root or root
+        command=[str(executables["nextflow"]),"-c",str(override),"run",*self.pipeline_arguments(pipeline_root),
                  "-profile","conda","--input",str(execution_input),"--outdir",str(outdir),
                  "--download_method","ftp","--max_memory","12.GB","-work-dir",str(work),
                  "-with-trace",str(logs/"download.trace.txt"),"-with-report",str(reports/"download.report.html"),
