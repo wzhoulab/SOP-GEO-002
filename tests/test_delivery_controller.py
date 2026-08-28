@@ -59,8 +59,12 @@ def manifests(candidate):
     accession=list(csv.DictReader((candidate/"09_manifest/accession_manifest.tsv").open(),delimiter="\t"))
     return workflow,accession
 
-def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer=None,boundary=None,copier=shutil.copy2,probe=observations,inventory_fail=False,manifest_fail=False,precreate_stale=False,setup=None,authorized=True):
+def run_scenario(resolved=(['SRR1'],['SRR1']),codes=(0,0),reconcile=None,renamer=None,boundary=None,copier=shutil.copy2,probe=observations,inventory_fail=False,manifest_fail=False,precreate_stale=False,setup=None,authorized=True,identity_in_candidate=False):
     holder=tempfile.TemporaryDirectory(); ctx,fact,source=case_setup(holder.name); runner=Runner(source,codes,probe); controller=deliver.DeliveryController(runner,copier,renamer,boundary or (lambda root:None))
+    if identity_in_candidate:
+        ctx.candidate.mkdir()
+        shutil.move(ctx.identity, ctx.candidate/"01_metadata")
+        ctx.identity = ctx.candidate/"01_metadata"
     ctx.authorized=authorized
     if setup: runner.after_full=lambda:setup(ctx,fact)
     if precreate_stale:
@@ -88,6 +92,12 @@ assert run_summary["final_data_ready"]==run_summary["formal_project_published"]=
 assert run_summary["approved_srr_count"]==run_summary["delivered_srr_count"]=="1"
 assert run_summary["delivery_completeness"]=="COMPLETE" and run_summary["delivered_fastq_count"]=="1"
 assert "Final data ready: YES" in (ctx.formal/"README.md").read_text()
+h.cleanup()
+
+# The production launcher writes identity evidence directly into the candidate.
+# Re-projecting those records after qualification must not copy a file onto itself.
+h,ctx,state,runner=run_scenario(codes=(0,),identity_in_candidate=True)
+assert state==deliver.SUCCESS and ctx.formal.exists() and len(runner.calls)==1
 h.cleanup()
 
 # Delivery remains fail-closed without the explicit, single-run authorization.

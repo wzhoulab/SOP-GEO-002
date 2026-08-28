@@ -1194,7 +1194,10 @@ class DeliveryController:
             shutil.copy2(run_root/"full_download_override.config",ctx.candidate/"08_logs/full_download_override.config")
             shutil.copy2(run_root/".nextflow.log",ctx.candidate/"08_logs/.nextflow.log")
             for name in ("sample_metadata.tsv","metadata_evidence.tsv","supplementary_candidates.tsv","gsm_selection.tsv","library_metadata.tsv","identity_nodes.tsv","identity_edges.tsv","identity_evidence.tsv","identity_summary.tsv"):
-                if (ctx.identity/name).is_file(): shutil.copy2(ctx.identity/name,ctx.candidate/"01_metadata"/name)
+                source = ctx.identity / name
+                target = ctx.candidate / "01_metadata" / name
+                if source.is_file() and source.resolve() != target.resolve():
+                    shutil.copy2(source, target)
             for name in ("approved_srrs.txt","approved_srrs.sha256"): shutil.copy2(ctx.identity/name,ctx.candidate/"09_manifest"/name)
             for name in ("expected_artifacts.tsv", "expected_artifacts.sha256"):
                 source = pathlib.Path(ctx.metadata) / name
@@ -1225,6 +1228,11 @@ class DeliveryController:
             write_workflow_checkpoint(ctx, "PUBLICATION_READY", top=STOPPED)
             emit_stage("Formal publication")
             persist_status(ctx,STOPPED,["PUBLICATION_NOT_COMPLETED"],file_rows=candidate_rows)
+            identity_relative = None
+            try:
+                identity_relative = ctx.identity.resolve().relative_to(ctx.candidate.resolve())
+            except ValueError:
+                pass
             try: self.renamer(ctx.candidate,ctx.formal)
             except Exception as error:
                 reason=getattr(error,"reason","PUBLICATION_RENAME_FAILED"); ctx.stages["publication_state"]=FAILURE; ctx.checkpoint_stage="PUBLICATION_FAILED_CANDIDATE_RETAINED"; ctx.last_failure_code=reason; ctx.last_failure_evidence_ref=str(ctx.candidate)
@@ -1236,6 +1244,8 @@ class DeliveryController:
                 if formal_state!=SUCCESS or (ctx.delta_srrs and sorted(set(formal_delivered) | {row.get("srr") for row in ctx.inherited_rows if row.get("state") == "DELIVERED"})!=complete_srrs) or (not ctx.delta_srrs and formal_delivered!=complete_srrs): raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
                 verify_execution_evidence(ctx.formal, ctx.physical_execution_mode, ctx.physical_execution_input_hash)
                 ctx.candidate=ctx.formal; ctx.stages["publication_state"]=SUCCESS
+                if identity_relative is not None:
+                    ctx.identity = ctx.formal / identity_relative
                 ctx.checkpoint_stage = "ACCEPTED_FORMAL_CLOSE"
                 persist_status(ctx,SUCCESS,[],file_rows=formal_rows)
                 self._inventory(ctx,formal_rows)
@@ -1245,7 +1255,11 @@ class DeliveryController:
                     recovered=False
                     for attempt in range(3):
                         recovery=ctx.work.parent/("."+ctx.gse+".recovery."+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")+f".{attempt}")
-                        try: self.renamer(ctx.formal,recovery); ctx.candidate=recovery; recovered=True; break
+                        try:
+                            self.renamer(ctx.formal,recovery); ctx.candidate=recovery
+                            if identity_relative is not None:
+                                ctx.identity = recovery / identity_relative
+                            recovered=True; break
                         except AtomicRenameError as recovery_error:
                             if recovery_error.errno!=errno.EEXIST: break
                     if not recovered: reasons.append("RECOVERY_RENAME_FAILED")
