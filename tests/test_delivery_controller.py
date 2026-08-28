@@ -26,6 +26,7 @@ def observations(): return [{"schema_version":SCHEMA,"component":"runtime","expe
 class Runner:
     def __init__(self,source,codes=(0,),probe=observations): self.source=source; self.codes=list(codes); self.calls=[]; self.probe_result=probe; self.after_full=None
     def probe(self,root):
+        assert pathlib.Path(root).is_dir()
         result=self.probe_result()
         if isinstance(result,Exception): raise result
         return result

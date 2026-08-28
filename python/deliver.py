@@ -1020,6 +1020,12 @@ class DeliveryController:
             if expected_bytes>PHASE_II_MAX_BYTES or free<required_free_bytes: raise TechnicalFailure(["DISK_GATE_FAILED"])
             write_workflow_checkpoint(ctx, "ACQUISITION_PREFLIGHT_PASSED", top=STOPPED)
             result = None; code = 1; run_root = None
+            # The production runner writes occurrence-local probe controls
+            # (CONDARC, framework, asset, and cache roots) immediately.  Own
+            # the fresh runtime directory before handing it to the runner;
+            # mkdir is no-replace and therefore preserves the fresh-root gate
+            # under a concurrent target creation.
+            runtime_root.mkdir()
             ctx.observations = (runner.probe(runtime_root) if hasattr(runner, "probe") else []) + control_observations
             if hasattr(runner, "resume_mode"):
                 runner.resume_mode = ctx.resume_mode
