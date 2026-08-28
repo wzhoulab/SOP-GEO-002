@@ -631,7 +631,7 @@ def _legacy_candidate(path, gse_accession):
 
 
 def classify_candidate(path, gse_accession):
-    root = pathlib.Path(path)
+    root = pathlib.Path(path).resolve()
     if not root.is_dir():
         return {"path": root, "classification": "NOT_A_PROJECT", "gse_accession": gse_accession, "evidence_refs": []}
     snapshot_path = root / "09_manifest" / "snapshot_identity.tsv"

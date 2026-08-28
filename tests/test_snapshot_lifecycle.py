@@ -234,7 +234,7 @@ def test_prior_discovery_lineage_and_materiality():
         make_native_prior(prior_root, identity, [expected_one])
         write_expected_artifacts(root / "metadata", [expected_one])
         prior = classify_candidate(prior_root, "GSE1")
-        assert prior["classification"] == "ACCEPTED_FORMAL"
+        assert prior["classification"] == "ACCEPTED_FORMAL", prior
         assert prior["provenance_status"] == "V05_NATIVE"
         head, reason = select_prior_head([prior], "GSE1")
         assert reason == "" and head["snapshot_id"] == "snapshot-root"

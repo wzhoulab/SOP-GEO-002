@@ -4,7 +4,7 @@ SOP-GEO-002 accepts one GSE accession and builds an auditable biological GSM pop
 
 ## Development status
 
-The current development version is `0.9.0` on `dev/v0.9.0`. This consolidation preserves the v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot authority, v0.6 bounded recovery/Doctor, v0.7 routine interaction, and v0.8 product lifecycle. It does not add scientific scope, change machine-record schemas, authorize SOP-BRS, create a formal release, or provide formal Mac ARM support.
+The current development version is `1.0.0` on `dev/v1.0.0`. It preserves the v0.2 population/identity, v0.3 acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot authority, v0.6 bounded recovery/Doctor, v0.7 routine interaction, and v0.8 product lifecycle while adding a native `darwin-arm64` product build. It does not add scientific scope, change the frozen scientific/delivery schemas, authorize SOP-BRS, create a formal release, or by itself declare formal Mac support.
 
 The accepted reference platform and v0.2 scientific controls remain in force: pinned nf-core/fetchngs and Nextflow, exact approved/preflight/full-run SRR protection, remote MD5/byte/gzip reconciliation, atomic no-clobber publication, and a GSM denominator independent of delivery availability.
 
@@ -32,9 +32,20 @@ Biological selection authority is always GSM. SRX, SRR, FASTQ, titles, rows, fil
 SOP-GEO-002 GSE148465
 ```
 
-Install from the root of a validated v0.9 bundle with `./SOP-GEO-002 --install`. Installation explicitly provisions the pinned product-owned runtime. Routine use starts from the installed command from any working directory, derives the established `$HOME/Lab_Project/Public_GEO_RNAseq_FASTQ` project parent, and preserves the v0.7 selection and authorization interaction. `SOP-GEO-002 --help` and `--version` are static wrapper operations.
+The Apple Silicon candidate is named `SOP-GEO-002-v1.0.0-darwin-arm64.tar.gz` with sidecar `SOP-GEO-002-v1.0.0-darwin-arm64.tar.gz.sha256`. Verify, extract, and install it without Homebrew, Conda, R, Java, or Python activation:
 
-Lifecycle commands are `SOP-GEO-002 --upgrade`, `SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz`, and `SOP-GEO-002 --uninstall`. Default upgrade discovery reads only the current directory; same-identity upgrades are no-ops and downgrades are rejected. A successful upgrade removes the old manifest-owned release after post-activation validation. Uninstall preserves `~/Lab_Project`, shared caches and host tools. There is no `--repair` or `--maintain` command. Mac ARM has candidate groundwork only and is not formally supported.
+```bash
+shasum -a 256 -c SOP-GEO-002-v1.0.0-darwin-arm64.tar.gz.sha256
+tar -xzf SOP-GEO-002-v1.0.0-darwin-arm64.tar.gz
+cd SOP-GEO-002-v1.0.0-darwin-arm64
+./SOP-GEO-002 --install
+```
+
+Installation provisions the checksum-pinned product-owned runtime. Routine use must start from the canonical Home directory (`cd "$HOME"`) and derives the established `$HOME/Lab_Project/Public_GEO_RNAseq_FASTQ` project parent. `SOP-GEO-002 --help` and `--version` are static wrapper operations. Recovery and diagnosis use `SOP-GEO-002 GSE<number> --resume` and `SOP-GEO-002 GSE<number> --doctor`; Doctor is read-only.
+
+Lifecycle commands are `SOP-GEO-002 --upgrade`, `SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz`, and `SOP-GEO-002 --uninstall`. Default upgrade discovery reads only the current directory; same-identity upgrades are no-ops and downgrades are rejected. A successful upgrade removes the old manifest-owned release after post-activation validation. Uninstall preserves `~/Lab_Project`, shared caches and host tools. There is no `--repair` or `--maintain` command.
+
+The Apple Silicon qualification host was an Apple M1 MacBook Air running macOS 15.7.7 natively (`arm64`, not Rosetta). The candidate is unsigned and not notarized. The locally built qualification archive did not receive a quarantine attribute and did not produce a Gatekeeper prompt; no security-setting change or `xattr` workaround was needed or tested. Intel Mac is unsupported. Formal support and release status remain pending the same-source Linux qualification and release governance.
 
 Every new FASTQ acquisition displays `Proceed [P]` or `Quit [Q]` after identity and metadata-only preflight facts are frozen. Quitting before `Proceed/P` removes the exact current invocation roots; after `Proceed/P`, the v0.6 occurrence checkpoint and bounded recovery evidence are retained. `--execute-download` is not a supported public routine argument; the installed wrapper supplies the existing routine path without changing its scientific or delivery authority.
 
@@ -52,7 +63,7 @@ For v0.5, `snapshot_identity.tsv` is one row for one newly accepted formal snaps
 
 ## Boundaries
 
-The supported acquisition route is public direct archive `.fastq.gz` through fetchngs FTP. v0.3-v0.7 supports exactly one `SINGLE` object or exactly `R1`+`R2` for `PAIRED` per SRR. SRA conversion, orphan/technical reads, >2 objects, supplementary fallback, filename-based identity, sequence QC, multi-SRR merging, migration, registries, and generalized history/state frameworks remain out of scope. Formal release, push, merge, tag, and release publication remain outside this development contract.
+The supported acquisition route is public direct archive `.fastq.gz` through fetchngs FTP. v0.3-v0.7 supports exactly one `SINGLE` object or exactly `R1`+`R2` for `PAIRED` per SRR. SRA conversion, orphan/technical reads, >2 objects, supplementary fallback, filename-based identity, sequence QC, multi-SRR merging, migration, registries, and generalized history/state frameworks remain out of scope. Merge, tag, GitHub Release, formal asset publication, and formal support declaration remain outside this development contract.
 
 Operational recovery remains available as `GSE<number> --resume`, `--resume`, `GSE<number> --doctor`, or `--doctor`, from the canonical Home directory. Resume reuses the frozen occurrence input and expected-artifact facts; it does not rediscover, reselect GSMs, or repeat `Proceed`. `--doctor` is read-only. Progress uses concise unnumbered `[STAGE]` messages, and the final result projects status, completeness, selected/complete/BRS-ready GSM counts, formal location, and bounded next-action information from canonical records.
 

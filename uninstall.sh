@@ -11,15 +11,32 @@ json_value() {
   key="$1"
   awk -F'"' -v wanted="$key" '{ for (i = 1; i <= NF; i++) if ($i == wanted) { print $(i + 2); exit } }' "$MANIFEST"
 }
+canonical_existing_path() {
+  candidate="$1"
+  hops=0
+  while [ -L "$candidate" ]; do
+    hops=$((hops + 1))
+    [ "$hops" -le 40 ] || return 1
+    link_target="$(readlink "$candidate" 2>/dev/null)" || return 1
+    case "$link_target" in
+      /*) candidate="$link_target" ;;
+      *) candidate="$(dirname -- "$candidate")/$link_target" ;;
+    esac
+  done
+  canonical_parent="$(CDPATH= cd -- "$(dirname -- "$candidate")" 2>/dev/null && pwd -P)" || return 1
+  canonical_path="$canonical_parent/$(basename -- "$candidate")"
+  [ -e "$canonical_path" ] || return 1
+  printf '%s\n' "$canonical_path"
+}
 toolchain_path="$(json_value toolchain_path)"
 case "$toolchain_path" in
   .local/share/SOP-GEO-002/toolchains/*) ;;
   *) echo 'SOP-GEO-002: invalid managed toolchain path' >&2; exit 2 ;;
 esac
 toolchain_dir="$HOME_DIR/$toolchain_path"
-resolved_toolchain="$(readlink -e "$toolchain_dir" 2>/dev/null || true)"
+resolved_toolchain="$(canonical_existing_path "$toolchain_dir" || true)"
 python_runtime="$toolchain_dir/bin/python3"
-resolved_python="$(readlink -e "$python_runtime" 2>/dev/null || true)"
+resolved_python="$(canonical_existing_path "$python_runtime" || true)"
 case "$resolved_toolchain:$resolved_python" in
   "$PRODUCT_ROOT"/toolchains/*:"$resolved_toolchain"/*) ;;
   *) echo 'SOP-GEO-002: managed Python is missing or escapes the product toolchain' >&2; exit 2 ;;

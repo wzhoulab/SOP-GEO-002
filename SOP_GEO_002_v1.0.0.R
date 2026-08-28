@@ -280,7 +280,7 @@ main <- function() {
 
   emit_stage("Identity resolution")
   resolver <- file.path(project_root, "python", "resolve_identity.py")
-  resolver_env <- c("PYTHONDONTWRITEBYTECODE=1", "SOP_GEO_002_PRODUCT_VERSION=0.9.0", paste0("SOP_GEO_002_FORMAL_ROOT=", formal_root), paste0("SOP_GEO_002_PROJECT_ROOT=", project_root), paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())), paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))), paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase"))))
+  resolver_env <- c("PYTHONDONTWRITEBYTECODE=1", "SOP_GEO_002_PRODUCT_VERSION=1.0.0", paste0("SOP_GEO_002_FORMAL_ROOT=", formal_root), paste0("SOP_GEO_002_PROJECT_ROOT=", project_root), paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())), paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))), paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase"))))
   status <- as.integer(system2(python, args = c(shQuote(resolver), "--gse", gse, "--outdir", shQuote(identity_out)), env = resolver_env))
   if (identical(status, 3L)) {
     message("Run cancelled; no current-invocation evidence was retained.")

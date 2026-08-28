@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 
-PRODUCT_VERSION="0.9.0"
+PRODUCT_VERSION="1.0.0"
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 
 usage() {
@@ -27,7 +27,7 @@ Upgrade archives are read only from the current directory by default.
 --from requires one absolute archive path. Installation provisions pinned
 product-owned dependencies explicitly; routine execution does not install them.
 User data remain under ~/Lab_Project and are never removed by uninstall.
-Mac ARM has candidate groundwork only and is not a formally supported platform.
+The darwin-arm64 build is for native Apple Silicon.
 EOF
 }
 

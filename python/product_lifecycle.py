@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 
 
 PRODUCT = "SOP-GEO-002"
-VERSION = "0.9.0"
+VERSION = "1.0.0"
 RELEASE_SCHEMA = "sop-geo-002-release-manifest-v1"
 INSTALL_SCHEMA = "sop-geo-002-install-manifest-v1"
 ARCHIVE_PATTERN = re.compile(r"^SOP-GEO-002-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)-(?P<platform>[A-Za-z0-9_.-]+)\.tar\.gz$")
@@ -95,34 +95,40 @@ def platform_label() -> str:
     if sys.platform.startswith("linux") and machine in {"x86_64", "amd64"}:
         return "linux-x86_64"
     if sys.platform == "darwin" and machine in {"arm64", "aarch64"}:
-        return "macos-arm64-candidate"
+        return "darwin-arm64"
     return f"unsupported-{sys.platform}-{machine}"
 
 
 def atomic_noreplace(source: pathlib.Path, target: pathlib.Path) -> None:
-    """Publish a new path without replacing an existing path.
-
-    Linux is the only v0.9 platform with an exercised primitive.  Darwin is
-    intentionally fail-closed until a real ARM qualification establishes an
-    equivalent no-replace operation.
-    """
-    if not sys.platform.startswith("linux"):
-        raise LifecycleError("ATOMIC_NOREPLACE_UNAVAILABLE", platform_label())
+    """Publish a new path atomically without replacing an existing path."""
     import ctypes
     import errno
 
     try:
         libc = ctypes.CDLL(None, use_errno=True)
-        renameat2 = libc.renameat2
+        if sys.platform.startswith("linux"):
+            rename = libc.renameat2
+            rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+            rename.restype = ctypes.c_int
+            result = rename(-100, os.fsencode(source), -100, os.fsencode(target), 1)
+        elif sys.platform == "darwin" and platform.machine().lower() in {"arm64", "aarch64"}:
+            rename = libc.renamex_np
+            rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+            rename.restype = ctypes.c_int
+            result = rename(os.fsencode(source), os.fsencode(target), 0x00000004)
+        else:
+            raise LifecycleError("ATOMIC_NOREPLACE_UNAVAILABLE", platform_label())
     except (AttributeError, OSError) as error:
         raise LifecycleError("ATOMIC_NOREPLACE_UNAVAILABLE", str(error)) from error
-    renameat2.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
-    renameat2.restype = ctypes.c_int
-    result = renameat2(-100, os.fsencode(source), -100, os.fsencode(target), 1)
     if result == 0:
         return
     number = ctypes.get_errno()
-    reasons = {errno.EEXIST: "PUBLICATION_TARGET_EXISTS", errno.EXDEV: "PUBLICATION_CROSS_FILESYSTEM"}
+    reasons = {
+        errno.EEXIST: "PUBLICATION_TARGET_EXISTS",
+        errno.EXDEV: "PUBLICATION_CROSS_FILESYSTEM",
+        errno.ENOSYS: "ATOMIC_NOREPLACE_UNAVAILABLE",
+        errno.EINVAL: "ATOMIC_NOREPLACE_UNAVAILABLE",
+    }
     raise LifecycleError(reasons.get(number, "PUBLICATION_RENAME_FAILED"), f"{source} -> {target}")
 
 
@@ -144,13 +150,13 @@ def read_dependency_manifest(path: pathlib.Path) -> list[dict[str, str]]:
         if len(values) != len(fields):
             raise LifecycleError("DEPENDENCY_MANIFEST_ROW_INVALID", line)
         rows.append(dict(zip(fields, values)))
-    components = [row["component"] for row in rows]
-    if len(components) != len(set(components)):
+    identities = [(row["platform"], row["component"]) for row in rows]
+    if len(identities) != len(set(identities)):
         raise LifecycleError("DEPENDENCY_MANIFEST_DUPLICATE_COMPONENT", str(path))
-    supported = {row["platform"] for row in rows}
-    if platform_label() not in supported:
+    selected = [row for row in rows if row["platform"] == platform_label()]
+    if not selected:
         raise LifecycleError("PLATFORM_DEPENDENCIES_UNAVAILABLE", platform_label())
-    return rows
+    return selected
 
 
 def _tree_files(root: pathlib.Path) -> list[pathlib.Path]:
@@ -183,6 +189,13 @@ def _dependency_row(dependencies: list[dict[str, str]], component: str) -> dict[
     if len(rows) != 1:
         raise LifecycleError("DEPENDENCY_COMPONENT_INVALID", component)
     return rows[0]
+
+
+def _conda_lock_relative(dependencies: list[dict[str, str]]) -> pathlib.PurePosixPath:
+    relative = ensure_relative(_dependency_row(dependencies, "R")["lock_path"])
+    if not relative.parts or relative.parts[0] != "config":
+        raise LifecycleError("DEPENDENCY_LOCK_PATH_INVALID", relative.as_posix())
+    return relative
 
 
 def _framework_asset_path(assets: pathlib.Path, dependencies: list[dict[str, str]]) -> pathlib.Path:
@@ -343,12 +356,17 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, 
     dependencies = read_dependency_manifest(release / "config" / "product_dependencies.tsv")
     framework_path = _framework_asset_path(release / "config" / "toolchain_assets", dependencies)
     _copy_regular(source_root / f"SOP_GEO_002_v{version}.R", release / f"SOP_GEO_002_v{version}.R")
-    _copy_regular(lock, release / "config" / "conda_explicit_spec.txt")
+    _copy_regular(lock, release / pathlib.Path(*_conda_lock_relative(dependencies).parts))
     _copy_regular(nextflow, release / "config" / "toolchain_assets" / "nextflow")
     _copy_regular(nextflow_jar, framework_path)
     if fetchngs.is_dir():
         destination = release / "config" / "toolchain_assets" / "fetchngs"
-        shutil.copytree(fetchngs, destination, symlinks=False)
+        if platform_label() == "darwin-arm64":
+            shutil.copytree(fetchngs, destination, symlinks=False, ignore=shutil.ignore_patterns(".git"))
+            commit = _dependency_row(dependencies, "fetchngs_commit")["version"]
+            (destination / ".sop_geo_002_fetchngs_commit").write_text(commit + "\n", encoding="ascii")
+        else:
+            shutil.copytree(fetchngs, destination, symlinks=False)
     else:
         raise LifecycleError("FETCHNGS_ASSET_MISSING", str(fetchngs))
     if r_library is not None:
@@ -381,7 +399,9 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, 
 
 def build_bundle(source_root: pathlib.Path, output: pathlib.Path, lock: pathlib.Path | None = None, nextflow: pathlib.Path | None = None, nextflow_jar: pathlib.Path | None = None, fetchngs: pathlib.Path | None = None, r_library: pathlib.Path | None = None) -> pathlib.Path:
     source_root = source_root.resolve()
-    lock = (lock or pathlib.Path(os.environ.get("SOP_GEO_002_CONDA_LOCK", str(source_root / "config" / "conda_explicit_spec.txt")))).resolve()
+    source_dependencies = read_dependency_manifest(source_root / "config" / "product_dependencies.tsv")
+    default_lock = source_root / pathlib.Path(*_conda_lock_relative(source_dependencies).parts)
+    lock = (lock or pathlib.Path(os.environ.get("SOP_GEO_002_CONDA_LOCK", str(default_lock)))).resolve()
     nextflow = (nextflow or _find_external_asset("nextflow")).resolve() if (nextflow or _find_external_asset("nextflow")) else None
     nextflow_jar = (nextflow_jar or _find_external_nextflow_jar()).resolve() if (nextflow_jar or _find_external_nextflow_jar()) else None
     fetchngs = (fetchngs or _find_external_fetchngs()).resolve() if (fetchngs or _find_external_fetchngs()) else None
@@ -447,8 +467,15 @@ def build_bundle(source_root: pathlib.Path, output: pathlib.Path, lock: pathlib.
                             tar.addfile(info, handle)
         sidecar_temporary = temporary / (archive.name + ".sha256")
         sidecar_temporary.write_text(f"{sha256_file(archive_temporary)}  {archive.name}\n", encoding="utf-8")
+        inventory_temporary = temporary / "release_inventory.tsv"
+        inventory_fields = ("bundle_path", "type", "mode", "sha256", "install_disposition", "installed_relative_path", "required")
+        inventory_lines = ["\t".join(inventory_fields)]
+        for member in sorted(members, key=lambda item: item["bundle_path"]):
+            inventory_lines.append("\t".join(str(member[field]) for field in inventory_fields))
+        inventory_temporary.write_text("\n".join(inventory_lines) + "\n", encoding="utf-8")
         os.replace(archive_temporary, archive)
         os.replace(sidecar_temporary, archive.with_name(archive.name + ".sha256"))
+        os.replace(inventory_temporary, output / "release_inventory.tsv")
         return archive
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
@@ -464,6 +491,15 @@ def _home_path(home: pathlib.Path, relative: str) -> pathlib.Path:
 
 def _manifest_path(home: pathlib.Path) -> pathlib.Path:
     return home / ".local" / "share" / PRODUCT / "INSTALL_MANIFEST.json"
+
+
+def _java_home(toolchain: pathlib.Path) -> pathlib.Path:
+    darwin_home = toolchain / "lib" / "jvm"
+    return darwin_home if (darwin_home / "bin" / "java").is_file() else toolchain
+
+
+def _java_executable(toolchain: pathlib.Path) -> pathlib.Path:
+    return _java_home(toolchain) / "bin" / "java"
 
 
 def _validate_parent(path: pathlib.Path) -> None:
@@ -506,7 +542,7 @@ def _runtime_probe(target: pathlib.Path, dependencies: list[dict[str, str]]) -> 
     expected = {row["component"]: row["version"] for row in dependencies}
     env = os.environ.copy()
     env["PATH"] = str(target / "bin") + os.pathsep + env.get("PATH", "")
-    env["JAVA_HOME"] = str(target)
+    env["JAVA_HOME"] = str(_java_home(target))
     env["NXF_HOME"] = str(target / "nxf-home")
     env["NXF_VER"] = expected.get("Nextflow", "")
 
@@ -518,7 +554,7 @@ def _runtime_probe(target: pathlib.Path, dependencies: list[dict[str, str]]) -> 
     probe("R", [target / "bin" / "Rscript", "--version"], rf"\b{re.escape(expected['R'])}\b")
     probe("Python", [target / "bin" / "python3", "--version"], rf"\b{re.escape(expected['Python'])}\b")
     probe("Conda", [target / "bin" / "conda", "--version"], rf"\b{re.escape(expected['Conda'])}\b")
-    probe("Java", [target / "bin" / "java", "-version"], rf"\b{re.escape(expected['Java'])}\b")
+    probe("Java", [_java_executable(target), "-version"], rf"\b{re.escape(expected['Java'])}\b")
     probe("Nextflow", [target / "nextflow", "-version"], rf"version\s+{re.escape(expected['Nextflow'])}\b")
     probe("GNU-coreutils", [target / "bin" / "date", "--version"], rf"date \(GNU coreutils\)\s+{re.escape(expected['GNU-coreutils'])}\b")
     for package in ("GEOquery", "Biobase"):
@@ -527,9 +563,10 @@ def _runtime_probe(target: pathlib.Path, dependencies: list[dict[str, str]]) -> 
 
 def planned_toolchain_identity(release_root: pathlib.Path, dependencies: list[dict[str, str]]) -> str:
     assets = release_root / "config" / "toolchain_assets"
+    lock = release_root / pathlib.Path(*_conda_lock_relative(dependencies).parts)
     payload = {
         "dependencies": sorted(dependencies, key=lambda row: row["component"]),
-        "lock_sha256": sha256_file(release_root / "config" / "conda_explicit_spec.txt"),
+        "lock_sha256": sha256_file(lock),
         "nextflow_sha256": sha256_file(assets / "nextflow"),
         "nextflow_framework_sha256": sha256_file(_framework_asset_path(assets, dependencies)),
         "fetchngs_sha256": _content_tree_hash(assets / "fetchngs"),
@@ -543,12 +580,12 @@ def provision_toolchain(stage: pathlib.Path, release_root: pathlib.Path, depende
     """Create a new product-owned environment from the bundled explicit lock."""
     target = final_path or stage
     target.mkdir(parents=True, exist_ok=True)
-    lock = release_root / "config" / "conda_explicit_spec.txt"
+    lock = release_root / pathlib.Path(*_conda_lock_relative(dependencies).parts)
     if not lock.is_file():
         raise LifecycleError("CONDA_LOCK_MISSING", str(lock))
     expected = {row["component"]: row for row in dependencies}
     if expected.get("R", {}).get("expected_sha256") != sha256_file(lock):
-        raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH", "conda_explicit_spec.txt")
+        raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH", lock.name)
     bootstrap_row = _dependency_row(dependencies, BOOTSTRAP_COMPONENT)
     transaction_root = stage.parent
     bootstrap = _download_verified_bootstrap(bootstrap_row, transaction_root / "bootstrap" / "micromamba")
@@ -590,7 +627,7 @@ def provision_toolchain(stage: pathlib.Path, release_root: pathlib.Path, depende
         package_root = r_packages / package
         if expected.get(package, {}).get("expected_sha256") != _content_tree_hash(package_root):
             raise LifecycleError("R_PACKAGE_ASSET_CHECKSUM_MISMATCH", package)
-    required = [target / "bin" / "Rscript", target / "bin" / "python3", target / "bin" / "conda", target / "bin" / "java", target / "nextflow"]
+    required = [target / "bin" / "Rscript", target / "bin" / "python3", target / "bin" / "conda", _java_executable(target), target / "nextflow"]
     missing = [str(path) for path in required if not path.exists()]
     if missing:
         raise LifecycleError("PROVISIONED_RUNTIME_INCOMPLETE", ",".join(missing))
@@ -611,12 +648,20 @@ def _install_manifest(home: pathlib.Path, release_root: pathlib.Path, toolchain_
     for relative in (f".local/bin/{PRODUCT}", f".local/share/{PRODUCT}/uninstall.sh", f".local/share/{PRODUCT}/lifecycle.py"):
         path = home / pathlib.Path(*relative.split("/"))
         files.append({"path": relative, "type": "file", "mode": mode_string(path), "sha256": sha256_file(path)})
-    return {"schema_version": INSTALL_SCHEMA, "product": PRODUCT, "version": release_version, "release_identity": release_identity_value, "active_release": release_version, "active_release_path": release_root.relative_to(home).as_posix(), "launcher_path": f".local/bin/{PRODUCT}", "uninstaller_path": f".local/share/{PRODUCT}/uninstall.sh", "toolchain_identity": toolchain_identity_value, "toolchain_path": toolchain_root.relative_to(home).as_posix(), "created_utc": utc_now(), "files": sorted(files, key=lambda item: item["path"]), "bundle_members": sorted((member["bundle_path"] for member in members), key=str)}
+    return {"schema_version": INSTALL_SCHEMA, "product": PRODUCT, "version": release_version, "platform": platform_label(), "release_identity": release_identity_value, "active_release": release_version, "active_release_path": release_root.relative_to(home).as_posix(), "launcher_path": f".local/bin/{PRODUCT}", "uninstaller_path": f".local/share/{PRODUCT}/uninstall.sh", "toolchain_identity": toolchain_identity_value, "toolchain_path": toolchain_root.relative_to(home).as_posix(), "created_utc": utc_now(), "files": sorted(files, key=lambda item: item["path"]), "bundle_members": sorted((member["bundle_path"] for member in members), key=str)}
 
 
 def _validate_installed_manifest(home: pathlib.Path, manifest: dict) -> None:
     if manifest.get("schema_version") != INSTALL_SCHEMA or manifest.get("product") != PRODUCT:
         raise LifecycleError("INSTALL_MANIFEST_INVALID")
+    manifest_platform = manifest.get("platform", "")
+    if manifest_platform and manifest_platform != platform_label():
+        raise LifecycleError("INSTALL_PLATFORM_MISMATCH", manifest_platform)
+    installed_version = str(manifest.get("version", ""))
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", installed_version):
+        raise LifecycleError("INSTALL_MANIFEST_INVALID")
+    if not manifest_platform and tuple(int(part) for part in installed_version.split(".")) >= (1, 0, 0):
+        raise LifecycleError("INSTALL_PLATFORM_MISSING")
     for record in manifest.get("files", []):
         path = _home_path(home, record["path"])
         if record.get("type") == "symlink":

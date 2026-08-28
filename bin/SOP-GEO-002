@@ -2,7 +2,7 @@
 set -eu
 
 PRODUCT="SOP-GEO-002"
-PRODUCT_VERSION="0.9.0"
+PRODUCT_VERSION="1.0.0"
 HOME_DIR="${HOME:?HOME is required}"
 PRODUCT_ROOT="$HOME_DIR/.local/share/$PRODUCT"
 MANIFEST="$PRODUCT_ROOT/INSTALL_MANIFEST.json"
@@ -28,14 +28,31 @@ Lifecycle:
 
 The default upgrade search reads only the current directory. --from requires
 an absolute archive path. User data remain under ~/Lab_Project and are never
-removed by uninstall. Mac ARM has candidate groundwork only and is not a
-formally supported platform.
+removed by uninstall. The darwin-arm64 build is for native Apple Silicon.
 EOF
 }
 
 json_value() {
   key="$1"
   awk -F'"' -v wanted="$key" '{ for (i = 1; i <= NF; i++) if ($i == wanted) { print $(i + 2); exit } }' "$MANIFEST"
+}
+
+canonical_existing_path() {
+  candidate="$1"
+  hops=0
+  while [ -L "$candidate" ]; do
+    hops=$((hops + 1))
+    [ "$hops" -le 40 ] || return 1
+    link_target="$(readlink "$candidate" 2>/dev/null)" || return 1
+    case "$link_target" in
+      /*) candidate="$link_target" ;;
+      *) candidate="$(dirname -- "$candidate")/$link_target" ;;
+    esac
+  done
+  canonical_parent="$(CDPATH= cd -- "$(dirname -- "$candidate")" 2>/dev/null && pwd -P)" || return 1
+  canonical_path="$canonical_parent/$(basename -- "$candidate")"
+  [ -e "$canonical_path" ] || return 1
+  printf '%s\n' "$canonical_path"
 }
 
 managed_python() {
@@ -49,14 +66,15 @@ managed_python() {
     *..*|*' '*|*'	'*) echo "$PRODUCT: invalid managed toolchain path" >&2; exit 2 ;;
   esac
   toolchain_dir="$HOME_DIR/$toolchain_path"
-  resolved_toolchain="$(readlink -e "$toolchain_dir" 2>/dev/null || true)"
-  [ -n "$resolved_toolchain" ] || { echo "$PRODUCT: managed toolchain is missing" >&2; exit 2; }
+  resolved_product_root="$(canonical_existing_path "$PRODUCT_ROOT" || true)"
+  resolved_toolchain="$(canonical_existing_path "$toolchain_dir" || true)"
+  [ -n "$resolved_product_root" ] && [ -n "$resolved_toolchain" ] || { echo "$PRODUCT: managed toolchain is missing" >&2; exit 2; }
   case "$resolved_toolchain" in
-    "$PRODUCT_ROOT"/toolchains/*) ;;
+    "$resolved_product_root"/toolchains/*) ;;
     *) echo "$PRODUCT: managed toolchain escapes product root" >&2; exit 2 ;;
   esac
   python_runtime="$toolchain_dir/bin/python3"
-  resolved_python="$(readlink -e "$python_runtime" 2>/dev/null || true)"
+  resolved_python="$(canonical_existing_path "$python_runtime" || true)"
   [ -x "$python_runtime" ] && [ -n "$resolved_python" ] || { echo "$PRODUCT: managed Python is missing or invalid" >&2; exit 2; }
   case "$resolved_python" in
     "$resolved_toolchain"/*) printf '%s\n' "$python_runtime" ;;
@@ -114,7 +132,11 @@ export SOP_GEO_002_TOOL_ROOT="$toolchain_dir"
 export SOP_GEO_002_PYTHON="$python_runtime"
 export PYTHONDONTWRITEBYTECODE=1
 export PATH="$toolchain_dir/bin:$PATH"
-export JAVA_HOME="$toolchain_dir"
+if [ -x "$toolchain_dir/lib/jvm/bin/java" ]; then
+  export JAVA_HOME="$toolchain_dir/lib/jvm"
+else
+  export JAVA_HOME="$toolchain_dir"
+fi
 export NXF_HOME="$toolchain_dir/nxf-home"
 nextflow_version="$(awk -F '\t' '$2 == "Nextflow" { print $3; exit }' "$release_dir/config/product_dependencies.tsv")"
 [ -n "$nextflow_version" ] || { echo "$PRODUCT: Nextflow dependency pin is missing" >&2; exit 2; }

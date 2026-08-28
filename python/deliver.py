@@ -50,6 +50,14 @@ def load_dependency_expectations(root=None):
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_MISSING")
     with path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter="\t"))
+    machine = platform.machine().lower()
+    if sys.platform.startswith("linux") and machine in {"x86_64", "amd64"}:
+        current_platform = "linux-x86_64"
+    elif sys.platform == "darwin" and machine in {"arm64", "aarch64"}:
+        current_platform = "darwin-arm64"
+    else:
+        current_platform = f"unsupported-{sys.platform}-{machine}"
+    rows = [row for row in rows if row.get("platform") == current_platform]
     values = {}
     component_keys = {"R": "r", "GEOquery": "geoquery", "Biobase": "biobase", "Python": "python", "Java": "java", "Conda": "conda", "Nextflow": "nextflow", "fetchngs": "fetchngs", "GNU-coreutils": "coreutils", "fetchngs_commit": "fetchngs_commit"}
     for row in rows:
@@ -68,6 +76,19 @@ PHASE_II_MAX_FASTQS = 16
 PHASE_II_MAX_BYTES = 10 * 1024**3
 PROCEED_HANDOFF_NAME = ".proceed_handoff"
 INVOCATION_OWNERSHIP_MARKER_NAME = ".sop_geo_002_invocation_owner"
+
+
+def java_home(tool_root):
+    tool_root=pathlib.Path(tool_root)
+    fixture_home=tool_root/"java-env"
+    if (fixture_home/"bin/java").is_file():
+        return fixture_home
+    darwin_home=tool_root/"lib/jvm"
+    return darwin_home if (darwin_home/"bin/java").is_file() else tool_root
+
+
+def java_executable(tool_root):
+    return java_home(tool_root)/"bin/java"
 
 
 def emit_stage(description):
@@ -95,15 +116,26 @@ class AtomicRenameError(OSError):
 
 
 def atomic_rename_noreplace(source, target):
-    """Atomically move source to an absent target using Linux renameat2(2)."""
+    """Atomically move source to an absent target on supported platforms."""
     source=pathlib.Path(source); target=pathlib.Path(target)
     try:
-        libc=ctypes.CDLL(None,use_errno=True); renameat2=libc.renameat2
+        libc=ctypes.CDLL(None,use_errno=True)
+        machine=platform.machine().lower()
+        if sys.platform.startswith("linux"):
+            rename=libc.renameat2
+            rename.argtypes=(ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint)
+            rename.restype=ctypes.c_int
+            result=rename(-100,os.fsencode(source),-100,os.fsencode(target),1)
+        elif sys.platform == "darwin" and machine in {"arm64", "aarch64"}:
+            rename=libc.renamex_np
+            rename.argtypes=(ctypes.c_char_p,ctypes.c_char_p,ctypes.c_uint)
+            rename.restype=ctypes.c_int
+            result=rename(os.fsencode(source),os.fsencode(target),0x00000004)
+        else:
+            raise AtomicRenameError("ATOMIC_NOREPLACE_UNAVAILABLE",source,target,errno.ENOSYS)
     except (AttributeError, OSError) as error:
         raise AtomicRenameError("ATOMIC_NOREPLACE_UNAVAILABLE",source,target,errno.ENOSYS) from error
-    renameat2.argtypes=(ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint)
-    renameat2.restype=ctypes.c_int
-    if renameat2(-100,os.fsencode(source),-100,os.fsencode(target),1)==0: return
+    if result==0: return
     error_number=ctypes.get_errno()
     reason={errno.EEXIST:"PUBLICATION_TARGET_EXISTS",errno.EXDEV:"PUBLICATION_CROSS_FILESYSTEM",errno.ENOSYS:"ATOMIC_NOREPLACE_UNAVAILABLE",errno.EINVAL:"ATOMIC_NOREPLACE_UNAVAILABLE"}.get(error_number,"PUBLICATION_RENAME_FAILED")
     raise AtomicRenameError(reason,source,target,error_number)
@@ -309,7 +341,7 @@ def probe_runtime(ctx, runner, env):
     runtime_bin=ctx.tool_root/"java-env/bin"
     if not runtime_bin.is_dir(): runtime_bin=ctx.tool_root/"bin"
     nextflow=ctx.tool_root/"nextflow"; conda=pathlib.Path(shutil.which("conda",path=env.get("PATH")) or "")
-    executables={"nextflow":nextflow,"java":runtime_bin/"java","date":runtime_bin/"date","conda":conda,"python":pathlib.Path(sys.executable)}
+    executables={"nextflow":nextflow,"java":java_executable(ctx.tool_root),"date":runtime_bin/"date","conda":conda,"python":pathlib.Path(sys.executable)}
     if any(not path.is_file() for path in executables.values()): raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
     if "NXF_SYNTAX_PARSER" in env: raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
     rows=[]; mismatch=False
@@ -327,14 +359,21 @@ def probe_runtime(ctx, runner, env):
         rows.append({"schema_version":SCHEMA,"component":name,"expected":EXPECTED[name],"observed":value,"executable_path":"R_UNIFIED_ENTRY","probe_exit_code":0,"sanitized_raw_evidence":value})
         mismatch=mismatch or value != EXPECTED[name]
     if mismatch: raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"],rows)
-    version_command=[str(nextflow),"run","nf-core/fetchngs","-r",EXPECTED["fetchngs"],"-profile","conda","--version"]
-    code,raw=runner.probe(version_command,env,ctx.work)
     asset=pathlib.Path(env["NXF_HOME"])/"assets/nf-core/fetchngs"
-    commit_code,commit=runner.probe(["git","-C",str(asset),"rev-parse","HEAD"],env,ctx.work)
+    commit_marker=asset/".sop_geo_002_fetchngs_commit"
+    if commit_marker.is_file():
+        version_command=[str(nextflow),"run",str(asset),"-profile","conda","--version"]
+        commit_code,commit=0,commit_marker.read_text(encoding="ascii").strip()
+        commit_evidence=commit_marker
+    else:
+        version_command=[str(nextflow),"run","nf-core/fetchngs","-r",EXPECTED["fetchngs"],"-profile","conda","--version"]
+        commit_code,commit=runner.probe(["git","-C",str(asset),"rev-parse","HEAD"],env,ctx.work)
+        commit_evidence=asset/".git"
+    code,raw=runner.probe(version_command,env,ctx.work)
     version_match=re.search(r"fetchngs\s+v([0-9]+(?:\.[0-9]+)+)",raw,re.I)
     observed=version_match.group(1) if version_match else "UNPARSED"
     rows.append({"schema_version":SCHEMA,"component":"fetchngs","expected":EXPECTED["fetchngs"],"observed":observed,"executable_path":str(asset),"probe_exit_code":code,"sanitized_raw_evidence":raw[:500].replace("\n"," | ")})
-    rows.append({"schema_version":SCHEMA,"component":"fetchngs_commit","expected":EXPECTED["fetchngs_commit"],"observed":commit,"executable_path":str(asset/".git"),"probe_exit_code":commit_code,"sanitized_raw_evidence":commit})
+    rows.append({"schema_version":SCHEMA,"component":"fetchngs_commit","expected":EXPECTED["fetchngs_commit"],"observed":commit,"executable_path":str(commit_evidence),"probe_exit_code":commit_code,"sanitized_raw_evidence":commit})
     if code or commit_code or observed != EXPECTED["fetchngs"] or commit != EXPECTED["fetchngs_commit"]: raise TechnicalFailure(["FETCHNGS_REVISION_MISMATCH"],rows)
     return rows,executables
 
@@ -480,9 +519,16 @@ class FetchngsRuntimeRunner:
         env=os.environ.copy(); env["PATH"]=str(runtime_bin)+os.pathsep+env["PATH"]
         env["NXF_HOME"]=str(root/"nxf-home"); env["NXF_CONDA_CACHEDIR"]=str(root/"conda-cache")
         env["NXF_VER"]=EXPECTED["nextflow"]; env.pop("NXF_SYNTAX_PARSER",None)
-        env["JAVA_HOME"]=str(self.tool_root)
+        env["JAVA_HOME"]=str(java_home(self.tool_root))
         condarc=root/"condarc"; condarc.write_text("channels:\n  - conda-forge\n  - bioconda\n  - defaults\nchannel_priority: flexible\n")
         env["CONDARC"]=str(condarc)
+        bundled_framework=self.tool_root/"nxf-home/framework"/EXPECTED["nextflow"]
+        run_framework=root/"nxf-home/framework"/EXPECTED["nextflow"]
+        if not bundled_framework.is_dir():
+            raise TechnicalFailure(["NEXTFLOW_FRAMEWORK_ASSET_MISSING"])
+        if not run_framework.exists():
+            run_framework.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(bundled_framework, run_framework, symlinks=False)
         bundled_asset=self.tool_root/"nxf-home/assets/nf-core/fetchngs"
         run_asset=root/"nxf-home/assets/nf-core/fetchngs"
         if bundled_asset.is_dir() and not run_asset.exists():
@@ -509,7 +555,12 @@ class FetchngsRuntimeRunner:
         override,override_hash=write_full_override_config(root)
         provenance.update({"override_config":str(override),"override_config_sha256":override_hash,
                            "retry_policy":"NO_AUTOMATIC_RETRY","expected_max_retries":"0"})
-        command=[str(executables["nextflow"]),"-c",str(override),"run","nf-core/fetchngs","-r",EXPECTED["fetchngs"],
+        asset=root/"nxf-home/assets/nf-core/fetchngs"
+        if (asset/".sop_geo_002_fetchngs_commit").is_file():
+            pipeline_arguments=[str(asset)]
+        else:
+            pipeline_arguments=["nf-core/fetchngs","-r",EXPECTED["fetchngs"]]
+        command=[str(executables["nextflow"]),"-c",str(override),"run",*pipeline_arguments,
                  "-profile","conda","--input",str(execution_input),"--outdir",str(outdir),
                  "--download_method","ftp","--max_memory","12.GB","-work-dir",str(work),
                  "-with-trace",str(logs/"download.trace.txt"),"-with-report",str(reports/"download.report.html"),

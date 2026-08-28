@@ -271,6 +271,8 @@ with tempfile.TemporaryDirectory() as tmp:
     base=pathlib.Path(tmp); tool=base/"tools"; runtime=tool/"java-env/bin"; runtime.mkdir(parents=True)
     for path in (tool/"nextflow",runtime/"java",runtime/"date",runtime/"conda"):
         path.write_text(""); path.chmod(0o755)
+    framework=tool/"nxf-home/framework/25.10.7/nextflow-25.10.7-one.jar"
+    framework.parent.mkdir(parents=True); framework.write_text("framework fixture\n")
     root=base/"validation"; root.mkdir(); fake=FakeCommandRunner(); runner=NextflowMetadataRunner(tool,fake)
     canonical_manifest = base / "config" / "product_dependencies.tsv"
     canonical_manifest.parent.mkdir()
@@ -291,9 +293,9 @@ with tempfile.TemporaryDirectory() as tmp:
         with mock.patch.object(metadata_validation, "load_dependency_expectations", lambda: load_dependency_expectations(base)):
             result=runner.run(execution,root/"preflight",root)
     observations,executables,workflow_env,provenance=runner.prepared
-    assert provenance["probe_path"].split(os.pathsep)[0]==str(runtime)
+    assert pathlib.Path(provenance["probe_path"].split(os.pathsep)[0]).resolve()==runtime.resolve()
     workflow_path=workflow_env["PATH"].split(os.pathsep)
-    assert str(runtime) not in workflow_path[1:]
+    assert all(pathlib.Path(entry).resolve()!=runtime.resolve() for entry in workflow_path[1:] if entry)
     assert inherited_prefix+"/bin" not in workflow_path and inherited_prefix+"/condabin" not in workflow_path
     assert unrelated_bin in workflow_path
     assert provenance["inherited_conda_prefix"]==inherited_prefix

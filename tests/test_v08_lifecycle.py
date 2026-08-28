@@ -120,12 +120,16 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     original_platform = lifecycle.sys.platform
     lifecycle.sys.platform = "darwin"
     try:
-        assert lifecycle.platform_label() == "macos-arm64-candidate" or lifecycle.platform_label().startswith("unsupported-")
-        try:
-            lifecycle.atomic_noreplace(base / "source", base / "target")
-            raise AssertionError("Darwin no-replace fallback was accepted")
-        except lifecycle.LifecycleError as error:
-            assert error.reason == "ATOMIC_NOREPLACE_UNAVAILABLE"
+        assert lifecycle.platform_label() == "darwin-arm64"
+        source = base / "darwin-source"
+        target = base / "darwin-target"
+        source.write_text("first\n", encoding="utf-8")
+        lifecycle.atomic_noreplace(source, target)
+        assert not source.exists() and target.read_text(encoding="utf-8") == "first\n"
+        source.write_text("second\n", encoding="utf-8")
+        expect_error(lambda: lifecycle.atomic_noreplace(source, target), "PUBLICATION_TARGET_EXISTS")
+        assert source.read_text(encoding="utf-8") == "second\n"
+        assert target.read_text(encoding="utf-8") == "first\n"
     finally:
         lifecycle.sys.platform = original_platform
 
@@ -159,6 +163,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     installed_manifest = json.loads((home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").read_text(encoding="utf-8"))
     initial_manifest_bytes = (home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").read_bytes()
     assert installed_manifest["active_release"] == "0.9.0"
+    assert installed_manifest["platform"] == "darwin-arm64"
     assert (home / ".local/share/SOP-GEO-002/releases/0.9.0/RELEASE_MANIFEST.json").is_file()
     assert installed_manifest["release_identity"] == json.loads((bundle / "RELEASE_MANIFEST.json").read_text(encoding="utf-8"))["release_identity"]
     installed_release = home / ".local/share/SOP-GEO-002/releases/0.9.0"
@@ -230,6 +235,14 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
         check=False,
     )
     assert routine_result.returncode == 0, routine_result.stderr or routine_result.stdout
+    python_runtime = home / installed_manifest["toolchain_path"] / "bin/python3"
+    python_saved = python_runtime.with_name("python3.managed-test")
+    python_runtime.rename(python_saved)
+    python_runtime.symlink_to("/usr/bin/python3")
+    escaped_runtime = subprocess.run([wrapper, "GSE1"], env={**os.environ, "HOME": str(home)}, text=True, capture_output=True, check=False)
+    assert escaped_runtime.returncode == 2 and "escapes toolchain" in escaped_runtime.stderr
+    python_runtime.unlink()
+    python_saved.rename(python_runtime)
     assert not list(installed_release.rglob("__pycache__"))
     assert not list(installed_release.rglob("*.pyc"))
     version = subprocess.run([wrapper, "--version"], env={**os.environ, "HOME": str(home)}, text=True, capture_output=True, check=False)
@@ -237,7 +250,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     arbitrary_cwd_version = subprocess.run([wrapper, "--version"], cwd=str(base), env={**os.environ, "HOME": str(home)}, text=True, capture_output=True, check=False)
     assert arbitrary_cwd_version.returncode == 0 and "0.9.0" in arbitrary_cwd_version.stdout
     help_result = subprocess.run([wrapper, "--help"], env={**os.environ, "HOME": str(home)}, text=True, capture_output=True, check=False)
-    assert help_result.returncode == 0 and "--from" in help_result.stdout and "Mac ARM" in help_result.stdout
+    assert help_result.returncode == 0 and "--from" in help_result.stdout and "darwin-arm64" in help_result.stdout
     absent_runtime = subprocess.run([wrapper, "--version"], env={**os.environ, "HOME": str(base / "absent-runtime-home")}, text=True, capture_output=True, check=False)
     assert absent_runtime.returncode == 0 and "(not installed)" in absent_runtime.stdout
     old_toolchain_path = home / installed_manifest["toolchain_path"]
@@ -351,8 +364,9 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     incomplete_output = base / "incomplete-bundle-output"
     incomplete_output.mkdir()
     missing_jar = base / "missing-nextflow-framework.jar"
-    external_tool = next(path for path in (ROOT.parent / "_toolchains" / "SOP-GEO-002").glob("*/nextflow") if path.is_file())
-    external_fetchngs = next(path for path in (ROOT.parent / "_toolchains" / "SOP-GEO-002").glob("*/evidence/*/nxf-home/assets/nf-core/fetchngs") if path.is_dir())
+    toolchain_root = pathlib.Path.home() / "SOP_GEO_Development" / "_toolchains" / "SOP-GEO-002"
+    external_tool = next(path for path in toolchain_root.rglob("nextflow") if path.is_file() and path.name == "nextflow")
+    external_fetchngs = next(path for path in toolchain_root.rglob("fetchngs") if path.is_dir() and path.parent.name == "nf-core")
     expect_error(lambda: lifecycle.build_bundle(ROOT, incomplete_output, lock=ROOT / "config/conda_explicit_spec.txt", nextflow=external_tool, nextflow_jar=missing_jar, fetchngs=external_fetchngs, r_library=ROOT / "missing-r-library"), "NEXTFLOW_FRAMEWORK_ASSET_REQUIRED")
     assert not list(incomplete_output.glob("*.tar.gz"))
 
