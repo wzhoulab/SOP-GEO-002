@@ -324,7 +324,7 @@ def proceed_context(base):
         "schema=SOP_GEO_002_PROCEED_HANDOFF_V0.7",
         "gse_accession=GSE1",
         f"candidate={candidate}",
-        f"run_identifier={candidate.name}",
+        "run_identifier=proceed",
         "token=test-token",
     )) + "\n")
     context = deliver.Context("GSE1", identity_root, candidate, work, formal, ROOT, pathlib.Path(base) / "tools", metadata_root, False)

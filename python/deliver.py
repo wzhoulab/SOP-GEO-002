@@ -204,6 +204,12 @@ def validate_proceed_handoff(ctx):
     expected = ctx.candidate / PROCEED_HANDOFF_NAME
     if handoff != expected or handoff.is_symlink() or not handoff.is_file():
         raise TechnicalFailure(["PROCEED_HANDOFF_INVALID"])
+    candidate_prefix = f".{ctx.gse}.candidate."
+    if not ctx.candidate.name.startswith(candidate_prefix):
+        raise TechnicalFailure(["PROCEED_HANDOFF_INVALID"])
+    run_identifier = ctx.candidate.name[len(candidate_prefix):]
+    if not run_identifier:
+        raise TechnicalFailure(["PROCEED_HANDOFF_INVALID"])
     try:
         values = {}
         for line in handoff.read_text(encoding="ascii").splitlines():
@@ -217,7 +223,7 @@ def validate_proceed_handoff(ctx):
         "schema": "SOP_GEO_002_PROCEED_HANDOFF_V0.7",
         "gse_accession": ctx.gse,
         "candidate": str(ctx.candidate),
-        "run_identifier": ctx.candidate.name,
+        "run_identifier": run_identifier,
     }
     if any(values.get(key) != value for key, value in required.items()) or not values.get("token"):
         raise TechnicalFailure(["PROCEED_HANDOFF_INVALID"])
