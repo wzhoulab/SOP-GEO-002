@@ -393,6 +393,9 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     write_file(fetchngs_source / "nextflow.config", "manifest.version = '1.12.0'\n")
     write_file(fetchngs_source / "LICENSE", "license\n")
     write_file(fetchngs_source / "modules" / "runtime" / "main.nf", "process runtime {}\n")
+    write_file(fetchngs_source / "modules" / "local" / "sra_fastq_ftp" / "main.nf",
+               'process SRA_FASTQ_FTP {\n    conda "conda-forge::wget=1.20.1"\n'
+               '    script:\n    """\n    wget -O reads.fastq.gz "$url"\n    """\n}\n')
     write_file(fetchngs_source / "modules" / "runtime" / "README.md", "development docs\n")
     write_file(fetchngs_source / "modules" / "runtime" / "tests" / "main.nf.test", "development test\n")
     write_file(fetchngs_source / ".gitignore", "work/\n")
@@ -409,6 +412,39 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     assert not (fetchngs_runtime / ".gitignore").exists()
     assert not (fetchngs_runtime / ".github").exists()
     assert not (fetchngs_runtime / "README.md").exists()
+
+    if lifecycle.platform_label() == "darwin-arm64":
+        # Darwin projects the one frozen upstream Wget pin to the product-owned,
+        # exact osx-arm64 task lock while preserving the rest of the module.
+        dependencies = lifecycle.read_dependency_manifest(ROOT / "config" / "product_dependencies.tsv")
+        projected_runtime = base / "fetchngs-runtime-projected"
+        lifecycle._copy_fetchngs_runtime(fetchngs_source, projected_runtime, dependencies)
+        upstream_module = (fetchngs_source / "modules" / "local" / "sra_fastq_ftp" / "main.nf").read_text()
+        projected_module = (projected_runtime / "modules" / "local" / "sra_fastq_ftp" / "main.nf").read_text()
+        projected_line = '    conda "${projectDir}/../../../../task-locks/conda_explicit_spec_osx_arm64_wget_1.20.3.txt"'
+        assert upstream_module.count('    conda "conda-forge::wget=1.20.1"') == 1
+        assert projected_module.count(projected_line) == 1
+        assert 'conda-forge::wget=1.20.1' not in projected_module
+        assert projected_module.replace(projected_line, '    conda "conda-forge::wget=1.20.1"') == upstream_module
+        assert 'wget -O reads.fastq.gz "$url"' in projected_module
+        assert lifecycle.sha256_file(lifecycle._validate_wget_task_lock(ROOT, dependencies)) == \
+            lifecycle._dependency_row(dependencies, "GNU-wget-lock")["expected_sha256"]
+
+        for count in (0, 2):
+            invalid_source = base / f"fetchngs-runtime-invalid-{count}"
+            shutil.copytree(fetchngs_source, invalid_source)
+            invalid_module = invalid_source / "modules" / "local" / "sra_fastq_ftp" / "main.nf"
+            text = invalid_module.read_text()
+            if count == 0:
+                text = text.replace('conda-forge::wget=1.20.1', 'conda-forge::wget=1.20.3')
+            else:
+                text += '\n    conda "conda-forge::wget=1.20.1"\n'
+            invalid_module.write_text(text)
+            expect_error(
+                lambda source=invalid_source, destination=base / f"fetchngs-runtime-invalid-output-{count}":
+                    lifecycle._copy_fetchngs_runtime(source, destination, dependencies),
+                "WGET_TASK_PROJECTION_INVALID",
+            )
 
     for invalid in ("relative.tar.gz", str(base), str(base / "missing.tar.gz")):
         try:

@@ -198,6 +198,41 @@ def _conda_lock_relative(dependencies: list[dict[str, str]]) -> pathlib.PurePosi
     return relative
 
 
+def _dependency_lock_relatives(dependencies: list[dict[str, str]]) -> list[pathlib.PurePosixPath]:
+    locks = set()
+    for row in dependencies:
+        value = row.get("lock_path", "")
+        if not value or value == "NONE":
+            continue
+        relative = ensure_relative(value)
+        if not relative.parts or relative.parts[0] != "config":
+            raise LifecycleError("DEPENDENCY_LOCK_PATH_INVALID", relative.as_posix())
+        locks.add(relative)
+    return sorted(locks, key=lambda item: item.as_posix())
+
+
+def _wget_task_lock_relative(dependencies: list[dict[str, str]]) -> pathlib.PurePosixPath:
+    wget = _dependency_row(dependencies, "GNU-wget")
+    lock_row = _dependency_row(dependencies, "GNU-wget-lock")
+    relative = ensure_relative(wget["lock_path"])
+    if (relative != ensure_relative(lock_row["lock_path"])
+            or relative.name != lock_row["source_reference"]):
+        raise LifecycleError("WGET_TASK_LOCK_INVALID", relative.as_posix())
+    return relative
+
+
+def _validate_wget_task_lock(root: pathlib.Path, dependencies: list[dict[str, str]]) -> pathlib.Path:
+    relative = _wget_task_lock_relative(dependencies)
+    lock = root / pathlib.Path(*relative.parts)
+    wget = _dependency_row(dependencies, "GNU-wget")
+    lock_row = _dependency_row(dependencies, "GNU-wget-lock")
+    if (not lock.is_file() or sha256_file(lock) != lock_row["expected_sha256"]
+            or lock.read_text(encoding="utf-8").splitlines().count(
+                f'{wget["source_url"]}#{wget["expected_sha256"]}') != 1):
+        raise LifecycleError("WGET_TASK_LOCK_INVALID", str(lock))
+    return lock
+
+
 def _framework_asset_path(assets: pathlib.Path, dependencies: list[dict[str, str]]) -> pathlib.Path:
     row = _dependency_row(dependencies, "Nextflow-framework")
     return assets / "nextflow-framework" / row["version"] / str(ensure_relative(row["source_reference"]))
@@ -347,7 +382,7 @@ FETCHNGS_RUNTIME_TOP_LEVEL = frozenset({
 })
 
 
-def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path) -> None:
+def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path, dependencies: list[dict[str, str]] | None = None) -> None:
     source_root = source.resolve()
 
     def ignore(path: str, names: list[str]) -> set[str]:
@@ -361,6 +396,22 @@ def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path) -> N
         }
 
     shutil.copytree(source_root, destination, symlinks=False, ignore=ignore)
+    if platform_label() != "darwin-arm64" or dependencies is None:
+        return
+    wget = _dependency_row(dependencies, "GNU-wget")
+    lock = _wget_task_lock_relative(dependencies)
+    if wget["version"] != "1.20.3" or lock.name != "conda_explicit_spec_osx_arm64_wget_1.20.3.txt":
+        raise LifecycleError("WGET_TASK_PROJECTION_INVALID", wget.get("version", ""))
+    module = destination / "modules" / "local" / "sra_fastq_ftp" / "main.nf"
+    original = module.read_text(encoding="utf-8")
+    expected = '    conda "conda-forge::wget=1.20.1"'
+    projected = f'    conda "${{projectDir}}/../../../../task-locks/{lock.name}"'
+    if original.count(expected) != 1 or original.count("conda-forge::wget=") != 1:
+        raise LifecycleError("WGET_TASK_PROJECTION_INVALID", str(module))
+    updated = original.replace(expected, projected)
+    if updated.count(projected) != 1 or updated.count(expected) != 0:
+        raise LifecycleError("WGET_TASK_PROJECTION_INVALID", str(module))
+    module.write_text(updated, encoding="utf-8", newline="\n")
 
 
 def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, lock: pathlib.Path, nextflow: pathlib.Path, nextflow_jar: pathlib.Path, fetchngs: pathlib.Path, r_library: pathlib.Path | None) -> None:
@@ -379,12 +430,19 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, 
     framework_path = _framework_asset_path(release / "config" / "toolchain_assets", dependencies)
     _copy_regular(source_root / f"SOP_GEO_002_v{version}.R", release / f"SOP_GEO_002_v{version}.R")
     _copy_regular(lock, release / pathlib.Path(*_conda_lock_relative(dependencies).parts))
+    for relative in _dependency_lock_relatives(dependencies):
+        target = release / pathlib.Path(*relative.parts)
+        if target.exists():
+            continue
+        _copy_regular(source_root / pathlib.Path(*relative.parts), target)
+    if platform_label() == "darwin-arm64":
+        _validate_wget_task_lock(release, dependencies)
     _copy_regular(nextflow, release / "config" / "toolchain_assets" / "nextflow")
     _copy_regular(nextflow_jar, framework_path)
     if fetchngs.is_dir():
         destination = release / "config" / "toolchain_assets" / "fetchngs"
         if platform_label() == "darwin-arm64":
-            _copy_fetchngs_runtime(fetchngs, destination)
+            _copy_fetchngs_runtime(fetchngs, destination, dependencies)
             commit = _dependency_row(dependencies, "fetchngs_commit")["version"]
             (destination / ".sop_geo_002_fetchngs_commit").write_text(commit + "\n", encoding="ascii")
         else:
@@ -592,7 +650,10 @@ def planned_toolchain_identity(release_root: pathlib.Path, dependencies: list[di
     lock = release_root / pathlib.Path(*_conda_lock_relative(dependencies).parts)
     payload = {
         "dependencies": sorted(dependencies, key=lambda row: row["component"]),
-        "lock_sha256": sha256_file(lock),
+        "dependency_lock_sha256": {
+            relative.as_posix(): sha256_file(release_root / pathlib.Path(*relative.parts))
+            for relative in _dependency_lock_relatives(dependencies)
+        },
         "nextflow_sha256": sha256_file(assets / "nextflow"),
         "nextflow_framework_sha256": sha256_file(_framework_asset_path(assets, dependencies)),
         "fetchngs_sha256": _content_tree_hash(assets / "fetchngs"),
@@ -620,6 +681,9 @@ def provision_toolchain(stage: pathlib.Path, release_root: pathlib.Path, depende
     completed = _run_bootstrap_create(bootstrap, bootstrap_root, package_cache, lock, target)
     if completed.returncode:
         raise LifecycleError("DEPENDENCY_PROVISION_FAILED", completed.stdout[-2000:])
+    if platform_label() == "darwin-arm64":
+        wget_lock = _validate_wget_task_lock(release_root, dependencies)
+        _copy_regular(wget_lock, target / "task-locks" / wget_lock.name)
     assets = release_root / "config" / "toolchain_assets"
     nextflow = assets / "nextflow"
     if not nextflow.is_file():

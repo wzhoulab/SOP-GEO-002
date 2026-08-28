@@ -39,6 +39,7 @@ class Runner:
         (root/"logs/download.command.json").write_text("[]\n"); (root/"reports/download.report.html").write_text("report\n")
         if self.codes[0]==0:
             target=outdir/"fastq"/self.source.name; target.parent.mkdir(parents=True); shutil.copy2(self.source,target)
+            versions=outdir/"pipeline_info/nf_core_fetchngs_software_mqc_versions.yml"; versions.parent.mkdir(); versions.write_text(f"SRA_FASTQ_FTP:\n  wget: {deliver.EXPECTED['wget']}\n")
             if self.after_full: self.after_full()
         return {"exit_code":self.codes.pop(0),"trace_path":root/"logs/download.trace.txt","nextflow_log":root/".nextflow.log",
                 "provenance":{"override_config_sha256":"x","workflow_path_sha256":"y","conda_launcher_shim":"shim","conda_launcher_python":"python"}}
@@ -293,6 +294,7 @@ with tempfile.TemporaryDirectory() as tmp:
             write_tsv(root / "logs/download.trace.txt", ["task_id", "hash", "native_id", "name", "status", "exit", "attempt"], [{"task_id": "1", "hash": "aa/bb", "native_id": "123", "name": "TASK (SRR2)", "status": "COMPLETED", "exit": "0", "attempt": "1"}])
             (root / "logs/download.command.json").write_text("[]\n"); (root / "reports/download.report.html").write_text("report\n")
             target = outdir / "fastq" / new_source.name; target.parent.mkdir(parents=True); shutil.copy2(new_source, target)
+            versions = outdir / "pipeline_info/nf_core_fetchngs_software_mqc_versions.yml"; versions.parent.mkdir(); versions.write_text(f"SRA_FASTQ_FTP:\n  wget: {deliver.EXPECTED['wget']}\n")
             return {"exit_code": 0, "trace_path": root / "logs/download.trace.txt", "nextflow_log": root / ".nextflow.log", "provenance": {"override_config_sha256": "x", "workflow_path_sha256": "y", "conda_launcher_shim": "shim", "conda_launcher_python": "python"}}
 
     context = deliver.Context("GSE1", current_identity, candidate, work, formal, base, base / "tools", metadata, True); context.formal_root = base / "formal"

@@ -287,6 +287,15 @@ with tempfile.TemporaryDirectory() as tmp:
     framework.parent.mkdir(parents=True); framework.write_text("framework fixture\n")
     bundled_pipeline=tool/"nxf-home/assets/nf-core/fetchngs"
     bundled_pipeline.mkdir(parents=True); (bundled_pipeline/"main.nf").write_text("workflow fixture\n")
+    wget_lock_name="conda_explicit_spec_osx_arm64_wget_1.20.3.txt"
+    wget_lock=tool/"task-locks"/wget_lock_name
+    wget_lock.parent.mkdir(parents=True)
+    shutil.copy2(ROOT/"config"/wget_lock_name,wget_lock)
+    projected_module=bundled_pipeline/"modules/local/sra_fastq_ftp/main.nf"
+    projected_module.parent.mkdir(parents=True)
+    projected_module.write_text(
+        f'process SRA_FASTQ_FTP {{\n    conda "${{projectDir}}/../../../../task-locks/{wget_lock_name}"\n}}\n'
+    )
     (bundled_pipeline/".sop_geo_002_fetchngs_commit").write_text("8ec2d934f9301c818d961b1e4fdf7fc79610bdc5\n")
     root=base/"validation"; root.mkdir(); fake=FakeCommandRunner(); runner=NextflowMetadataRunner(tool,fake)
     canonical_manifest = base / "config" / "product_dependencies.tsv"
@@ -308,6 +317,11 @@ with tempfile.TemporaryDirectory() as tmp:
         with mock.patch.object(metadata_validation, "load_dependency_expectations", lambda: load_dependency_expectations(base)):
             result=runner.run(execution,root/"preflight",root)
     observations,executables,workflow_env,provenance=runner.prepared
+    lock_observation=[row for row in observations if row["component"]=="wget_task_lock"]
+    assert len(lock_observation)==1
+    occurrence_lock=root/"task-locks"/wget_lock_name
+    assert occurrence_lock.is_file() and not occurrence_lock.is_relative_to(tool)
+    assert hashlib.sha256(occurrence_lock.read_bytes()).hexdigest()==lock_observation[0]["expected"]==lock_observation[0]["observed"]
     assert pathlib.Path(provenance["probe_path"].split(os.pathsep)[0]).resolve()==runtime.resolve()
     workflow_path=workflow_env["PATH"].split(os.pathsep)
     assert all(pathlib.Path(entry).resolve()!=runtime.resolve() for entry in workflow_path[1:] if entry)
@@ -398,6 +412,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "--skip_fastq_download" not in full_command and "-resume" not in full_command
     full_local_pipeline=full_root/"nxf-home/assets/nf-core/fetchngs"
     assert full_command[4]==str(full_local_pipeline.resolve()) and "-r" not in full_command
+    assert (full_root/"task-locks"/wget_lock_name).read_bytes()==wget_lock.read_bytes()
     full_config=pathlib.Path(full_command[2]).read_text()
     assert full_config == (full_attempt / "full_download_override.config").read_text()
     assert "withLabel: 'error_retry'" in full_config and "maxRetries = 0" in full_config

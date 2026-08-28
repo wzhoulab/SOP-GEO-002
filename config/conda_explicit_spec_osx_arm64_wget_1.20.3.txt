@@ -1,0 +1,13 @@
+# SOP-GEO-002 fetchngs wget task explicit lock
+# platform: osx-arm64
+# solver: conda 26.5.3 libmamba, conda-forge override channel
+@EXPLICIT
+https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.7.22-hbd8a1cb_0.conda#0a0544cf95f64394fe4959286f5c71f5444ad58feb0602e53becb27448d24da6
+https://conda.anaconda.org/conda-forge/osx-arm64/libiconv-1.18-he4c29f2_3.conda#689a14968267f2f97c07112fca5636e7d756036b9aee969911267c20bd3eea1f
+https://conda.anaconda.org/conda-forge/osx-arm64/libunistring-0.9.10-h3422bc3_0.tar.bz2#a1afe12ab199f82f339eae83405d293d197f2485d45346a709703bc7e8299949
+https://conda.anaconda.org/conda-forge/osx-arm64/libzlib-1.2.13-hfb2fe0b_6.conda#8b29a2386d99b8f58178951dcf19117b532cd9c4aa07623bf1667eae99755d32
+https://conda.anaconda.org/conda-forge/osx-arm64/libintl-0.25.1-h493aca8_0.conda#99d2cebcd8f84961b86784451b010f5f0a795ed1c08f1e7c76fbb3c22abf021a
+https://conda.anaconda.org/conda-forge/osx-arm64/openssl-3.6.4-h55eecbc_0.conda#f23239eacd75c4c50705e68fae1aa3292da473e6a3a4abe2330f1e6afa680704
+https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.2.13-hfb2fe0b_6.conda#c09c9cb6de86d87b9267a6331c74cc8fb05bae5ee7749070a5e8883c3eff5424
+https://conda.anaconda.org/conda-forge/osx-arm64/libidn2-2.3.8-ha90df94_1.conda#6d9d2db2c8a645f63073553e9497ea266507c940de42800f2f0faddbf00149cd
+https://conda.anaconda.org/conda-forge/osx-arm64/wget-1.20.3-h470526e_1.tar.bz2#8a9539b1f89faeb0c65ef7abda760e94fb4f494d49aa1cddc0b2e6fa331b5492

@@ -43,28 +43,38 @@ def _dependency_manifest_path(root=None):
     return candidate
 
 
-def load_dependency_expectations(root=None):
-    """Load runtime pins from the single product-owned dependency record."""
+def _product_platform():
+    machine = platform.machine().lower()
+    if sys.platform.startswith("linux") and machine in {"x86_64", "amd64"}:
+        return "linux-x86_64"
+    if sys.platform == "darwin" and machine in {"arm64", "aarch64"}:
+        return "darwin-arm64"
+    return f"unsupported-{sys.platform}-{machine}"
+
+
+def load_dependency_records(root=None):
+    """Load this host's rows from the single product-owned dependency record."""
     path = _dependency_manifest_path(root)
     if not path.is_file():
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_MISSING")
     with path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter="\t"))
-    machine = platform.machine().lower()
-    if sys.platform.startswith("linux") and machine in {"x86_64", "amd64"}:
-        current_platform = "linux-x86_64"
-    elif sys.platform == "darwin" and machine in {"arm64", "aarch64"}:
-        current_platform = "darwin-arm64"
-    else:
-        current_platform = f"unsupported-{sys.platform}-{machine}"
-    rows = [row for row in rows if row.get("platform") == current_platform]
+    rows = [row for row in rows if row.get("platform") == _product_platform()]
+    if len({row.get("component", "") for row in rows}) != len(rows):
+        raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_DUPLICATE_COMPONENT")
+    return rows
+
+
+def load_dependency_expectations(root=None):
+    """Load runtime pins from the single product-owned dependency record."""
+    rows = load_dependency_records(root)
     values = {}
-    component_keys = {"R": "r", "GEOquery": "geoquery", "Biobase": "biobase", "Python": "python", "Java": "java", "Conda": "conda", "Nextflow": "nextflow", "fetchngs": "fetchngs", "GNU-coreutils": "coreutils", "fetchngs_commit": "fetchngs_commit"}
+    component_keys = {"R": "r", "GEOquery": "geoquery", "Biobase": "biobase", "Python": "python", "Java": "java", "Conda": "conda", "Nextflow": "nextflow", "fetchngs": "fetchngs", "GNU-coreutils": "coreutils", "GNU-wget": "wget", "fetchngs_commit": "fetchngs_commit"}
     for row in rows:
         component = row.get("component", "")
         if component in component_keys:
             values[component_keys[component]] = row.get("version", "")
-    required = {"nextflow", "java", "conda", "python", "r", "geoquery", "biobase", "coreutils", "fetchngs", "fetchngs_commit"}
+    required = {"nextflow", "java", "conda", "python", "r", "geoquery", "biobase", "coreutils", "wget", "fetchngs", "fetchngs_commit"}
     if set(values) != required or any(not values[key] for key in required):
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_INCOMPLETE")
     return values
@@ -467,6 +477,21 @@ def validate_retries_count(log_path):
     return 0
 
 
+def validate_wget_runtime_version(root):
+    expected = EXPECTED["wget"]
+    evidence = []
+    for path in sorted(pathlib.Path(root).rglob("*.yml")):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if re.search(rf"(?m)^\s*wget:\s*['\"]?{re.escape(expected)}['\"]?\s*$", text):
+            evidence.append(path)
+    if not evidence:
+        raise TechnicalFailure(["WGET_TASK_VERSION_MISMATCH"])
+    return evidence
+
+
 class FetchngsRuntimeRunner:
     """Shared sanitized runtime preparation for metadata and full fetchngs runs."""
     def __init__(self,tool_root,command_runner=None):
@@ -550,6 +575,35 @@ class FetchngsRuntimeRunner:
             run_asset.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(bundled_asset, run_asset, symlinks=False)
         observations,executables=probe_runtime(SimpleNamespace(tool_root=self.tool_root,work=root),self.command_runner,env)
+        if _product_platform() == "darwin-arm64":
+            records = {row["component"]: row for row in load_dependency_records()}
+            wget = records.get("GNU-wget", {})
+            wget_lock = records.get("GNU-wget-lock", {})
+            lock_name = pathlib.PurePosixPath(wget.get("lock_path", "")).name
+            source_lock = self.tool_root / "task-locks" / lock_name
+            expected_lock_hash = wget_lock.get("expected_sha256", "")
+            expected_package = f'{wget.get("source_url", "")}#{wget.get("expected_sha256", "")}'
+            projected_line = f'    conda "${{projectDir}}/../../../../task-locks/{lock_name}"'
+            module = run_asset / "modules" / "local" / "sra_fastq_ftp" / "main.nf"
+            try:
+                lock_lines = source_lock.read_text(encoding="utf-8").splitlines()
+                module_text = module.read_text(encoding="utf-8")
+            except OSError as error:
+                raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"]) from error
+            package_lines = [line for line in lock_lines if line and not line.startswith("#") and line != "@EXPLICIT"]
+            if (wget.get("version") != "1.20.3" or not re.fullmatch(r"[0-9a-f]{64}", expected_lock_hash)
+                    or file_hash(source_lock) != expected_lock_hash or lock_lines.count(expected_package) != 1
+                    or len(package_lines) != 9 or any(not re.fullmatch(r"https://[^#]+#[0-9a-f]{64}", line) for line in package_lines)
+                    or any("/linux-" in line for line in package_lines) or module_text.count(projected_line) != 1):
+                raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
+            run_lock = root / "task-locks" / lock_name
+            run_lock.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source_lock, run_lock)
+            if file_hash(run_lock) != expected_lock_hash:
+                raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
+            observations.append({"schema_version":SCHEMA,"component":"wget_task_lock","expected":expected_lock_hash,
+                                 "observed":file_hash(run_lock),"executable_path":str(run_lock),"probe_exit_code":0,
+                                 "sanitized_raw_evidence":f'{wget.get("source_reference", "")};packages={len(package_lines)}'})
         workflow_env,provenance=self._prepare_workflow_environment(root,env,executables)
         python_rows=[row for row in observations if row.get("component")=="python"]
         if len(python_rows)!=1 or pathlib.Path(python_rows[0]["executable_path"]).resolve()!=pathlib.Path(executables["python"]).resolve():
@@ -1071,6 +1125,7 @@ class DeliveryController:
                 ctx.observations.append({"schema_version":SCHEMA,"component":component,"expected":value,"observed":value,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":value})
             if code: ctx.stages["download_state"]=FAILURE; raise TechnicalFailure(["FETCHNGS_EXIT_NONZERO"])
             validate_zero_retry_trace(result["trace_path"]); validate_retries_count(result["nextflow_log"])
+            validate_wget_runtime_version(full)
             full_resolved,_=parse_resolved_sets(full); set_mismatch("FULL_RUN",execution_srrs,full_resolved); ctx.full_resolved=full_resolved; ctx.stages["download_state"]=SUCCESS
             write_workflow_checkpoint(ctx, "QUALIFICATION_IN_PROGRESS", top=STOPPED)
             emit_stage("Artifact qualification and reconciliation")
