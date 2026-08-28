@@ -471,10 +471,10 @@ class FetchngsRuntimeRunner:
             target=pathlib.Path(executables[name]).resolve(strict=True)
             link=host_bin/name
             if link.exists() or link.is_symlink():
-                if link.resolve() != target:
+                if not link.is_file() or link.is_symlink() or file_hash(link) != file_hash(target):
                     raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
             else:
-                temporary=host_bin/(name+".tmp"); temporary.symlink_to(target); temporary.replace(link)
+                temporary=host_bin/(name+".tmp"); shutil.copy2(target,temporary); temporary.replace(link)
             links[name]={"resolved_target":target.as_posix(),"target_sha256":file_hash(target)}
         if sorted(path.name for path in host_bin.iterdir()) != ["conda","date","java"]:
             raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
@@ -483,10 +483,11 @@ class FetchngsRuntimeRunner:
         launcher_bin=pathlib.Path(root)/"conda-launcher-bin"; launcher_bin.mkdir(parents=True, exist_ok=True)
         launcher_python=launcher_bin/"python"
         if launcher_python.exists() or launcher_python.is_symlink():
-            if launcher_python.resolve() != pathlib.Path(executables["python"]).resolve():
+            if (not launcher_python.is_file() or launcher_python.is_symlink()
+                    or file_hash(launcher_python) != file_hash(pathlib.Path(executables["python"]))):
                 raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
         else:
-            launcher_python.symlink_to(pathlib.Path(executables["python"]))
+            shutil.copy2(pathlib.Path(executables["python"]),launcher_python)
         if sorted(path.name for path in launcher_bin.iterdir()) != ["python"]:
             raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
         inherited_prefix=probe_env.get("CONDA_PREFIX","")

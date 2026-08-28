@@ -330,12 +330,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sorted(path.name for path in host.iterdir())==["conda","date","java"]
     assert not any((host/name).exists() for name in ("python","python3","pip"))
     for name in ("java","conda","date"):
-        assert (host/name).is_symlink() and (host/name).resolve()==(runtime/name).resolve()
+        assert (host/name).is_file() and not (host/name).is_symlink()
+        assert hashlib.sha256((host/name).read_bytes()).hexdigest()==hashlib.sha256((runtime/name).read_bytes()).hexdigest()
         assert provenance["host_runtime_links"][name]["target_sha256"]==hashlib.sha256((runtime/name).read_bytes()).hexdigest()
     launcher_bin=root/"conda-launcher-bin"
     assert workflow_path[1]==str(launcher_bin)
     assert sorted(path.name for path in launcher_bin.iterdir())==["python"]
-    assert (launcher_bin/"python").is_symlink() and (launcher_bin/"python").resolve()==pathlib.Path(sys.executable).resolve()
+    assert (launcher_bin/"python").is_file() and not (launcher_bin/"python").is_symlink()
+    assert hashlib.sha256((launcher_bin/"python").read_bytes()).hexdigest()==hashlib.sha256(pathlib.Path(sys.executable).read_bytes()).hexdigest()
     python_observation=[row for row in observations if row["component"]=="python"][0]
     assert provenance["conda_launcher_shim"]==str(launcher_bin/"python")
     assert provenance["conda_launcher_purpose"]=="PINNED_CONDA_CLI_INTERPRETER"
