@@ -334,6 +334,10 @@ main <- function() {
     return(130L)
   }
   handoff <- create_proceed_handoff(paths, gse)
+  # Proceed ends the preauthorization cleanup boundary.  Any later failure is
+  # retained at this exact occurrence root for diagnosis; only a validated
+  # checkpoint makes it resumable.
+  preauthorization_cleanup <- FALSE
 
   deliver <- file.path(project_root, "python", "deliver.py")
   delivery_args <- c(shQuote(deliver), "--gse", gse, "--identity-dir", shQuote(identity_out), "--metadata-validation-dir", shQuote(validation_root), "--proceed-handoff", shQuote(handoff), "--candidate", shQuote(paths$candidate), "--work", shQuote(paths$work), "--formal", shQuote(formal), "--project-root", shQuote(project_root))

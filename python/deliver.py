@@ -168,6 +168,13 @@ def file_hash(path, algorithm="sha256"):
     return digest.hexdigest()
 
 
+def tree_file_bytes(root):
+    root=pathlib.Path(root)
+    if not root.is_dir() or root.is_symlink():
+        return 0
+    return sum(path.stat().st_size for path in root.rglob("*") if path.is_file() and not path.is_symlink())
+
+
 def write_execution_checksum(path):
     path = pathlib.Path(path)
     digest = file_hash(path)
@@ -1000,9 +1007,11 @@ class DeliveryController:
             control_observations=[]
             for component,expected,observed in (("profile","conda","conda"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("physical_execution_input_sha256",ctx.physical_execution_input_hash,ctx.physical_execution_input_hash),("physical_execution_mode",ctx.physical_execution_mode,ctx.physical_execution_mode),("physical_execution_input_file",ctx.execution_input_path.name,ctx.execution_input_path.name),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
-            for component,value in (("safety_limit_bytes",PHASE_II_MAX_BYTES),("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_free_bytes",free),("required_free_bytes",3*expected_bytes+20*1024**3)):
+            runtime_estimate_bytes=tree_file_bytes(ctx.metadata)
+            required_free_bytes=3*expected_bytes+runtime_estimate_bytes
+            for component,value in (("safety_limit_bytes",PHASE_II_MAX_BYTES),("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_runtime_footprint_bytes",runtime_estimate_bytes),("preflight_free_bytes",free),("required_free_bytes",required_free_bytes)):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":str(value),"observed":str(value),"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":str(value)})
-            if expected_bytes>PHASE_II_MAX_BYTES or free<3*expected_bytes+20*1024**3: raise TechnicalFailure(["DISK_GATE_FAILED"])
+            if expected_bytes>PHASE_II_MAX_BYTES or free<required_free_bytes: raise TechnicalFailure(["DISK_GATE_FAILED"])
             write_workflow_checkpoint(ctx, "ACQUISITION_PREFLIGHT_PASSED", top=STOPPED)
             result = None; code = 1; run_root = None
             ctx.observations = (runner.probe(runtime_root) if hasattr(runner, "probe") else []) + control_observations
@@ -1258,7 +1267,7 @@ class DeliveryController:
                 runner = self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
                 ctx.stages.update({"preflight_state": SUCCESS, "authorization_state": SUCCESS})
                 expected_bytes = sum(int(item.get("expected_bytes", 0) or 0) for item in facts)
-                if expected_bytes > PHASE_II_MAX_BYTES or shutil.disk_usage(paths["work"]).free < 3 * expected_bytes + 20 * 1024**3:
+                if expected_bytes > PHASE_II_MAX_BYTES or shutil.disk_usage(paths["work"]).free < 3 * expected_bytes:
                     raise TechnicalFailure(["DISK_GATE_FAILED"])
                 if ctx.runtime_root is None: raise TechnicalFailure(["RECOVERY_RUNTIME_ROOT_INVALID"])
                 ctx.runtime_root.mkdir(parents=True, exist_ok=True)

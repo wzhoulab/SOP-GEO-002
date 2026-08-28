@@ -415,3 +415,10 @@ with tempfile.TemporaryDirectory() as temporary:
     assert deliver.validate_recovery_manifest(context.candidate, base, "GSE1")["row"]["original_acquisition_authorization"] == "TRUE"
 
 print("PASS: delivery controller fault injection, typed states, provenance, and publication ordering")
+# Disk estimation is derived from the actual preflight footprint rather than a
+# fixed platform-wide reserve.
+with tempfile.TemporaryDirectory() as temporary:
+    footprint=pathlib.Path(temporary); (footprint/"nested").mkdir()
+    (footprint/"a").write_bytes(b"123"); (footprint/"nested/b").write_bytes(b"4567")
+    assert deliver.tree_file_bytes(footprint)==7
+assert "20*1024**3" not in (ROOT/"python/deliver.py").read_text().replace(" ","")

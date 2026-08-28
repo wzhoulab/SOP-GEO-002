@@ -139,7 +139,12 @@ writeLines(c(
   "    mkdir -p \"$validation\"",
   "    printf 'expected_bytes\\n' > \"$validation/expected_artifacts.tsv\"",
   "    exit 0;;",
-  "  *deliver.py*) exit 0;;",
+  "  *deliver.py*)",
+  "    if [ \"${SOP_GEO_002_TEST_MODE:-}\" = \"delivery-failure\" ]; then exit 1; fi",
+  "    candidate= formal=",
+  "    while [ \"$#\" -gt 0 ]; do case \"$1\" in --candidate) candidate=\"$2\"; shift 2;; --formal) formal=\"$2\"; shift 2;; *) shift;; esac; done",
+  "    mv \"$candidate\" \"$formal\"",
+  "    exit 0;;",
   "  *) exit 0;;",
   "esac"
 ), fake_python)
@@ -197,6 +202,13 @@ unlink(log, force = TRUE)
 proceed <- run_launcher(home, "All\nProceed\n")
 proceed_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
 stopifnot(proceed$status == 0L, any(grepl("deliver.py", proceed_calls)), any(grepl("--proceed-handoff", proceed_calls)), !any(grepl("--authorized-download", proceed_calls)), no_invocation_roots())
+unlink(file.path(formal_parent, "GSE1"), recursive = TRUE, force = TRUE)
+unlink(log, force = TRUE)
+post_proceed_failure <- run_launcher(home, "All\nP\n", "delivery-failure")
+post_proceed_calls <- if (file.exists(log)) readLines(log, warn = FALSE) else character()
+retained <- list.files(formal_parent, all.files = TRUE, full.names = TRUE, pattern = "^\\.GSE1\\.candidate\\.")
+stopifnot(post_proceed_failure$status != 0L, any(grepl("deliver.py", post_proceed_calls)), length(retained) == 1L, dir.exists(file.path(retained, "work")))
+unlink(retained, recursive = TRUE, force = TRUE)
 unlink(fixture_project, recursive = TRUE, force = TRUE)
 
 result_root <- tempfile("sopgeo-v07-result-"); dir.create(file.path(result_root, "09_manifest"), recursive = TRUE)
