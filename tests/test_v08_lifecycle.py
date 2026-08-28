@@ -74,6 +74,9 @@ def fake_provisioner(stage, release, dependencies):
     provision_count += 1
     rscript_fixture = """#!/bin/sh
 set -eu
+[ "$R_LIBS" = "$SOP_GEO_002_TOOL_ROOT/lib/R/library" ]
+[ "$R_LIBS_USER" = "$SOP_GEO_002_TOOL_ROOT/lib/R/library" ]
+[ "$R_LIBS_SITE" = "$SOP_GEO_002_TOOL_ROOT/lib/R/library" ]
 PYTHONPATH="$SOP_GEO_002_ROOT/python" exec "$SOP_GEO_002_PYTHON" -c 'import os; assert os.environ.get("PYTHONDONTWRITEBYTECODE") == "1"; import bytecode_probe'
 """
     write_file(stage / "bin/Rscript", rscript_fixture, 0o755)
@@ -384,6 +387,28 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
         )
     finally:
         lifecycle.RELEASE_DOCUMENTS = original_documents
+
+    fetchngs_source = base / "fetchngs-runtime-source"
+    write_file(fetchngs_source / "main.nf", "workflow runtime\n")
+    write_file(fetchngs_source / "nextflow.config", "manifest.version = '1.12.0'\n")
+    write_file(fetchngs_source / "LICENSE", "license\n")
+    write_file(fetchngs_source / "modules" / "runtime" / "main.nf", "process runtime {}\n")
+    write_file(fetchngs_source / "modules" / "runtime" / "README.md", "development docs\n")
+    write_file(fetchngs_source / "modules" / "runtime" / "tests" / "main.nf.test", "development test\n")
+    write_file(fetchngs_source / ".gitignore", "work/\n")
+    write_file(fetchngs_source / ".github" / "workflows" / "test.yml", "development workflow\n")
+    write_file(fetchngs_source / "README.md", "development docs\n")
+    fetchngs_runtime = base / "fetchngs-runtime-payload"
+    lifecycle._copy_fetchngs_runtime(fetchngs_source, fetchngs_runtime)
+    assert (fetchngs_runtime / "main.nf").is_file()
+    assert (fetchngs_runtime / "nextflow.config").is_file()
+    assert (fetchngs_runtime / "LICENSE").is_file()
+    assert (fetchngs_runtime / "modules" / "runtime" / "main.nf").is_file()
+    assert not (fetchngs_runtime / "modules" / "runtime" / "README.md").exists()
+    assert not (fetchngs_runtime / "modules" / "runtime" / "tests").exists()
+    assert not (fetchngs_runtime / ".gitignore").exists()
+    assert not (fetchngs_runtime / ".github").exists()
+    assert not (fetchngs_runtime / "README.md").exists()
 
     for invalid in ("relative.tar.gz", str(base), str(base / "missing.tar.gz")):
         try:

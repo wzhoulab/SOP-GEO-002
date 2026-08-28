@@ -341,6 +341,28 @@ def _find_external_nextflow_jar() -> pathlib.Path | None:
     return matches[0] if matches else None
 
 
+FETCHNGS_RUNTIME_TOP_LEVEL = frozenset({
+    "LICENSE", "assets", "bin", "conf", "main.nf", "modules", "modules.json",
+    "nextflow.config", "nextflow_schema.json", "subworkflows", "workflows",
+})
+
+
+def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path) -> None:
+    source_root = source.resolve()
+
+    def ignore(path: str, names: list[str]) -> set[str]:
+        if pathlib.Path(path).resolve() == source_root:
+            return {name for name in names if name not in FETCHNGS_RUNTIME_TOP_LEVEL}
+        return {
+            name for name in names
+            if name in {"tests", "docs", ".github", ".devcontainer"}
+            or name.startswith(".git")
+            or name.endswith((".md", ".nf.test", ".nf.test.snap"))
+        }
+
+    shutil.copytree(source_root, destination, symlinks=False, ignore=ignore)
+
+
 def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, lock: pathlib.Path, nextflow: pathlib.Path, nextflow_jar: pathlib.Path, fetchngs: pathlib.Path, r_library: pathlib.Path | None) -> None:
     release = stage / "release" / version
     release.mkdir(parents=True)
@@ -362,7 +384,7 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, 
     if fetchngs.is_dir():
         destination = release / "config" / "toolchain_assets" / "fetchngs"
         if platform_label() == "darwin-arm64":
-            shutil.copytree(fetchngs, destination, symlinks=False, ignore=shutil.ignore_patterns(".git"))
+            _copy_fetchngs_runtime(fetchngs, destination)
             commit = _dependency_row(dependencies, "fetchngs_commit")["version"]
             (destination / ".sop_geo_002_fetchngs_commit").write_text(commit + "\n", encoding="ascii")
         else:
@@ -545,6 +567,10 @@ def _runtime_probe(target: pathlib.Path, dependencies: list[dict[str, str]]) -> 
     env["JAVA_HOME"] = str(_java_home(target))
     env["NXF_HOME"] = str(target / "nxf-home")
     env["NXF_VER"] = expected.get("Nextflow", "")
+    r_library = str(target / "lib" / "R" / "library")
+    env["R_LIBS"] = r_library
+    env["R_LIBS_USER"] = r_library
+    env["R_LIBS_SITE"] = r_library
 
     def probe(name: str, command: list[pathlib.Path | str], pattern: str) -> None:
         result = subprocess.run([str(value) for value in command], cwd=str(target), env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)

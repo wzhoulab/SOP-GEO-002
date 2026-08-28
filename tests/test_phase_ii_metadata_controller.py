@@ -20,12 +20,13 @@ def write_tsv(path, fields, rows):
         writer.writeheader(); writer.writerows(rows)
 
 
-def identity(root, branches=None):
+def identity(root, branches=None, source_branches=None):
     root.mkdir(); source = root / "source"; source.mkdir()
     branches = branches or [(1,"GSM1","SRX1"),(2,"GSM1","SRX1")]
+    source_branches = source_branches or branches
     ena = source / "ena.tsv"
     records = []
-    for number,gsm,srx in branches:
+    for number,gsm,srx in source_branches:
         records.append({"run_accession":f"SRR{number}","experiment_accession":srx,"library_layout":"SINGLE",
                         "fastq_ftp":f"ftp.sra.ebi.ac.uk/vol1/SRR{number}.fastq.gz","fastq_md5":str(number)*32,
                         "fastq_bytes":str(number*100)})
@@ -99,8 +100,8 @@ class PreflightRunner:
         return {"exit_code":0,"start_utc":"s","end_utc":"e","command":["nextflow","--skip_fastq_download"],"observations":[],"trace_path":trace}
 
 
-def run_case(runs=(1,2), mutation=None, failure=None, corrupt_source=False, existing_root=False, branches=None, trace_mode="single"):
-    holder=tempfile.TemporaryDirectory(); base=pathlib.Path(holder.name); ident=base/"identity"; ena=identity(ident,branches)
+def run_case(runs=(1,2), mutation=None, failure=None, corrupt_source=False, existing_root=False, branches=None, source_branches=None, trace_mode="single"):
+    holder=tempfile.TemporaryDirectory(); base=pathlib.Path(holder.name); ident=base/"identity"; ena=identity(ident,branches,source_branches)
     if corrupt_source: ena.write_text(ena.read_text()+"corrupt")
     validation=base/"validation"
     if existing_root:
@@ -133,6 +134,17 @@ audit=list(csv.DictReader((root/"topology_audit.tsv").open(),delimiter="\t")); a
 assert audit[0]["source_remote_basenames"]==audit[0]["fetchngs_remote_basenames"]=="SRR1.fastq.gz"
 assert audit[0]["fetchngs_local_basenames"]=="SRX1_SRR1.fastq.gz"
 assert not (root/"formal").exists(); h.cleanup()
+
+# Independent GSE-level source evidence may include unselected sibling GSMs.
+# Only the already-approved SRR authority participates in the selected-scope
+# physical-fact comparison.
+h,root,state,pre,download=run_case(
+    branches=[(1,"GSM1","SRX1"),(2,"GSM1","SRX1")],
+    source_branches=[(1,"GSM1","SRX1"),(2,"GSM1","SRX1"),(3,"GSM2","SRX2"),(4,"GSM2","SRX2")],
+)
+assert state=="PASS" and pre.calls==1 and download.calls==0
+assert {row["srr_accession"] for row in csv.DictReader((root/"topology_audit.tsv").open(),delimiter="\t")}=={"SRR1","SRR2"}
+h.cleanup()
 
 # Metadata-only fetchngs rows retain remote URLs in fastq_1/fastq_2.  Recover
 # the independent local basename from the pinned meta.id rule without treating
@@ -273,6 +285,9 @@ with tempfile.TemporaryDirectory() as tmp:
         path.write_text(""); path.chmod(0o755)
     framework=tool/"nxf-home/framework/25.10.7/nextflow-25.10.7-one.jar"
     framework.parent.mkdir(parents=True); framework.write_text("framework fixture\n")
+    bundled_pipeline=tool/"nxf-home/assets/nf-core/fetchngs"
+    bundled_pipeline.mkdir(parents=True); (bundled_pipeline/"main.nf").write_text("workflow fixture\n")
+    (bundled_pipeline/".sop_geo_002_fetchngs_commit").write_text("8ec2d934f9301c818d961b1e4fdf7fc79610bdc5\n")
     root=base/"validation"; root.mkdir(); fake=FakeCommandRunner(); runner=NextflowMetadataRunner(tool,fake)
     canonical_manifest = base / "config" / "product_dependencies.tsv"
     canonical_manifest.parent.mkdir()
@@ -306,8 +321,10 @@ with tempfile.TemporaryDirectory() as tmp:
         "CONDA_SHLVL":"2"}
     assert not any(key in workflow_env for key in ("CONDA_PREFIX","CONDA_DEFAULT_ENV","CONDA_PROMPT_MODIFIER",
                                                    "CONDA_SHLVL","CONDA_PREFIX_1"))
-    for key in ("CONDA_EXE","CONDA_PYTHON_EXE","_CE_CONDA","_CE_M","CONDARC","NXF_CONDA_CACHEDIR"):
+    for key in ("CONDA_EXE","CONDA_PYTHON_EXE","_CE_CONDA","_CE_M","CONDARC","NXF_CONDA_CACHEDIR","CONDA_PKGS_DIRS"):
         assert workflow_env[key]
+    assert workflow_env["CONDA_PKGS_DIRS"]==str(root/"conda-pkgs")
+    assert not pathlib.Path(workflow_env["CONDA_PKGS_DIRS"]).is_relative_to(tool)
     host=root/"host-runtime-bin"
     assert workflow_path[0]==str(host)
     assert sorted(path.name for path in host.iterdir())==["conda","date","java"]
@@ -332,8 +349,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert pathlib.Path(shutil.which("python",path=simulated_path)).resolve()==task_python.resolve()
     command=result["command"]
     assert command[1]=="-c" and command[3]=="run"
+    local_pipeline=root/"nxf-home/assets/nf-core/fetchngs"
+    assert "--skip_fastq_download" in command and command[4]==str(local_pipeline)
+    assert "-r" not in command and command.count(str(local_pipeline))==1
+    assert runner.pipeline_arguments(root)==[str(local_pipeline)]
+    marker=local_pipeline/".sop_geo_002_fetchngs_commit"; marker.unlink()
     canonical_fetchngs = load_dependency_expectations(base)["fetchngs"]
-    assert "--skip_fastq_download" in command and command[command.index("-r")+1]==canonical_fetchngs
+    assert runner.pipeline_arguments(root)==["nf-core/fetchngs","-r",canonical_fetchngs]
+    marker.write_text("wrong-commit\n")
+    try:
+        runner.pipeline_arguments(root)
+        raise AssertionError("mismatched fetchngs marker was accepted")
+    except TechnicalFailure as error:
+        assert error.reasons==["FETCHNGS_REVISION_MISMATCH"]
     assert metadata_validation.canonical_fetchngs_version.__name__ == "canonical_fetchngs_version"
     assert "1.12.0" not in (ROOT / "python" / "validate_phase_ii_metadata.py").read_text(encoding="utf-8")
     assert projection.read_text(encoding="utf-8").splitlines()[-1].endswith("9.99.9")
@@ -366,7 +394,8 @@ with tempfile.TemporaryDirectory() as tmp:
     full_command=full_result["command"]
     assert full_command[1]=="-c" and full_command[3]=="run"
     assert "--skip_fastq_download" not in full_command and "-resume" not in full_command
-    assert full_command[full_command.index("-r")+1]=="1.12.0"
+    full_local_pipeline=full_root/"nxf-home/assets/nf-core/fetchngs"
+    assert full_command[4]==str(full_local_pipeline) and "-r" not in full_command
     full_config=pathlib.Path(full_command[2]).read_text()
     assert "withLabel: 'error_retry'" in full_config and "maxRetries = 0" in full_config
     assert "attempt" in full_config and len(fake.run_calls)==3

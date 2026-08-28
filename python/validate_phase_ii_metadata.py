@@ -111,8 +111,8 @@ class NextflowMetadataRunner(FetchngsRuntimeRunner):
         override, override_sha256 = write_override_config(root, self.tool_root)
         provenance.update({"override_config":str(override), "override_config_sha256":override_sha256,
                            "retry_policy":"NO_AUTOMATIC_RETRY", "expected_max_retries":"0"})
-        fetchngs_version = canonical_fetchngs_version()
-        command = [str(executables["nextflow"]), "-c", str(override), "run", "nf-core/fetchngs", "-r", fetchngs_version,
+        canonical_fetchngs_version()
+        command = [str(executables["nextflow"]), "-c", str(override), "run", *self.pipeline_arguments(root),
                    "-profile", "conda", "--input", str(execution_input), "--outdir", str(outdir),
                    "--skip_fastq_download", "--download_method", "ftp", "--max_memory", "12.GB",
                    "-work-dir", str(work), "-with-trace", str(logs / "preflight.trace.txt"),
@@ -148,6 +148,8 @@ class MetadataValidationController:
         try:
             approved = validate_approved(identity_dir)
             source_facts, evidence_rows = parse_ena_source_facts(identity_dir)
+            approved_srrs = set(approved["srrs"])
+            source_facts = [row for row in source_facts if row.get("srr") in approved_srrs]
             execution_input = root / "execution_input.csv"
             input_hash = write_execution_input(execution_input, approved)
             observations = self.preflight_runner.probe(root)

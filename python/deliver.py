@@ -518,6 +518,7 @@ class FetchngsRuntimeRunner:
         self.occurrence_root = root.resolve()
         env=os.environ.copy(); env["PATH"]=str(runtime_bin)+os.pathsep+env["PATH"]
         env["NXF_HOME"]=str(root/"nxf-home"); env["NXF_CONDA_CACHEDIR"]=str(root/"conda-cache")
+        env["CONDA_PKGS_DIRS"]=str(root/"conda-pkgs")
         env["NXF_VER"]=EXPECTED["nextflow"]; env.pop("NXF_SYNTAX_PARSER",None)
         env["JAVA_HOME"]=str(java_home(self.tool_root))
         condarc=root/"condarc"; condarc.write_text("channels:\n  - conda-forge\n  - bioconda\n  - defaults\nchannel_priority: flexible\n")
@@ -548,6 +549,19 @@ class FetchngsRuntimeRunner:
         if self.prepared is None: raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])
         return self.command_runner.run(command,self.prepared[2],pathlib.Path(validation_root),stdout_path,stderr_path)
 
+    def pipeline_arguments(self, validation_root):
+        asset=pathlib.Path(validation_root)/"nxf-home/assets/nf-core/fetchngs"
+        marker=asset/".sop_geo_002_fetchngs_commit"
+        if marker.is_file():
+            try:
+                commit=marker.read_text(encoding="ascii").strip()
+            except OSError as error:
+                raise TechnicalFailure(["FETCHNGS_REVISION_MISMATCH"]) from error
+            if commit != EXPECTED["fetchngs_commit"]:
+                raise TechnicalFailure(["FETCHNGS_REVISION_MISMATCH"])
+            return [str(asset)]
+        return ["nf-core/fetchngs","-r",EXPECTED["fetchngs"]]
+
     def run_full(self,execution_input,outdir,validation_root):
         if self.prepared is None: raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])
         observations,executables,_,provenance=self.prepared; root=pathlib.Path(validation_root)
@@ -555,12 +569,7 @@ class FetchngsRuntimeRunner:
         override,override_hash=write_full_override_config(root)
         provenance.update({"override_config":str(override),"override_config_sha256":override_hash,
                            "retry_policy":"NO_AUTOMATIC_RETRY","expected_max_retries":"0"})
-        asset=root/"nxf-home/assets/nf-core/fetchngs"
-        if (asset/".sop_geo_002_fetchngs_commit").is_file():
-            pipeline_arguments=[str(asset)]
-        else:
-            pipeline_arguments=["nf-core/fetchngs","-r",EXPECTED["fetchngs"]]
-        command=[str(executables["nextflow"]),"-c",str(override),"run",*pipeline_arguments,
+        command=[str(executables["nextflow"]),"-c",str(override),"run",*self.pipeline_arguments(root),
                  "-profile","conda","--input",str(execution_input),"--outdir",str(outdir),
                  "--download_method","ftp","--max_memory","12.GB","-work-dir",str(work),
                  "-with-trace",str(logs/"download.trace.txt"),"-with-report",str(reports/"download.report.html"),
