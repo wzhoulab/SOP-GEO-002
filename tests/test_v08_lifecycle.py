@@ -119,6 +119,11 @@ def archive_members(archive, members):
 
 with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     base = pathlib.Path(temporary)
+    installed_wrapper = (ROOT / "bin" / "SOP-GEO-002").read_text(encoding="utf-8")
+    bytecode_guard = installed_wrapper.index("export PYTHONDONTWRITEBYTECODE=1")
+    assert installed_wrapper.count("export PYTHONDONTWRITEBYTECODE=1") == 1
+    assert bytecode_guard < installed_wrapper.index('if [ "${1-}" = "--uninstall" ]')
+    assert bytecode_guard < installed_wrapper.index('if [ "${1-}" = "--upgrade" ]')
     assert len(lifecycle.epoch_millis()) == 13 and lifecycle.epoch_millis().isdigit()
     original_platform = lifecycle.sys.platform
     lifecycle.sys.platform = "darwin"

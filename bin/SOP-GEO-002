@@ -95,6 +95,11 @@ if [ "${1-}" = "--version" ]; then
   exit 0
 fi
 
+# Lifecycle commands start the managed Python before the routine environment
+# below is reached.  Prevent that interpreter from mutating its own installed
+# tree with bytecode before manifest validation can run.
+export PYTHONDONTWRITEBYTECODE=1
+
 if [ "${1-}" = "--uninstall" ]; then
   if [ ! -f "$PRODUCT_ROOT/lifecycle.py" ]; then
     printf '%s\n' "$PRODUCT: already uninstalled"
@@ -130,7 +135,6 @@ export SOP_GEO_002_ROOT="$release_dir"
 export SOP_GEO_002_PRODUCT_ROOT="$PRODUCT_ROOT"
 export SOP_GEO_002_TOOL_ROOT="$toolchain_dir"
 export SOP_GEO_002_PYTHON="$python_runtime"
-export PYTHONDONTWRITEBYTECODE=1
 export R_LIBS="$toolchain_dir/lib/R/library"
 export R_LIBS_USER="$toolchain_dir/lib/R/library"
 export R_LIBS_SITE="$toolchain_dir/lib/R/library"
