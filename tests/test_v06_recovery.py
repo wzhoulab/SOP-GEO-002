@@ -253,8 +253,70 @@ def test_doctor_never_falls_back_from_canonical_completeness_conflict():
                 assert "completeness=CANONICAL_RECORD_CONFLICT" in output and "next_action=NO_SAFE_ACTION" in output, output
 
 
+def test_doctor_formal_success_precedence_and_read_only_behavior():
+    def invoke(root, candidates, formal=None):
+        output = io.StringIO()
+        patches = [
+            mock.patch.object(doctor, "discover_resumable_candidates", return_value=candidates),
+        ]
+        if formal is not None:
+            patches.append(mock.patch.object(doctor, "classify_candidate", return_value=formal))
+        with patches[0]:
+            context = patches[1] if len(patches) == 2 else contextlib.nullcontext()
+            with context, contextlib.redirect_stdout(output):
+                assert doctor.main(["--formal-root", str(root), "--gse", "GSE1"]) == 0
+        return output.getvalue()
+
+    with tempfile.TemporaryDirectory() as temporary:
+        root = pathlib.Path(temporary)
+        formal_path = root / "GSE1"
+        formal_path.mkdir()
+        (formal_path / "sentinel").write_text("formal immutable\n")
+        candidates = []
+        for index in range(6):
+            path = root / f".GSE1.candidate.{index}"
+            path.mkdir()
+            (path / "sentinel").write_text(f"candidate {index}\n")
+            candidates.append({"path": str(path), "classification": "AMBIGUOUS", "reason": "historical failure"})
+        before = {str(path.relative_to(root)): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+        accepted = {"path": formal_path, "classification": "ACCEPTED_FORMAL", "gse_accession": "GSE1"}
+        output = invoke(root, candidates, accepted)
+        after = {str(path.relative_to(root)): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+        assert before == after
+        assert output.count("\tclassification=AMBIGUOUS\t") == 6
+        assert "formal_status=SUCCESS" in output
+        assert "next_action=NONE" in output
+        assert "next_action_reason=FORMAL_SUCCESS_AUTHORITATIVE" in output
+        assert "classification=AMBIGUOUgse=" not in output
+
+        output = invoke(root, [], accepted)
+        assert "candidate_count=0" in output and "next_action=NONE" in output
+
+        corrupt = {"path": formal_path, "classification": "AMBIGUOUS", "gse_accession": "GSE1", "reason_code": "INCOHERENT_NATIVE_PUBLICATION"}
+        output = invoke(root, candidates, corrupt)
+        assert "formal_status=SUCCESS" not in output
+        assert "next_action=AMBIGUOUS" in output
+        assert "INVALID_OR_UNPROVEN_UNFINISHED_OCCURRENCE" in output
+
+        shutil.rmtree(formal_path)
+        output = invoke(root, candidates)
+        assert "formal_target=ABSENT" in output and "next_action=AMBIGUOUS" in output
+
+        resumable = [{
+            "path": str(root / ".GSE1.candidate.resumable"), "classification": "UNFINISHED",
+            "record": {"row": {"gse_accession": "GSE1"}},
+        }]
+        with mock.patch.object(doctor, "recorded_projection", return_value={
+            "completeness": "NOT_RECORDED", "expected_hash": "", "reconciliation_rows": "",
+            "next_action": "RESUME", "reason": "",
+        }):
+            output = invoke(root, resumable)
+        assert "next_action=RESUME" in output and "resume_gse=GSE1" in output
+
+
 if __name__ == "__main__":
     test_manifest_and_publication_recovery(); test_invalid_occurrence_fails_closed(); test_retry_budget_and_stable_occurrence_roots()
     test_malformed_execution_input_evidence_is_not_resumable_or_runnable()
     test_doctor_never_falls_back_from_canonical_completeness_conflict()
+    test_doctor_formal_success_precedence_and_read_only_behavior()
     print("PASS: v0.6 checkpoint manifest, fail-closed execution evidence, Doctor precedence, bounded retry, and publication recovery")

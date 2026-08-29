@@ -473,12 +473,16 @@ def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path, depe
 
 def _copy_r_library_runtime(source: pathlib.Path, destination: pathlib.Path) -> None:
     excluded_directories = {"tests", "test", "testthat", "doc", "docs", "vignettes", ".git", ".github"}
+    darwin = platform_label() == "darwin-arm64"
+    if darwin:
+        excluded_directories.add("unittests")
 
     def ignore(path: str, names: list[str]) -> set[str]:
         return {
             name for name in names
             if name.lower() in excluded_directories
             or name.lower().endswith((".md", ".rmd", ".rnw"))
+            or (darwin and name.lower().startswith("test") and name.lower().endswith(".r"))
         }
 
     shutil.copytree(source, destination, symlinks=False, ignore=ignore)
@@ -870,6 +874,35 @@ def _post_activation_probe(home: pathlib.Path, manifest: dict) -> None:
         raise LifecycleError("POST_ACTIVATION_VALIDATION_FAILED", "--help")
 
 
+def _wrapper_is_on_path(home: pathlib.Path) -> bool:
+    wrapper = home / ".local" / "bin" / PRODUCT
+    discovered = shutil.which(PRODUCT, path=os.environ.get("PATH", ""))
+    if not discovered:
+        return False
+    try:
+        return pathlib.Path(discovered).resolve() == wrapper.resolve()
+    except OSError:
+        return False
+
+
+def _path_setup_lines(home: pathlib.Path) -> list[str]:
+    wrapper = home / ".local" / "bin" / PRODUCT
+    return [
+        "PATH_SETUP_REQUIRED",
+        f"wrapper={wrapper}",
+        f'temporary_command=export PATH="{home}/.local/bin:$PATH"',
+        "macos_zsh_persistent_command=printf '%s\\n' 'export PATH=\"$HOME/.local/bin:$PATH\"' >> \"$HOME/.zprofile\"",
+        "activation=Reopen Terminal or run: exec /bin/zsh -l",
+    ]
+
+
+def _report_lifecycle_result(result: str, home: pathlib.Path) -> None:
+    print(result)
+    if platform_label() == "darwin-arm64" and not _wrapper_is_on_path(home):
+        for line in _path_setup_lines(home):
+            print(line)
+
+
 def _publish_control(source: pathlib.Path, target: pathlib.Path, replace_managed: bool = False) -> pathlib.Path | None:
     if target.exists() or target.is_symlink():
         if not target.is_file() or target.is_symlink():
@@ -886,7 +919,8 @@ def _publish_control(source: pathlib.Path, target: pathlib.Path, replace_managed
     return None
 
 
-def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool = False, provisioner=provision_toolchain) -> str:
+def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool = False, provisioner=provision_toolchain,
+                   allow_same_version_identity_change: bool = False) -> str:
     bundle_root = bundle_root.resolve()
     home = home.resolve()
     manifest = validate_bundle(bundle_root)
@@ -894,6 +928,7 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
     release_version = str(manifest["version"])
     current_path = _manifest_path(home)
     old_manifest = None
+    same_version_replacement = False
     if current_path.is_file():
         old_manifest = json.loads(current_path.read_text(encoding="utf-8"))
         _validate_installed_manifest(home, old_manifest)
@@ -903,7 +938,9 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
         if old_version == new_version and old_manifest.get("release_identity") == manifest["release_identity"]:
             return "NOOP"
         if old_version == new_version:
-            raise LifecycleError("SAME_VERSION_IDENTITY_CONFLICT")
+            if not (upgrade and allow_same_version_identity_change and platform_label() == "darwin-arm64"):
+                raise LifecycleError("SAME_VERSION_IDENTITY_CONFLICT")
+            same_version_replacement = True
         if not upgrade:
             raise LifecycleError("ALREADY_INSTALLED_USE_UPGRADE")
         if new_version < old_version:
@@ -932,6 +969,7 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
     new_toolchain = False
     new_toolchain_path = None
     final_release = product_root / "releases" / release_version
+    release_backup = None
     manifest_tmp = None
     try:
         _copy_installed_members(bundle_root, members, home, transaction)
@@ -962,8 +1000,14 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
             final_toolchain = product_root / "toolchains" / toolchain_identity_value
             new_toolchain = True
             new_toolchain_path = final_toolchain
-        if final_release.exists() or (provisioner is not provision_toolchain and final_toolchain.exists()):
+        if (final_release.exists() and not same_version_replacement) or (provisioner is not provision_toolchain and final_toolchain.exists()):
             raise LifecycleError("INSTALL_TARGET_COLLISION")
+        if same_version_replacement:
+            old_release = home / pathlib.Path(*old_manifest["active_release_path"].split("/"))
+            if old_release != final_release or not final_release.is_dir() or final_release.is_symlink():
+                raise LifecycleError("INSTALL_TARGET_COLLISION")
+            release_backup = final_release.with_name(final_release.name + f".rollback-{uuid.uuid4().hex}")
+            atomic_noreplace(final_release, release_backup)
         atomic_noreplace(stage_release, final_release)
         if provisioner is not provision_toolchain:
             atomic_noreplace(stage_toolchain, final_toolchain)
@@ -990,6 +1034,8 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
                 shutil.rmtree(old_release)
             if old_toolchain != final_toolchain and old_toolchain.exists():
                 shutil.rmtree(old_toolchain)
+        if release_backup is not None and release_backup.exists():
+            shutil.rmtree(release_backup)
         return "UPGRADED" if old_manifest else "INSTALLED"
     except Exception:
         for target in published_controls:
@@ -1008,6 +1054,8 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
             current_path.unlink()
         if final_release.exists():
             shutil.rmtree(final_release)
+        if release_backup is not None and release_backup.exists():
+            atomic_noreplace(release_backup, final_release)
         if new_toolchain:
             path = new_toolchain_path or (product_root / "toolchains" / toolchain_identity_value if 'toolchain_identity_value' in locals() else None)
             if path and path.exists():
@@ -1143,7 +1191,10 @@ def upgrade_from_cwd(home: pathlib.Path, explicit: str | None = None, provisione
     archive = choose_upgrade_archive(pathlib.Path.cwd(), current["version"], explicit, current.get("release_identity"))
     temporary, bundle = extract_archive(archive)
     try:
-        return install_bundle(bundle, home, upgrade=True, provisioner=provisioner)
+        return install_bundle(
+            bundle, home, upgrade=True, provisioner=provisioner,
+            allow_same_version_identity_change=explicit is not None,
+        )
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
 
@@ -1176,9 +1227,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.install:
         if args.from_path is not None or args.upgrade or args.uninstall:
             raise LifecycleError("INVALID_INSTALL_ARGUMENTS")
-        return 0 if install_bundle(pathlib.Path(args.bundle_root or "."), home) in {"INSTALLED", "NOOP"} else 1
+        result = install_bundle(pathlib.Path(args.bundle_root or "."), home)
+        _report_lifecycle_result(result, home)
+        return 0 if result in {"INSTALLED", "NOOP"} else 1
     if args.upgrade:
-        return 0 if upgrade_from_cwd(home, args.from_path) in {"UPGRADED", "NOOP"} else 1
+        result = upgrade_from_cwd(home, args.from_path)
+        _report_lifecycle_result(result, home)
+        return 0 if result in {"UPGRADED", "NOOP"} else 1
     if args.uninstall:
         print(uninstall(home))
         return 0

@@ -146,6 +146,11 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     assert max(compatible, key=lambda value: tuple(map(int, value.split(".")))) == "1.20.3"
     assert lifecycle.sha256_file(ROOT / "config" / "conda_explicit_spec.txt") == \
         "229adb08fb6f0e0dcb8ae5831fae258c2e885b257d9430216ce7a25e3e5f58b1"
+    if lifecycle.platform_label() == "darwin-arm64":
+        assert wget_rows[("darwin-arm64", "GEOquery")]["expected_sha256"] == \
+            "12d06a57a5ff01924640628cf55d47487b176114db8d53aa942ee01e73eb4b58"
+        assert wget_rows[("darwin-arm64", "Biobase")]["expected_sha256"] == \
+            "017b0af259badd5bc880b8c88d926c5039184a07f35f139cf7b94898b28f04c8"
     assert len(lifecycle.epoch_millis()) == 13 and lifecycle.epoch_millis().isdigit()
     original_platform = lifecycle.sys.platform
     lifecycle.sys.platform = "darwin"
@@ -246,6 +251,35 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     assert not (postactivation_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").exists()
     assert not list((postactivation_home / ".local/share/SOP-GEO-002/releases").glob("*"))
     assert not list((postactivation_home / ".local/share/SOP-GEO-002/toolchains").glob("*"))
+    setup_lines = lifecycle._path_setup_lines(home)
+    assert setup_lines[0] == "PATH_SETUP_REQUIRED"
+    assert f"wrapper={home}/.local/bin/SOP-GEO-002" in setup_lines
+    assert any("temporary_command=export PATH=" in line for line in setup_lines)
+    assert any("$HOME/.zprofile" in line for line in setup_lines)
+    previous_path = os.environ.get("PATH")
+    os.environ["PATH"] = "/usr/bin:/bin"
+    try:
+        assert not lifecycle._wrapper_is_on_path(home)
+        output = io.StringIO()
+        with __import__("contextlib").redirect_stdout(output):
+            lifecycle._report_lifecycle_result("INSTALLED", home)
+        assert "PATH_SETUP_REQUIRED" in output.getvalue()
+        os.environ["PATH"] = str(home / ".local/bin") + os.pathsep + "/usr/bin:/bin"
+        assert lifecycle._wrapper_is_on_path(home)
+    finally:
+        if previous_path is None:
+            os.environ.pop("PATH", None)
+        else:
+            os.environ["PATH"] = previous_path
+    zprofile = home / ".zprofile"
+    zprofile.write_text('export PATH="$HOME/.local/bin:$PATH"\n', encoding="utf-8")
+    login = subprocess.run(
+        ["/bin/zsh", "-d", "-l", "-c", "command -v SOP-GEO-002; SOP-GEO-002 --version"],
+        env={**os.environ, "HOME": str(home), "ZDOTDIR": str(home), "PATH": "/usr/bin:/bin"},
+        text=True, capture_output=True, check=False,
+    )
+    assert login.returncode == 0, login.stderr or login.stdout
+    assert str(home / ".local/bin/SOP-GEO-002") in login.stdout and "release_identity=" in login.stdout
     assert lifecycle.install_bundle(bundle, home, provisioner=fake_provisioner) == "NOOP"
     assert (home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").read_bytes() == initial_manifest_bytes
     fresh_failure_home = base / "fresh-failure-home"
@@ -327,6 +361,35 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
         raise AssertionError("same-version identity conflict was accepted")
     except lifecycle.LifecycleError as error:
         assert error.reason == "SAME_VERSION_IDENTITY_CONFLICT"
+    same_version_home = base / "same-version-home"
+    same_version_home.mkdir()
+    same_version_initial = fake_bundle(base, "same-version-initial", "0.9.0")
+    same_version_replacement = fake_bundle(base, "same-version-replacement", "0.9.0")
+    replacement_archive = base / "SOP-GEO-002-v0.9.0-explicit-replacement.tar.gz"
+    archive_bundle(same_version_replacement, replacement_archive)
+    write_file(same_version_home / ".zprofile", "profile sentinel\n")
+    write_file(same_version_home / ".zshrc", "zshrc sentinel\n")
+    profile_bytes = {name: (same_version_home / name).read_bytes() for name in (".zprofile", ".zshrc")}
+    assert lifecycle.install_bundle(same_version_initial, same_version_home, provisioner=fake_provisioner) == "INSTALLED"
+    initial_same_version_manifest = (same_version_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").read_bytes()
+    expect_error(
+        lambda: lifecycle.install_bundle(same_version_replacement, same_version_home, upgrade=True, provisioner=fake_provisioner),
+        "SAME_VERSION_IDENTITY_CONFLICT",
+    )
+    original_post_activation = lifecycle._post_activation_probe
+    lifecycle._post_activation_probe = lambda *_: (_ for _ in ()).throw(lifecycle.LifecycleError("POST_ACTIVATION_FAILURE"))
+    try:
+        expect_error(
+            lambda: lifecycle.upgrade_from_cwd(same_version_home, str(replacement_archive), provisioner=fake_provisioner),
+            "POST_ACTIVATION_FAILURE",
+        )
+    finally:
+        lifecycle._post_activation_probe = original_post_activation
+    assert (same_version_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").read_bytes() == initial_same_version_manifest
+    assert lifecycle.upgrade_from_cwd(same_version_home, str(replacement_archive), provisioner=fake_provisioner) == "UPGRADED"
+    assert json.loads((same_version_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").read_text())["release_identity"] == \
+        json.loads((same_version_replacement / "RELEASE_MANIFEST.json").read_text())["release_identity"]
+    assert {name: (same_version_home / name).read_bytes() for name in (".zprofile", ".zshrc")} == profile_bytes
     rollback_home = base / "rollback-home"
     rollback_home.mkdir()
     assert lifecycle.install_bundle(bundle, rollback_home, provisioner=fake_provisioner) == "INSTALLED"
@@ -439,6 +502,30 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     assert not (fetchngs_runtime / ".gitignore").exists()
     assert not (fetchngs_runtime / ".github").exists()
     assert not (fetchngs_runtime / "README.md").exists()
+
+    r_library_source = base / "r-library-source"
+    for package in ("GEOquery", "Biobase"):
+        write_file(r_library_source / package / "R" / package, "runtime\n")
+        write_file(r_library_source / package / "help" / "index", "runtime help\n")
+        write_file(r_library_source / package / "tests" / "test.R", "development test\n")
+        write_file(r_library_source / package / "unitTests" / "test_unit.R", "development unit test\n")
+        write_file(r_library_source / package / "testClass.R", "development root test\n")
+        write_file(r_library_source / package / "doc" / "guide.html", "development doc\n")
+        write_file(r_library_source / package / "vignettes" / "guide.Rmd", "development vignette\n")
+        write_file(r_library_source / package / ".git" / "config", "development git metadata\n")
+        write_file(r_library_source / package / "README.md", "development markdown\n")
+    r_library_runtime = base / "r-library-runtime"
+    lifecycle._copy_r_library_runtime(r_library_source, r_library_runtime)
+    for package in ("GEOquery", "Biobase"):
+        assert (r_library_runtime / package / "R" / package).is_file()
+        assert (r_library_runtime / package / "help" / "index").is_file()
+        assert not (r_library_runtime / package / "tests").exists()
+        assert not (r_library_runtime / package / "unitTests").exists()
+        assert not (r_library_runtime / package / "testClass.R").exists()
+        assert not (r_library_runtime / package / "doc").exists()
+        assert not (r_library_runtime / package / "vignettes").exists()
+        assert not (r_library_runtime / package / ".git").exists()
+        assert not (r_library_runtime / package / "README.md").exists()
 
     if lifecycle.platform_label() == "darwin-arm64":
         # Darwin projects the one frozen upstream Wget pin to the product-owned,

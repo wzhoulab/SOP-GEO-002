@@ -41,9 +41,18 @@ cd SOP-GEO-002-v1.0.0-darwin-arm64
 ./SOP-GEO-002 --install
 ```
 
+The canonical installed wrapper is `$HOME/.local/bin/SOP-GEO-002`. Before the first routine command, make it available to the current Terminal and persist the same setting for new macOS zsh sessions:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zprofile"
+```
+
+Open a new Terminal (or run `exec /bin/zsh -l`) and confirm `command -v SOP-GEO-002` before continuing. Installation and upgrade print `PATH_SETUP_REQUIRED` with these commands when the canonical wrapper is not discoverable; the product never edits `.zprofile` or `.zshrc` itself.
+
 Installation provisions the checksum-pinned product-owned runtime. Routine use must start from the canonical Home directory (`cd "$HOME"`) and derives the established `$HOME/Lab_Project/Public_GEO_RNAseq_FASTQ` project parent. `SOP-GEO-002 --help` and `--version` are static wrapper operations. Recovery and diagnosis use `SOP-GEO-002 GSE<number> --resume` and `SOP-GEO-002 GSE<number> --doctor`; Doctor is read-only.
 
-Lifecycle commands are `SOP-GEO-002 --upgrade`, `SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz`, and `SOP-GEO-002 --uninstall`. Default upgrade discovery reads only the current directory; same-identity upgrades are no-ops and downgrades are rejected. A successful upgrade removes the old manifest-owned release after post-activation validation. Uninstall preserves `~/Lab_Project`, shared caches and host tools. There is no `--repair` or `--maintain` command.
+Lifecycle commands are `SOP-GEO-002 --upgrade`, `SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz`, and `SOP-GEO-002 --uninstall`. Default upgrade discovery reads only the current directory; same-identity upgrades are no-ops and downgrades are rejected. An explicit absolute `--from` archive can replace a differently identified Candidate of the same development version; default discovery retains the same-version conflict gate. A successful upgrade removes the old manifest-owned release after post-activation validation. Uninstall preserves `~/Lab_Project`, shared caches, host tools, and user-owned shell profiles. There is no `--repair` or `--maintain` command.
 
 The Apple Silicon qualification host was an Apple M1 MacBook Air running macOS 15.7.7 natively (`arm64`, not Rosetta). The candidate is unsigned and not notarized. The locally built qualification archive did not receive a quarantine attribute and did not produce a Gatekeeper prompt; no security-setting change or `xattr` workaround was needed or tested. Intel Mac is unsupported. Formal support and release status remain pending the same-source Linux qualification and release governance.
 

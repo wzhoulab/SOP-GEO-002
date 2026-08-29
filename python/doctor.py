@@ -12,7 +12,7 @@ import argparse
 import pathlib
 import sys
 
-from snapshot_lifecycle import discover_resumable_candidates, select_resumable_candidate
+from snapshot_lifecycle import classify_candidate, discover_resumable_candidates, select_resumable_candidate
 from snapshot_lifecycle import read_tsv
 from run_topology import COMPLETENESS_FIELDS
 
@@ -91,7 +91,19 @@ def main(argv=None):
     root = pathlib.Path(args.formal_root).expanduser().resolve()
     candidates = discover_resumable_candidates(root, args.gse or None)
     selection = select_resumable_candidate(candidates, args.gse or None)
+    formal = None
+    if args.gse:
+        formal_path = root / args.gse.upper()
+        if formal_path.is_dir():
+            formal = classify_candidate(formal_path, args.gse.upper())
     print(f"formal_root={root}")
+    if formal is not None:
+        print("formal_target=" + str(formal.get("path", formal_path)) +
+              "\tclassification=" + formal.get("classification", "") +
+              "\tgse=" + formal.get("gse_accession", "") +
+              "\treason=" + formal.get("reason_code", ""))
+    else:
+        print("formal_target=ABSENT")
     print(f"candidate_count={len(candidates)}")
     for item in candidates:
         row = item.get("record", {}).get("row", {})
@@ -106,6 +118,11 @@ def main(argv=None):
               "\texpected_hash=" + projection["expected_hash"] +
               "\treason=" + (projection.get("reason") or item.get("reason", "")))
     print("fact_precedence=CANONICAL_RECORDS>WORKFLOW_MANIFEST>COMMAND_RUNTIME_CONFIG>SUMMARY")
+    if formal is not None and formal.get("classification") == "ACCEPTED_FORMAL":
+        print("formal_status=SUCCESS")
+        print("next_action=NONE")
+        print("next_action_reason=FORMAL_SUCCESS_AUTHORITATIVE")
+        return 0
     if selection["status"] == "RESUMABLE":
         candidate = selection["candidate"]
         row = candidate["record"]["row"]
