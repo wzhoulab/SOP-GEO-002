@@ -390,6 +390,8 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-v08-test-") as temporary:
     assert json.loads((same_version_home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").read_text())["release_identity"] == \
         json.loads((same_version_replacement / "RELEASE_MANIFEST.json").read_text())["release_identity"]
     assert {name: (same_version_home / name).read_bytes() for name in (".zprofile", ".zshrc")} == profile_bytes
+    assert not list((same_version_home / ".local/share/SOP-GEO-002").glob("*.rollback-*"))
+    assert not list((same_version_home / ".local/bin").glob("SOP-GEO-002.rollback-*"))
     rollback_home = base / "rollback-home"
     rollback_home.mkdir()
     assert lifecycle.install_bundle(bundle, rollback_home, provisioner=fake_provisioner) == "INSTALLED"

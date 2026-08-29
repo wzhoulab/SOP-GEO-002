@@ -1036,6 +1036,9 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
                 shutil.rmtree(old_toolchain)
         if release_backup is not None and release_backup.exists():
             shutil.rmtree(release_backup)
+        for backup in control_backups:
+            if backup.exists():
+                backup.unlink()
         return "UPGRADED" if old_manifest else "INSTALLED"
     except Exception:
         for target in published_controls:
