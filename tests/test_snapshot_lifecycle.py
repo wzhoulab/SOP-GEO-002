@@ -4,14 +4,19 @@
 from __future__ import annotations
 
 import csv
+import contextlib
 import gzip
 import hashlib
+import io
 import pathlib
 import shutil
 import tempfile
 from unittest import mock
 
-from delivery_core import EXPECTED_ARTIFACT_FIELDS, RECONCILIATION_FIELDS, reconcile_files, write_expected_artifacts
+import doctor
+from delivery_core import (EXPECTED_ARTIFACT_FIELDS, RECONCILIATION_FIELDS, GateError,
+                           canonical_project_files, reconcile_files, validate_artifact_inventory,
+                           write_expected_artifacts)
 from run_topology import delivery_completeness_rows
 from snapshot_lifecycle import (
     SNAPSHOT_COMPARISON_FIELDS,
@@ -139,7 +144,23 @@ def make_native_prior(root, identity, expected_rows):
         formal_location=str(root),
     )
     write_snapshot_identity(manifest_dir / "snapshot_identity.tsv", snapshot)
+    refresh_artifact_inventory(root)
     return snapshot
+
+
+def refresh_artifact_inventory(root):
+    root = pathlib.Path(root)
+    inventory = root / "09_manifest" / "artifact_inventory.tsv"
+    rows = []
+    for path in canonical_project_files(root):
+        if path == inventory:
+            continue
+        rows.append({
+            "relative_path": path.relative_to(root).as_posix(),
+            "file_size": str(path.stat().st_size),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        })
+    write_tsv(inventory, ["relative_path", "file_size", "sha256"], rows)
 
 
 def test_canonical_digests_ignore_order_paths_and_timestamps():
@@ -155,6 +176,56 @@ def test_canonical_digests_ignore_order_paths_and_timestamps():
     assert accepted_payload_digest(payload) == accepted_payload_digest(relocated)
     assert accepted_payload_digest([dict(payload[0], local_sha256="changed")]) != accepted_payload_digest(payload)
     assert material_scope_digest("a", "b", "c", "d") != material_scope_digest("a", "b", "changed", "d")
+
+
+def test_macos_ds_store_is_noncanonical_but_other_files_remain_fail_closed():
+    with tempfile.TemporaryDirectory() as directory:
+        formal_root = pathlib.Path(directory) / "formal"
+        formal = formal_root / "GSE1"
+        identity = pathlib.Path(directory) / "identity"
+        make_identity(identity, ["SRR1"])
+        make_native_prior(formal, identity, [expected_row("SRR1")])
+
+        # The ordinary canonical fixture has exact membership before Finder
+        # metadata appears.
+        assert validate_artifact_inventory(formal)
+        root_metadata = formal / ".DS_Store"
+        nested_metadata = formal / "01_metadata" / ".DS_Store"
+        root_metadata.write_bytes(b"finder root\x00")
+        nested_metadata.write_bytes(b"finder nested\x00")
+        before = {path: path.read_bytes() for path in (root_metadata, nested_metadata)}
+        rows = validate_artifact_inventory(formal)
+        assert all(pathlib.PurePosixPath(row["relative_path"]).name != ".DS_Store" for row in rows)
+        assert classify_candidate(formal, "GSE1")["classification"] == "ACCEPTED_FORMAL"
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            assert doctor.main(["--formal-root", str(formal_root), "--gse", "GSE1"]) == 0
+        report = output.getvalue()
+        assert "formal_status=SUCCESS" in report
+        assert "next_action=NONE" in report
+        assert "next_action_reason=FORMAL_SUCCESS_AUTHORITATIVE" in report
+        assert before == {path: path.read_bytes() for path in before}
+
+        for foreign_name in ("foreign.txt", ".other-dotfile"):
+            foreign = formal / foreign_name
+            foreign.write_text("foreign\n")
+            try:
+                validate_artifact_inventory(formal)
+                raise AssertionError(f"unregistered {foreign_name} was accepted")
+            except GateError:
+                pass
+            assert classify_candidate(formal, "GSE1")["classification"] == "AMBIGUOUS"
+            foreign.unlink()
+
+        canonical = formal / "01_metadata" / "approved_srrs.txt"
+        canonical.write_bytes(canonical.read_bytes() + b"corrupt\n")
+        try:
+            validate_artifact_inventory(formal)
+            raise AssertionError("corrupt canonical file was accepted")
+        except GateError:
+            pass
+        assert classify_candidate(formal, "GSE1")["classification"] == "AMBIGUOUS"
 
 
 def test_selected_identity_scope_is_a_confirmed_in_scope_closure():
@@ -323,6 +394,7 @@ def test_inherited_mapping_is_unique_coherent_and_representation_safe():
         }
         recon = prior_root / "09_manifest/artifact_reconciliation.tsv"
         write_tsv(recon, RECONCILIATION_FIELDS, [base])
+        refresh_artifact_inventory(prior_root)
         prior = classify_candidate(prior_root, "GSE1")
         assert requalify_inherited_artifacts([expected], prior, "GSE1", [])
         renamed = dict(expected, expected_local_basename="representation-only.fastq.gz")
@@ -485,6 +557,7 @@ def test_additive_seam_uses_delta_and_requalifies_inherited_artifact():
             "local_sha256": hashlib.sha256(data).hexdigest(), "file_qualification": "QUALIFIED",
             "mapping": "CONFIRMED", "srr_completeness": "COMPLETE",
         }])
+        refresh_artifact_inventory(prior_root)
         prior = classify_candidate(prior_root, "GSE1")
         current_identity = root / "identity-additive"
         make_identity(current_identity, ["SRR1", "SRR2"])
@@ -544,6 +617,7 @@ def test_unchanged_controller_path_publishes_observation_without_runner():
 
 if __name__ == "__main__":
     for function in (test_canonical_digests_ignore_order_paths_and_timestamps,
+                     test_macos_ds_store_is_noncanonical_but_other_files_remain_fail_closed,
                      test_selected_identity_scope_is_a_confirmed_in_scope_closure,
                      test_expected_reconciliation_drives_complete_and_negative_states,
                      test_prior_discovery_lineage_and_materiality,

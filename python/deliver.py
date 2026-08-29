@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from delivery_core import (RECONCILIATION_FIELDS, SCHEMA, GateError, artifact_reconciliation_rows,
-                           complete_delivered_srrs, expected_file_facts, expansion_gate,
+                           canonical_project_files, complete_delivered_srrs, expected_file_facts, expansion_gate,
                            parse_resolved_sets, read_expected_artifacts, reconcile_files,
                            validate_approved, write_execution_input)
 from run_summary import PRODUCT_VERSION, write_run_summary
@@ -1504,7 +1504,7 @@ class DeliveryController:
     def _inventory(self,ctx,fastq_rows):
         inventory=ctx.formal/"09_manifest/artifact_inventory.tsv"; known={"02_fastq/"+row["basename"]:row for row in fastq_rows}; rows=[]
         identities={row.get("srr_accession",""):(row.get("gsm_accession",""),row.get("srx_accession","")) for row in ctx.approved["manifest"] if row.get("approval_state")=="APPROVED"}
-        for path in sorted(ctx.formal.rglob("*")):
+        for path in canonical_project_files(ctx.formal):
             if not path.is_file() or path==inventory: continue
             relative=str(path.relative_to(ctx.formal)); item=known.get(relative); gsm,srx=identities.get(item.get("srr","") if item else "",("",""))
             rows.append({"schema_version":SCHEMA,"relative_path":relative,"artifact_type":"FASTQ" if item else "EVIDENCE","gse_accession":ctx.gse,"gsm_accession":gsm,"srx_accession":srx,"srr_accession":item.get("srr","") if item else "","library_layout":item.get("library_layout","") if item else "","mate":item.get("mate","") if item else "","remote_path":item.get("remote_path","") if item else "","remote_basename":item.get("remote_basename","") if item else "","local_basename":item.get("basename","") if item else "","file_size":path.stat().st_size,"sha256":file_hash(path),"remote_source_md5":item.get("remote_md5","") if item else "","local_md5":item.get("local_md5","") if item else "","checksum_result":"PASS" if item else "NOT_APPLICABLE","gzip_integrity_result":item.get("gzip","") if item else "NOT_APPLICABLE","provenance_source":"formal post-rename reconciliation" if item else "delivery control layer","creation_retrieval_utc":utc()})

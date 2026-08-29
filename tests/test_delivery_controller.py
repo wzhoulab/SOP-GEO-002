@@ -94,6 +94,17 @@ assert run_summary["delivery_completeness"]=="COMPLETE" and run_summary["deliver
 assert "Final data ready: YES" in (ctx.formal/"README.md").read_text()
 h.cleanup()
 
+# Finder metadata can appear after publication rename.  It remains on disk but
+# is not promoted into the canonical artifact inventory.
+finder_bytes = b"finder metadata\x00"
+def finder_boundary(root):
+    (pathlib.Path(root) / ".DS_Store").write_bytes(finder_bytes)
+h,ctx,state,_=run_scenario(codes=(0,),boundary=finder_boundary)
+assert state==deliver.SUCCESS and (ctx.formal/".DS_Store").read_bytes()==finder_bytes
+finder_inventory=list(csv.DictReader((ctx.formal/"09_manifest/artifact_inventory.tsv").open(),delimiter="\t"))
+assert ".DS_Store" not in {row["relative_path"] for row in finder_inventory}
+h.cleanup()
+
 # The production launcher writes identity evidence directly into the candidate.
 # Re-projecting those records after qualification must not copy a file onto itself.
 h,ctx,state,runner=run_scenario(codes=(0,),identity_in_candidate=True)

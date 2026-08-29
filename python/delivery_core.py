@@ -13,10 +13,66 @@ SCHEMA = "0.3.0-dev"
 SRR_RE = re.compile(r"^SRR[0-9]+$")
 EXPERIMENT_RE = re.compile(r"^[SED]RX[0-9]+$")
 SRR_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])SRR[0-9]+(?![A-Za-z0-9])")
+MACOS_NONCANONICAL_HOST_METADATA = frozenset({".DS_Store"})
 
 
 class GateError(RuntimeError):
     pass
+
+
+def is_noncanonical_host_metadata(path):
+    """Return true only for the observed Finder metadata filename."""
+    return pathlib.Path(path).name in MACOS_NONCANONICAL_HOST_METADATA
+
+
+def canonical_project_files(root):
+    """Enumerate physical project files, excluding only frozen host metadata."""
+    root = pathlib.Path(root)
+    return sorted(
+        (path for path in root.rglob("*")
+         if path.is_file() and not is_noncanonical_host_metadata(path)),
+        key=lambda path: path.relative_to(root).as_posix(),
+    )
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with pathlib.Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def validate_artifact_inventory(root):
+    """Validate canonical physical membership and bytes against the inventory."""
+    root = pathlib.Path(root)
+    inventory_path = root / "09_manifest" / "artifact_inventory.tsv"
+    if not inventory_path.is_file() or inventory_path.is_symlink():
+        raise GateError("canonical artifact inventory is missing or unsafe")
+    rows = read_tsv(inventory_path)
+    relative_paths = [row.get("relative_path", "") for row in rows]
+    if (not rows or relative_paths != sorted(relative_paths)
+            or len(relative_paths) != len(set(relative_paths))):
+        raise GateError("canonical artifact inventory membership is invalid")
+    actual = [path for path in canonical_project_files(root) if path != inventory_path]
+    actual_relative = [path.relative_to(root).as_posix() for path in actual]
+    if relative_paths != actual_relative:
+        raise GateError("canonical artifact inventory is not exact-set equal to physical files")
+    for row, path in zip(rows, actual):
+        relative = pathlib.PurePosixPath(row["relative_path"])
+        if (relative.is_absolute() or not relative.parts or ".." in relative.parts
+                or path.is_symlink() or is_noncanonical_host_metadata(relative)):
+            raise GateError("canonical artifact inventory contains an unsafe path")
+        try:
+            expected_size = int(row.get("file_size", ""))
+        except ValueError as error:
+            raise GateError("canonical artifact inventory contains an invalid byte count") from error
+        expected_sha256 = row.get("sha256", "")
+        if (expected_size != path.stat().st_size
+                or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)
+                or expected_sha256 != _sha256_file(path)):
+            raise GateError("canonical artifact inventory content identity is invalid")
+    return rows
 
 
 EXPECTED_ARTIFACT_FIELDS = [

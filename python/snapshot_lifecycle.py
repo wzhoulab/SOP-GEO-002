@@ -16,6 +16,8 @@ import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
 
+from delivery_core import GateError, validate_artifact_inventory
+
 
 SCHEMA = "0.5.0-dev"
 SNAPSHOT_IDENTITY_FIELDS = [
@@ -675,6 +677,12 @@ def classify_candidate(path, gse_accession):
                 return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession, "evidence_refs": ["snapshot_identity.tsv", "workflow_manifest.tsv", "delivery_completeness.tsv"], "reason_code": "INCOHERENT_NATIVE_PUBLICATION"}
             if row.get("formal_location") and pathlib.Path(row["formal_location"]).resolve() != root:
                 return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession, "evidence_refs": ["snapshot_identity.tsv"], "reason_code": "NATIVE_FORMAL_LOCATION_MISMATCH"}
+            try:
+                validate_artifact_inventory(root)
+            except (OSError, GateError, csv.Error):
+                return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession,
+                        "evidence_refs": ["09_manifest/artifact_inventory.tsv"],
+                        "reason_code": "CANONICAL_ARTIFACT_INVENTORY_INVALID"}
             result = {"path": root, "classification": "ACCEPTED_FORMAL", "gse_accession": gse_accession, **row, "evidence_refs": ["snapshot_identity.tsv"]}
             try:
                 reconciliation_path = root / "09_manifest" / "artifact_reconciliation.tsv"
@@ -688,7 +696,14 @@ def classify_candidate(path, gse_accession):
             return result
         except (OSError, LifecycleError, csv.Error) as error:
             return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession, "evidence_refs": ["snapshot_identity.tsv"], "reason_code": type(error).__name__}
-    legacy = _legacy_candidate(root, gse_accession)
+    try:
+        legacy = _legacy_candidate(root, gse_accession)
+        if legacy and legacy.get("classification") == "ACCEPTED_FORMAL":
+            validate_artifact_inventory(root)
+    except (OSError, GateError, csv.Error):
+        return {"path": root, "classification": "AMBIGUOUS", "gse_accession": gse_accession,
+                "evidence_refs": ["09_manifest/artifact_inventory.tsv"],
+                "reason_code": "CANONICAL_ARTIFACT_INVENTORY_INVALID"}
     if legacy:
         return legacy
     if comparison_path.is_file():

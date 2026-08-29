@@ -7,7 +7,7 @@ if len(sys.argv) not in (3,4):
 formal=pathlib.Path(sys.argv[1]).resolve(); work=pathlib.Path(sys.argv[2]).resolve()
 metadata=pathlib.Path(sys.argv[3]).resolve() if len(sys.argv)==4 else None
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"python"))
-from delivery_core import expected_file_facts, parse_resolved_sets
+from delivery_core import expected_file_facts, parse_resolved_sets, validate_artifact_inventory
 
 pre,_=parse_resolved_sets(formal/"00_source/fetchngs_preflight"); full,_=parse_resolved_sets(formal/"00_source/fetchngs_full")
 retained_pre,_=parse_resolved_sets(metadata/"preflight" if metadata else work/"preflight-out"); retained_full,_=parse_resolved_sets(work/"full-out")
@@ -16,11 +16,10 @@ delivered=sorted(row["srr_accession"] for row in access if row["delivery_state"]
 approved=(formal/"09_manifest/approved_srrs.txt").read_text().splitlines()
 assert approved==sorted(set(approved))==pre==full==retained_pre==retained_full==delivered
 with (formal/"09_manifest/artifact_inventory.tsv").open(newline="") as f: artifacts=list(csv.DictReader(f,delimiter="\t"))
+assert validate_artifact_inventory(formal)==artifacts
 assert all(row["schema_version"]=="0.3.0-dev" for row in artifacts)
 assert "09_manifest/artifact_inventory.tsv" not in {row["relative_path"] for row in artifacts}
 assert [row["relative_path"] for row in artifacts]==sorted(row["relative_path"] for row in artifacts)
-actual_artifacts=sorted(str(path.relative_to(formal)) for path in formal.rglob("*") if path.is_file() and path != formal/"09_manifest/artifact_inventory.tsv")
-assert [row["relative_path"] for row in artifacts]==actual_artifacts
 fastq=[row for row in artifacts if row["artifact_type"]=="FASTQ"]
 assert len(fastq)==4
 facts=expected_file_facts(formal/"00_source/fetchngs_full/samplesheet/samplesheet.csv")
