@@ -23,7 +23,7 @@ from snapshot_lifecycle import (SNAPSHOT_COMPARISON_FIELDS, SNAPSHOT_IDENTITY_FI
                                 validate_recovery_manifest, select_resumable_candidate)
 from runtime_preflight import (REQUIRED_CAPABILITIES, PreflightError, _probe_environment,
                                controlled_environment, probe_r_packages, resolve_capabilities,
-                               validate_projection)
+                               probe_fetchngs_config, validate_projection)
 
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
@@ -412,6 +412,12 @@ def _run_host_preflight(release_root, work_root):
             raise error
         vendor_bin = pathlib.Path(release_root) / "vendor" / "fetchngs-1.12.0" / "bin"
         controlled, metadata = controlled_environment(pathlib.Path(work_root), capabilities, (vendor_bin,))
+        try:
+            config_probe = probe_fetchngs_config(pathlib.Path(release_root), capabilities, controlled, pathlib.Path(work_root))
+        except PreflightError as error:
+            error.observations = rows + getattr(error, "observations", [])
+            raise
+        rows.append(config_probe)
         rows.extend({"schema_version": SCHEMA, "component": key, "status": "PASS", "version": "", "executable_path": "", "probe_exit_code": "0", "sanitized_raw_evidence": value} for key, value in metadata.items())
         return capabilities, rows, controlled
     except PreflightError:
@@ -538,6 +544,9 @@ class FetchngsRuntimeRunner:
             "bundled_fetchngs_ownership": "BUNDLE",
             "route": "DIRECT_FASTQ_FTP",
             "retry_policy": "NO_AUTOMATIC_RETRY",
+            "nextflow_syntax_parser": controlled.get("NXF_SYNTAX_PARSER", ""),
+            "nextflow_syntax_parser_authority": "product",
+            "nextflow_syntax_parser_reason": "fetchngs 1.12.0 compatibility",
         }
         self.prepared = (observations, executables, controlled, provenance)
         return observations

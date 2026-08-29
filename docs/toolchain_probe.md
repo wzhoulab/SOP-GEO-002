@@ -33,9 +33,12 @@ and library-selection state, keeps only an explicitly supplied existing host
 `NXF_HOME`, and places the resolved host executable directories first in
 `PATH`. A host launcher that needs `NXF_VER` to select an already cached
 version may receive the explicit `SOP_GEO_002_NEXTFLOW_VERSION_HINT`; it is
-not a bundle pin or download fallback. The active fetchngs projection is
-always the local bundle path. No remote GitHub fetch, Conda environment, or
-Nextflow cache is created for formal execution.
+not a bundle pin or download fallback. After that cleanup, the product sets
+`NXF_SYNTAX_PARSER=v1` for the frozen fetchngs 1.12.0 projection and records
+the product authority and compatibility reason. A real `nextflow config` probe
+uses the same final child environment before formal execution. The active
+fetchngs projection is always the local bundle path. No remote GitHub fetch,
+Conda environment, or Nextflow cache is created for formal execution.
 
 Historical v1.0 exact versions and platform-specific lock files are retained
 only in Git history and old qualification evidence. They are not v1.1

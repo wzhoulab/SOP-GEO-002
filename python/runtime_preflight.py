@@ -19,6 +19,8 @@ from dataclasses import dataclass
 SCHEMA = "1.1.0"
 FETCHNGS_VERSION = "1.12.0"
 FETCHNGS_COMMIT = "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5"
+NEXTFLOW_SYNTAX_PARSER = "v1"
+NEXTFLOW_SYNTAX_PARSER_REASON = "fetchngs 1.12.0 compatibility"
 PROJECTION_FIELDS = ("schema_version", "path", "mode", "bytes", "sha256")
 CAPABILITIES = {
     "Rscript": ("Rscript", ["--version"]),
@@ -247,6 +249,10 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
     host_nxf_version = os.environ.get("SOP_GEO_002_NEXTFLOW_VERSION_HINT", "")
     if host_nxf_version:
         environment["NXF_VER"] = host_nxf_version
+    # The frozen fetchngs 1.12.0 projection is legacy syntax. This product
+    # choice is applied after inherited NXF_* variables have been removed and
+    # after the explicitly allowed host cache/version values are restored.
+    environment["NXF_SYNTAX_PARSER"] = NEXTFLOW_SYNTAX_PARSER
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     resolved = {name: str(capability.executable) for name, capability in capabilities.items()}
     return environment, {
@@ -254,6 +260,55 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
         "controlled_path_sha256": hashlib.sha256(environment["PATH"].encode()).hexdigest(),
         "controlled_resolved_executables": json.dumps(resolved, sort_keys=True),
         "removed_environment": json.dumps(removed, sort_keys=True),
+        "nextflow_syntax_parser": NEXTFLOW_SYNTAX_PARSER,
+        "nextflow_syntax_parser_authority": "product",
+        "nextflow_syntax_parser_reason": NEXTFLOW_SYNTAX_PARSER_REASON,
+    }
+
+
+def probe_fetchngs_config(release_root: pathlib.Path, capabilities: dict[str, Capability], environment: dict[str, str], work_root: pathlib.Path) -> dict[str, str]:
+    """Parse the frozen local projection with the final product environment."""
+    release_root = pathlib.Path(release_root).resolve()
+    vendor = release_root / "vendor" / f"fetchngs-{FETCHNGS_VERSION}"
+    if not vendor.is_dir():
+        raise PreflightError("FETCHNGS_PROJECTION_MISSING:" + str(vendor))
+    if environment.get("NXF_SYNTAX_PARSER") != NEXTFLOW_SYNTAX_PARSER:
+        raise PreflightError("NEXTFLOW_SYNTAX_PARSER_AUTHORITY_INVALID")
+    executable = capabilities["Nextflow"].executable
+    command = [str(executable), "config", str(vendor)]
+    try:
+        result = subprocess.run(
+            command,
+            cwd=pathlib.Path(work_root).resolve(),
+            env=environment,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+    except OSError as error:
+        raise PreflightError("NEXTFLOW_FETCHNGS_CONFIG_PROBE_FAILED:" + str(error)) from error
+    if result.returncode:
+        detail = next((line.strip() for line in result.stdout.splitlines() if line.strip()), "exit=" + str(result.returncode))
+        error = PreflightError("NEXTFLOW_FETCHNGS_CONFIG_PARSE_FAILED:" + detail[:300])
+        error.observations = [{
+            "schema_version": SCHEMA,
+            "component": "Nextflow-fetchngs-config",
+            "status": "FAIL",
+            "version": capabilities["Nextflow"].version,
+            "executable_path": str(executable),
+            "probe_exit_code": str(result.returncode),
+            "sanitized_raw_evidence": "parser=v1; authority=product; reason=" + NEXTFLOW_SYNTAX_PARSER_REASON + "; " + detail[:300].replace("\t", " "),
+        }]
+        raise error
+    return {
+        "schema_version": SCHEMA,
+        "component": "Nextflow-fetchngs-config",
+        "status": "PASS",
+        "version": capabilities["Nextflow"].version,
+        "executable_path": str(executable),
+        "probe_exit_code": "0",
+        "sanitized_raw_evidence": "parser=v1; authority=product; reason=" + NEXTFLOW_SYNTAX_PARSER_REASON + "; config=" + str(vendor),
     }
 
 
@@ -324,6 +379,12 @@ def run_preflight(release_root: pathlib.Path, work_root: pathlib.Path, report_pa
         raise PreflightError("R_PACKAGE_CAPABILITY_INVALID:" + ",".join(row["component"] for row in bad_r))
     vendor_bin = pathlib.Path(release_root) / "vendor" / f"fetchngs-{FETCHNGS_VERSION}" / "bin"
     environment, metadata = controlled_environment(work_root, capabilities, (vendor_bin,))
+    try:
+        config_probe = probe_fetchngs_config(release_root, capabilities, environment, work_root)
+    except PreflightError as error:
+        error.observations = rows + getattr(error, "observations", [])
+        raise
+    rows.append(config_probe)
     rows.extend({"schema_version": SCHEMA, "component": key, "status": "PASS", "version": "", "executable_path": "", "probe_exit_code": "0", "sanitized_raw_evidence": value} for key, value in metadata.items())
     if report_path:
         report_path = pathlib.Path(report_path)

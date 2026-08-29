@@ -64,7 +64,11 @@ pins. User `CONDA_*`, route-changing `NXF_*`, and library-selection state are
 removed before execution. An explicitly supplied existing host `NXF_HOME` may
 be retained. A host launcher may receive an explicit
 `SOP_GEO_002_NEXTFLOW_VERSION_HINT` to select an already cached host version;
-GEO-002 does not select, download, or create a Nextflow cache.
+GEO-002 does not select, download, or create a Nextflow cache. After cleanup,
+the product-owned child environment sets `NXF_SYNTAX_PARSER=v1` for the
+frozen fetchngs 1.12.0 projection, and the same environment performs a local
+projection config parse probe. User-provided `NXF_SYNTAX_PARSER` values have
+no authority.
 
 ## R packages and maintenance
 

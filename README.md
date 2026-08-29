@@ -35,7 +35,10 @@ Nextflow, GNU wget, and MD5 capability paths required by the observed call
 chain. Python's standard library supplies the portable UTC epoch-millisecond
 probe; GNU date/coreutils is not required. GEO-002 records versions,
 executable paths/library paths, Python imports/API probes, and controlled
-PATH/environment facts. Missing or incompatible capabilities fail with an
+PATH/environment facts. For the frozen fetchngs 1.12.0 projection, GEO-002
+removes inherited `NXF_*` variables and product-owned workflow subprocesses
+set `NXF_SYNTAX_PARSER=v1`; this is recorded as a product authority and is not
+a user prerequisite. Missing or incompatible capabilities fail with an
 actionable message. GEO-002 never installs or upgrades these host runtimes and
 never creates a Conda or Nextflow environment/cache.
 

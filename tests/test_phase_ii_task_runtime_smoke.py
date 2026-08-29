@@ -37,6 +37,10 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-preflight-") as temporary:
     assert "CONDARC" not in environment
     assert "NXF_CONDA_CACHEDIR" not in environment
     assert metadata["removed_environment"]
+    assert environment["NXF_SYNTAX_PARSER"] == "v1"
+    assert metadata["nextflow_syntax_parser"] == "v1"
+    assert metadata["nextflow_syntax_parser_authority"] == "product"
+    assert metadata["nextflow_syntax_parser_reason"] == "fetchngs 1.12.0 compatibility"
 
 with tempfile.TemporaryDirectory(prefix="sop-geo-002-portable-time-") as temporary:
     root = pathlib.Path(temporary)
