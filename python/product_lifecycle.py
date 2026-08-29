@@ -28,11 +28,64 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
+
+VERSION = "1.1.0"
+
+
+def _bootstrap_runtime_preflight() -> None:
+    """Load the exact product-owned preflight before lifecycle imports it."""
+    entry = pathlib.Path(__file__).resolve()
+    # Source-tree tests import product_lifecycle.py through python/. The
+    # archive and installed lifecycle entry is always named lifecycle.py.
+    if entry.name != "lifecycle.py":
+        return
+
+    release = entry.parent / "release" / VERSION
+    installed_release = entry.parent / "releases" / VERSION
+    if release.is_dir():
+        payload_python = release / "python"
+    elif installed_release.is_dir():
+        payload_python = installed_release / "python"
+    else:
+        raise RuntimeError(
+            "BUNDLE_LAYOUT_INVALID: expected "
+            + str(entry.parent / "release" / VERSION / "python")
+        )
+    if not payload_python.is_dir():
+        raise RuntimeError("BUNDLE_LAYOUT_INVALID: expected " + str(payload_python))
+
+    expected = payload_python / "runtime_preflight.py"
+    if not expected.is_file() or not os.access(expected, os.R_OK):
+        raise RuntimeError("RUNTIME_PREFLIGHT_MODULE_MISSING: expected " + str(expected))
+
+    sys.path.insert(0, str(payload_python))
+    existing = sys.modules.get("runtime_preflight")
+    if existing is not None:
+        origin = pathlib.Path(getattr(existing, "__file__", "")).resolve()
+        if origin != expected.resolve():
+            raise RuntimeError(
+                "RUNTIME_PREFLIGHT_MODULE_IDENTITY_MISMATCH: expected "
+                + str(expected)
+                + "; resolved "
+                + str(origin)
+            )
+    else:
+        module = __import__("runtime_preflight")
+        origin = pathlib.Path(getattr(module, "__file__", "")).resolve()
+        if origin != expected.resolve():
+            raise RuntimeError(
+                "RUNTIME_PREFLIGHT_MODULE_IDENTITY_MISMATCH: expected "
+                + str(expected)
+                + "; resolved "
+                + str(origin)
+            )
+
+
+_bootstrap_runtime_preflight()
 from runtime_preflight import portable_epoch_millis
 
 
 PRODUCT = "SOP-GEO-002"
-VERSION = "1.1.0"
 BUNDLE_PLATFORM = "portable"
 RELEASE_SCHEMA = "sop-geo-002-release-manifest-v2"
 INSTALL_SCHEMA = "sop-geo-002-install-manifest-v2"
