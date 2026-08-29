@@ -471,6 +471,19 @@ def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path, depe
     module.write_text(updated, encoding="utf-8")
 
 
+def _copy_r_library_runtime(source: pathlib.Path, destination: pathlib.Path) -> None:
+    excluded_directories = {"tests", "test", "testthat", "doc", "docs", "vignettes", ".git", ".github"}
+
+    def ignore(path: str, names: list[str]) -> set[str]:
+        return {
+            name for name in names
+            if name.lower() in excluded_directories
+            or name.lower().endswith((".md", ".rmd", ".rnw"))
+        }
+
+    shutil.copytree(source, destination, symlinks=False, ignore=ignore)
+
+
 def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, lock: pathlib.Path, nextflow: pathlib.Path, nextflow_jar: pathlib.Path, fetchngs: pathlib.Path, r_library: pathlib.Path | None) -> None:
     release = stage / "release" / version
     release.mkdir(parents=True)
@@ -503,13 +516,15 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, 
             commit = _dependency_row(dependencies, "fetchngs_commit")["version"]
             (destination / ".sop_geo_002_fetchngs_commit").write_text(commit + "\n", encoding="ascii")
         else:
-            shutil.copytree(fetchngs, destination, symlinks=False)
+            _copy_fetchngs_runtime(fetchngs, destination)
+            commit = _dependency_row(dependencies, "fetchngs_commit")["version"]
+            (destination / ".sop_geo_002_fetchngs_commit").write_text(commit + "\n", encoding="ascii")
     else:
         raise LifecycleError("FETCHNGS_ASSET_MISSING", str(fetchngs))
     if r_library is not None:
         if not r_library.is_dir() or r_library.is_symlink():
             raise LifecycleError("R_PACKAGE_ASSET_MISSING", str(r_library))
-        shutil.copytree(r_library, release / "config" / "r_packages", symlinks=False)
+        _copy_r_library_runtime(r_library, release / "config" / "r_packages")
     expected = {row["component"]: row["expected_sha256"] for row in dependencies}
     if expected.get("R") != sha256_file(lock) or expected.get("Nextflow") != sha256_file(nextflow) or expected.get("Nextflow-framework") != sha256_file(nextflow_jar):
         raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH")
