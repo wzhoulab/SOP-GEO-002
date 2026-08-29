@@ -12,9 +12,10 @@ defines the approved identity set.
 
 Before execution, GEO-002 requires every approved SRR to have a qualified
 `.fastq.gz` direct FTP fact. The metadata command and full command both use the
-bundled local fetchngs projection, `-profile conda`, the GEO-002 override, and
-`--download_method ftp`. The controller compares the resolved SRR set with the
-frozen approved set before any download and again after execution. Any extra,
+bundled local fetchngs projection, the GEO-002 override, and
+`--download_method ftp`; no Nextflow profile or environment backend is used.
+The controller compares the resolved SRR set with the frozen approved set
+before any download and again after execution. Any extra,
 missing, non-FTP, Aspera, SRA-converted, or unsupported object is withheld.
 
 The original fetchngs workflow contains Aspera and sra-tools definitions for
@@ -40,9 +41,10 @@ enter the expected or published set.
 
 ## Runtime boundaries
 
-R, Python, Java, Nextflow, Conda, GNU wget, and an MD5 utility are resolved
-from the host and probed before the fetchngs command. `NXF_HOME`, Conda cache,
-Conda environments, Nextflow work, logs, and reports are occurrence-local
-runtime data; they are not bundle contents and are not formal result paths.
-The product does not install or remove host runtimes, shared R packages, or
-user data.
+R, Python, Java, Nextflow, date, GNU wget, and an MD5 utility are resolved
+from the host and probed before the fetchngs command. A supplied `NXF_HOME`
+must be an existing host cache; the product does not select or create one.
+Nextflow work, logs, and reports are occurrence-local execution evidence; they
+are not bundle contents or formal result paths. The product does not create
+Conda environments, install/remove host runtimes, change shared R packages
+outside the explicit maintenance operation, or touch user data.

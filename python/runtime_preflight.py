@@ -43,6 +43,14 @@ class Capability:
     raw: str
 
 
+def _existing_host_nxf_home() -> str:
+    configured = os.environ.get("SOP_GEO_002_NXF_HOME", "") or str(pathlib.Path.home() / ".nextflow")
+    path = pathlib.Path(configured).expanduser()
+    if not path.is_dir():
+        raise PreflightError("NXF_HOME_HOST_CACHE_MISSING:" + str(path))
+    return str(path.resolve())
+
+
 def sha256_file(path: pathlib.Path) -> str:
     digest = hashlib.sha256()
     with pathlib.Path(path).open("rb") as handle:
@@ -70,13 +78,17 @@ def _probe_environment(work_root: pathlib.Path) -> dict[str, str]:
         if key.startswith("CONDA_") or key.startswith("NXF_") or key in {"JAVA_HOME", "R_LIBS", "R_LIBS_USER", "R_LIBS_SITE"}:
             environment.pop(key, None)
     # A normal Nextflow installation already carries or locates its framework.
-    # Qualification hosts may provide an existing host cache explicitly (the
-    # product never downloads or owns that cache); this is useful for a
-    # launcher-style Nextflow installation such as the WSL evidence runtime.
-    environment["NXF_HOME"] = os.environ.get("SOP_GEO_002_NXF_HOME", str(pathlib.Path(work_root) / "nxf-home"))
-    hint = os.environ.get("SOP_GEO_002_NEXTFLOW_VERSION_HINT", "")
-    if hint:
-        environment["NXF_VER"] = hint
+    # A qualification host may provide an existing host cache explicitly; the
+    # product never chooses, downloads, owns, or creates a cache path.
+    host_nxf_home = _existing_host_nxf_home()
+    if host_nxf_home:
+        environment["NXF_HOME"] = host_nxf_home
+    # Some host-provided Nextflow launchers select a cached version through
+    # NXF_VER. Only an explicit host hint is passed; there is no bundle pin or
+    # download fallback.
+    host_nxf_version = os.environ.get("SOP_GEO_002_NEXTFLOW_VERSION_HINT", "")
+    if host_nxf_version:
+        environment["NXF_VER"] = host_nxf_version
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     return environment
 
@@ -169,10 +181,10 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
     for key in sorted(list(environment)):
         if key.startswith("CONDA_") or key.startswith("NXF_") or key in {"JAVA_HOME", "R_LIBS", "R_LIBS_USER", "R_LIBS_SITE"}:
             removed[key] = environment.pop(key)
-    # Put the host Python and R directories first because the workflow runs
-    # its original Python helpers and the GEO-002 engine directly on host
-    # capabilities. Conda is optional and is last because the formal command
-    # disables Nextflow environment creation.
+    # Put the resolved host capability directories first because the workflow
+    # runs its original Python helpers and the GEO-002 engine directly on
+    # host capabilities. The formal command disables all Nextflow environment
+    # backends; no Conda or container path is added here.
     directories = [str(pathlib.Path(path).resolve()) for path in additional_paths if pathlib.Path(path).is_dir()]
     path_order = ("Python", "Rscript", "Java", "Nextflow", "Date", "GNU-wget", "MD5")
     for name in path_order:
@@ -186,10 +198,12 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
         if entry and entry not in directories:
             directories.append(entry)
     environment["PATH"] = os.pathsep.join(directories)
-    environment["NXF_HOME"] = os.environ.get("SOP_GEO_002_NXF_HOME", str(root / "nxf-home"))
-    hint = os.environ.get("SOP_GEO_002_NEXTFLOW_VERSION_HINT", "")
-    if hint:
-        environment["NXF_VER"] = hint
+    host_nxf_home = _existing_host_nxf_home()
+    if host_nxf_home:
+        environment["NXF_HOME"] = host_nxf_home
+    host_nxf_version = os.environ.get("SOP_GEO_002_NEXTFLOW_VERSION_HINT", "")
+    if host_nxf_version:
+        environment["NXF_VER"] = host_nxf_version
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     resolved = {name: str(capability.executable) for name, capability in capabilities.items()}
     return environment, {

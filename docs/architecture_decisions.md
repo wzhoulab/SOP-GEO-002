@@ -18,8 +18,10 @@ same bytes and SHA-256.
 The bundle owns GEO-002 source, launchers, lifecycle code, declared
 configuration, the controlled fetchngs projection, MIT license, provenance,
 inventory, checksums, and minimal fixtures. The host owns operating-system
-tools, R, Python, Java, Nextflow, Conda, GNU wget, MD5, R libraries, and their
-caches. GEO-002 does not install, upgrade, or remove those capabilities.
+tools, R, Python, Java, Nextflow, GNU wget, MD5, R libraries, and any existing
+host cache. A host package manager such as Conda is not a GEO-002 dependency:
+the formal workflow never invokes it or creates an environment. GEO-002 does
+not install, upgrade, or remove host capabilities or caches.
 
 The installed product keeps versioned releases and one manifest under
 `$HOME/.local/share/SOP-GEO-002`, with the canonical wrapper at
@@ -58,8 +60,11 @@ Preflight is capability-based. It resolves the actual executable or R library
 path, runs the smallest version/import/API probe for that capability, records
 the observation, and reports a specific remediation when unavailable. The
 qualification host versions are evidence only; they are not v1.1 permanent
-pins. User `CONDA_*`, `NXF_*`, and route-changing state is removed or replaced
-with occurrence-local cache/config paths when a workflow is executed.
+pins. User `CONDA_*`, route-changing `NXF_*`, and library-selection state are
+removed before execution. An explicitly supplied existing host `NXF_HOME` may
+be retained. A host launcher may receive an explicit
+`SOP_GEO_002_NEXTFLOW_VERSION_HINT` to select an already cached host version;
+GEO-002 does not select, download, or create a Nextflow cache.
 
 ## R packages and maintenance
 
@@ -71,9 +76,11 @@ stops with an explicit `SOP-GEO-002 --maintain` recommendation.
 
 `--maintain` validates the current installation, current projection and local
 runtime/package health, then checks the current stable upstream release in an
-isolated maintenance workspace. It may update declared R packages and test a
-candidate projection, but never activates a candidate or modifies the active
-release, scientific code, formal results, Git metadata, or release identity.
+isolated maintenance workspace. It installs missing declared packages during
+health checking and only requests updates when the operator explicitly sets
+`SOP_GEO_002_MAINTAIN_UPGRADE=1`. It may test a candidate projection, but
+never activates a candidate or modifies the active release, scientific code,
+formal results, Git metadata, or release identity.
 
 ## Migration safety
 

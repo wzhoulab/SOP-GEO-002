@@ -1,4 +1,9 @@
-# v0.8 implementation and v0.9 consolidation record
+# v1.1 implementation and historical consolidation record
+
+The scientific and data-product sections below are retained as historical
+implementation context. The active v1.1 change is the unified portable bundle,
+host-capability preflight, dynamic R package compatibility, maintenance mode,
+and transactional lifecycle; it does not reopen those frozen contracts.
 
 The v0.3 path is deliberately an in-place extension of the closed v0.2 control layer:
 
@@ -28,7 +33,11 @@ The lifecycle boundary is deliberately narrow: bounded immediate-child prior dis
 
 v0.9 is consolidation only. Its completed preparation is the authority/schema freeze, dependency-authority convergence, explicit release-documentation boundary, test and negative-case responsibility map, and deterministic source/tree/bundle identity paths. It adds no scientific scope, acquisition route, machine-record field, or schema migration. This development record remains outside the release bundle.
 
-Before v1.0 RC construction, the project must verify exact `osx-arm64` dependency assets and lock data, enable Apple Silicon support on real hardware, apply only the minimal platform corrections demonstrated there, and construct a production RC candidate. Exact-RC qualification must cover the WSL/Linux and Mac ARM bundle identities, install/routine/Doctor/upgrade/uninstall evidence, user-data and historical-artifact preservation, finalized user documentation, and release inventory/checksum validation.
+The former v1.0 RC plan's platform-specific dependency assets and lock data are
+historical evidence, not v1.1 runtime requirements. v1.1 instead qualifies one
+platform-independent archive on WSL; the same archive and SHA-256 are handed
+off for separate Mac Silicon qualification. That Mac qualification remains
+pending and is not a release decision.
 
 Merge, annotated tag, GitHub Release, asset publication, checksum and remote readback, and any formal Mac ARM support declaration require separate authorization.
 

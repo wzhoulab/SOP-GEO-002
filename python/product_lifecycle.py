@@ -2,8 +2,8 @@
 """Portable, transactional lifecycle for SOP-GEO-002 v1.1.
 
 The product bundle owns product code, the controlled fetchngs projection, and
-its records. R, Python, Java, Nextflow, Conda, wget, and checksum utilities
-are host capabilities and are never copied or installed by this module.
+its records. R, Python, Java, Nextflow, wget, and checksum utilities are host
+capabilities and are never copied or installed by this module.
 """
 
 from __future__ import annotations

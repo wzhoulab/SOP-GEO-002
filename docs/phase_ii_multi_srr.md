@@ -75,9 +75,29 @@ For aggregate runinfo identity, every individual fetchngs artifact must be non-e
 
 Production probing reuses the accepted Issue #4 observed-versus-expected runtime contract, including exact executable paths, the R stack supplied by the unified entry, fetchngs tag `1.12.0`, and asset commit `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`. The command manifest preserves the byte-identical input hash, validation-root identity, timestamps, exit code, and explicit isolated work, trace, report, timeline, and DAG paths.
 
-The probe environment and workflow environment are deliberately different. Runtime probing retains the complete pinned `java-env/bin` first on `PATH` so that Nextflow, Java, Conda, Python, GNU date, and the R-stack handoff are exact-matched. One production runner helper prepares the workflow environment used by both the metadata command and the synthetic smoke. It creates `host-runtime-bin/` inside the fresh validation root with only verified symlinks for `java`, `conda`, and `date`; the complete tool-root bin directory is removed from workflow `PATH`. Because the pinned Conda entrypoint itself uses `#!/usr/bin/env python`, a separate validation-root `conda-launcher-bin/` exposes only the Python executable returned by the successful runtime probe. This Conda launcher interpreter shim is not a wrapper or task Python and remains behind `host-runtime-bin/`. The workflow boundary also removes the inherited active-environment identity and stack (`CONDA_PREFIX`, its exact `bin` and `condabin` PATH entries, `CONDA_DEFAULT_ENV`, `CONDA_PROMPT_MODIFIER`, `CONDA_SHLVL`, and numbered `CONDA_PREFIX_n` entries) while retaining launcher and cache configuration such as `CONDA_EXE`, `CONDARC`, and `NXF_CONDA_CACHEDIR`. Native process activation must prepend the target environment ahead of the shim before the task body runs, and task acceptance compares interpreter paths rather than versions alone. Probe PASS alone is not task-runtime PASS.
+The probe environment and workflow environment are deliberately controlled.
+Runtime probing resolves the host `Rscript`, Python, Java, Nextflow, date,
+GNU Wget, and MD5 capabilities and records their actual paths and probes. The
+workflow environment removes inherited `CONDA_*`, route-changing `NXF_*`, and
+R library-selection state, then places those resolved host directories first
+on `PATH`. It does not invoke Conda, create a Conda environment, or create a
+Nextflow cache; an explicitly supplied `SOP_GEO_002_NXF_HOME` is retained only
+when it names an existing host cache. A host launcher may also receive the
+explicit `SOP_GEO_002_NEXTFLOW_VERSION_HINT` to select an already cached
+version. The original fetchngs Python helper is
+therefore tested with the host Python selected by preflight, including its
+`cgi` import. Probe PASS alone is not task-runtime PASS.
 
-Each metadata validation root also contains a deterministic `phase_ii_metadata_override.config`. For the fully qualified `NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO` process it sets `errorStrategy = 'finish'` and `maxRetries = 0`, and it requests the trace `attempt` field. The config is passed as a Nextflow top-level `-c` option before `run`; it does not change the upstream Conda directive or cached asset. B1.1b established that Nextflow places `beforeScript` before its generated process Conda activation, so that hook is not a valid observation point for active task-Python assertions. B1.1c therefore places `PATH`, Conda-state, interpreter-path, Python 3.9.5, and `cgi` observations in the synthetic task body after native activation. The mandatory synthetic smoke passed with the target environment first on `PATH` and explicitly rejects the launcher shim as a task fallback. Production and smoke use the same runner preparation, override-generation, and sanitized execution helper. This proves production-path mechanism parity, not a real fetchngs metadata-task or GSE validation PASS.
+Each metadata validation root also contains a deterministic
+`phase_ii_metadata_override.config`. For the fully qualified
+`NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO` process it sets
+`errorStrategy = 'finish'` and `maxRetries = 0`, and it requests the trace
+`attempt` field. The config is passed as a Nextflow top-level `-c` option
+before `run`; it fixes FTP, disables every environment backend, and does not
+change the local projection. Production and smoke use the same host-capability
+preflight, controlled PATH, override-generation, and route gate. This proves
+production-path mechanism parity, not a real fetchngs metadata-task or GSE
+validation PASS.
 
 The post-run trace is a required execution fact. Every approved SRR must have exactly one `SRA_IDS_TO_RUNINFO` row with explicit `attempt=1`, `status=COMPLETED`, a positive executable classification, and explicit exit zero. Missing, blank, malformed, cached, non-completed, nonzero, duplicate, or retry evidence cannot produce metadata-validation PASS. In the full trace, an operator row is accepted only through the positive `native_id=-` and `exit=-` signature and still requires attempt one and COMPLETED. Every recorded `retriesCount` must be zero. The failed B1 root `20260806T183317Z` and its forensic root `20260806T184516Z` remain frozen evidence of the earlier host-Python PATH leak and upstream retry behavior.
 

@@ -31,11 +31,12 @@ source, archive, projection policy, inventory, and SHA-256 are recorded in
 ## Host capabilities
 
 Before acquisition, GEO-002 probes the actual `Rscript`, Python 3, Java,
-Nextflow, Conda, GNU wget, and MD5 capability paths required by the observed
-call chain. It records versions, executable paths/library paths, Python
-imports/API probes, and controlled PATH/environment facts. Missing or
+Nextflow, compatible date, GNU wget, and MD5 capability paths required by the
+observed call chain. It records versions, executable paths/library paths,
+Python imports/API probes, and controlled PATH/environment facts. Missing or
 incompatible capabilities fail with an actionable message. GEO-002 never
-installs or upgrades these host runtimes.
+installs or upgrades these host runtimes and never creates a Conda or
+Nextflow environment/cache.
 
 GEOquery and Biobase are declared in `config/r_dependencies.tsv`. Formal use
 installs only missing declared packages plus resolver-required dependencies,
@@ -62,7 +63,8 @@ unchanged.
 
 ## Lifecycle
 
-Install the extracted bundle with `./SOP-GEO-002 --install`. Upgrade with
+Install the extracted bundle with `./lifecycle.py --bundle-root "$PWD" --install`.
+Upgrade with
 `SOP-GEO-002 --upgrade` from a directory containing exactly one newer unified
 archive, or use `--upgrade --from /absolute/path/to/SOP-GEO-002-v1.1.0.tar.gz`.
 The transactional lifecycle validates the current manifest and unfinished
