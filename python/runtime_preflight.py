@@ -25,9 +25,10 @@ CAPABILITIES = {
     "Python": ("python3", ["--version"]),
     "Java": ("java", ["-version"]),
     "Nextflow": ("nextflow", ["-version"]),
-    "Conda": ("conda", ["--version"]),
+    "Date": ("date", ["+%s%3N"]),
     "GNU-wget": ("wget", ["--version"]),
 }
+REQUIRED_CAPABILITIES = {"Rscript", "Python", "Java", "Nextflow", "Date", "GNU-wget", "MD5"}
 
 
 class PreflightError(RuntimeError):
@@ -56,21 +57,39 @@ def _version(component: str, raw: str) -> str:
         "Python": r"Python ([0-9]+(?:\.[0-9]+)+)",
         "Java": r'version "([0-9]+(?:\.[0-9]+)+)',
         "Nextflow": r"version\s+([0-9]+(?:\.[0-9]+)+)",
-        "Conda": r"conda\s+([0-9]+(?:\.[0-9]+)+)",
+        "Date": r"^([0-9]{10,13})$",
         "GNU-wget": r"GNU Wget ([0-9]+(?:\.[0-9]+)+)",
     }
     match = re.search(patterns[component], raw, re.I)
     return match.group(1) if match else "UNPARSED"
 
 
-def _probe(command: list[str], cwd: pathlib.Path) -> tuple[int, str]:
-    result = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+def _probe_environment(work_root: pathlib.Path) -> dict[str, str]:
+    environment = os.environ.copy()
+    for key in list(environment):
+        if key.startswith("CONDA_") or key.startswith("NXF_") or key in {"JAVA_HOME", "R_LIBS", "R_LIBS_USER", "R_LIBS_SITE"}:
+            environment.pop(key, None)
+    # A normal Nextflow installation already carries or locates its framework.
+    # Qualification hosts may provide an existing host cache explicitly (the
+    # product never downloads or owns that cache); this is useful for a
+    # launcher-style Nextflow installation such as the WSL evidence runtime.
+    environment["NXF_HOME"] = os.environ.get("SOP_GEO_002_NXF_HOME", str(pathlib.Path(work_root) / "nxf-home"))
+    hint = os.environ.get("SOP_GEO_002_NEXTFLOW_VERSION_HINT", "")
+    if hint:
+        environment["NXF_VER"] = hint
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    return environment
+
+
+def _probe(command: list[str], cwd: pathlib.Path, environment: dict[str, str] | None = None) -> tuple[int, str]:
+    result = subprocess.run(command, cwd=cwd, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     return result.returncode, result.stdout.strip()
 
 
 def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability], list[dict[str, str]]]:
     work_root = pathlib.Path(work_root).resolve()
     work_root.mkdir(parents=True, exist_ok=True)
+    environment = _probe_environment(work_root)
     capabilities: dict[str, Capability] = {}
     rows = []
     for component, (program, args) in CAPABILITIES.items():
@@ -79,7 +98,7 @@ def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability]
             rows.append({"schema_version": SCHEMA, "component": component, "status": "MISSING", "version": "", "executable_path": "", "probe_exit_code": "127", "sanitized_raw_evidence": f"{program} not found on PATH"})
             continue
         executable = pathlib.Path(found).resolve()
-        code, raw = _probe([str(executable), *args], work_root)
+        code, raw = _probe([str(executable), *args], work_root, environment)
         version = _version(component, raw)
         status = "PASS" if code == 0 and version != "UNPARSED" else "FAIL"
         rows.append({"schema_version": SCHEMA, "component": component, "status": status, "version": version, "executable_path": str(executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\t", " ").replace("\n", " | ")})
@@ -89,7 +108,7 @@ def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability]
     md5_program = shutil.which("md5sum") or shutil.which("md5")
     if md5_program:
         executable = pathlib.Path(md5_program).resolve()
-        code, raw = _probe([str(executable), "--version"] if executable.name == "md5sum" else [str(executable), "-h"], work_root)
+        code, raw = _probe([str(executable), "--version"] if executable.name == "md5sum" else [str(executable), "-h"], work_root, environment)
         rows.append({"schema_version": SCHEMA, "component": "MD5", "status": "PASS" if code == 0 else "FAIL", "version": _version("GNU-wget", raw) if executable.name == "md5sum" else "host-md5", "executable_path": str(executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\t", " ").replace("\n", " | ")})
         if code == 0:
             capabilities["MD5"] = Capability("MD5", executable, "host-md5", raw)
@@ -98,8 +117,8 @@ def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability]
 
     python = capabilities.get("Python")
     if python:
-        imports = "import csv, hashlib, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree"
-        code, raw = _probe([str(python.executable), "-c", imports], work_root)
+        imports = "import cgi, csv, hashlib, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree"
+        code, raw = _probe([str(python.executable), "-c", imports], work_root, environment)
         rows.append({"schema_version": SCHEMA, "component": "Python-stdlib", "status": "PASS" if code == 0 else "FAIL", "version": python.version, "executable_path": str(python.executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\n", " | ") or imports})
     else:
         rows.append({"schema_version": SCHEMA, "component": "Python-stdlib", "status": "BLOCKED", "version": "", "executable_path": "", "probe_exit_code": "", "sanitized_raw_evidence": "Python capability is unavailable"})
@@ -116,7 +135,7 @@ def declared_r_packages(release_root: pathlib.Path) -> list[str]:
     return packages
 
 
-def probe_r_packages(release_root: pathlib.Path, capabilities: dict[str, Capability], rows: list[dict[str, str]]) -> list[dict[str, str]]:
+def probe_r_packages(release_root: pathlib.Path, capabilities: dict[str, Capability], rows: list[dict[str, str]], environment: dict[str, str] | None = None) -> list[dict[str, str]]:
     rscript = capabilities.get("Rscript")
     if not rscript:
         rows.append({"schema_version": SCHEMA, "component": "R-packages", "status": "BLOCKED", "version": "", "executable_path": "", "probe_exit_code": "", "sanitized_raw_evidence": "Rscript capability is unavailable"})
@@ -132,7 +151,7 @@ def probe_r_packages(release_root: pathlib.Path, capabilities: dict[str, Capabil
         "cat(package, '\\t', if (loaded && api) 'LOADABLE' else if (loaded) 'INCOMPATIBLE' else 'MISSING', '\\t', version, '\\t', path, '\\n', sep='')",
         "}",
     ])
-    code, raw = _probe([str(rscript.executable), "--vanilla", "-e", expression], pathlib.Path(release_root))
+    code, raw = _probe([str(rscript.executable), "--vanilla", "-e", expression], pathlib.Path(release_root), environment or _probe_environment(pathlib.Path(release_root)))
     for line in raw.splitlines():
         fields = line.split("\t")
         if len(fields) == 4 and fields[0] in packages:
@@ -142,7 +161,7 @@ def probe_r_packages(release_root: pathlib.Path, capabilities: dict[str, Capabil
     return rows
 
 
-def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capability]) -> tuple[dict[str, str], dict[str, str]]:
+def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capability], additional_paths: tuple[pathlib.Path, ...] = ()) -> tuple[dict[str, str], dict[str, str]]:
     root = pathlib.Path(work_root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     environment = os.environ.copy()
@@ -150,8 +169,16 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
     for key in sorted(list(environment)):
         if key.startswith("CONDA_") or key.startswith("NXF_") or key in {"JAVA_HOME", "R_LIBS", "R_LIBS_USER", "R_LIBS_SITE"}:
             removed[key] = environment.pop(key)
-    directories = []
-    for capability in capabilities.values():
+    # Put the host Python and R directories first because the workflow runs
+    # its original Python helpers and the GEO-002 engine directly on host
+    # capabilities. Conda is optional and is last because the formal command
+    # disables Nextflow environment creation.
+    directories = [str(pathlib.Path(path).resolve()) for path in additional_paths if pathlib.Path(path).is_dir()]
+    path_order = ("Python", "Rscript", "Java", "Nextflow", "Date", "GNU-wget", "MD5")
+    for name in path_order:
+        capability = capabilities.get(name)
+        if capability is None:
+            continue
         directory = str(capability.executable.parent)
         if directory not in directories:
             directories.append(directory)
@@ -159,15 +186,18 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
         if entry and entry not in directories:
             directories.append(entry)
     environment["PATH"] = os.pathsep.join(directories)
-    environment["NXF_HOME"] = str(root / "nxf-home")
-    environment["NXF_CONDA_CACHEDIR"] = str(root / "conda-cache")
-    environment["CONDA_PKGS_DIRS"] = str(root / "conda-pkgs")
-    environment["CONDA_ENVS_PATH"] = str(root / "conda-envs")
-    condarc = root / "condarc"
-    condarc.write_text("channels:\n  - conda-forge\n  - bioconda\n  - defaults\nchannel_priority: flexible\n", encoding="utf-8", newline="\n")
-    environment["CONDARC"] = str(condarc)
+    environment["NXF_HOME"] = os.environ.get("SOP_GEO_002_NXF_HOME", str(root / "nxf-home"))
+    hint = os.environ.get("SOP_GEO_002_NEXTFLOW_VERSION_HINT", "")
+    if hint:
+        environment["NXF_VER"] = hint
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
-    return environment, {"controlled_path": environment["PATH"], "controlled_path_sha256": hashlib.sha256(environment["PATH"].encode()).hexdigest(), "removed_environment": json.dumps(removed, sort_keys=True)}
+    resolved = {name: str(capability.executable) for name, capability in capabilities.items()}
+    return environment, {
+        "controlled_path": environment["PATH"],
+        "controlled_path_sha256": hashlib.sha256(environment["PATH"].encode()).hexdigest(),
+        "controlled_resolved_executables": json.dumps(resolved, sort_keys=True),
+        "removed_environment": json.dumps(removed, sort_keys=True),
+    }
 
 
 def validate_projection(release_root: pathlib.Path) -> list[dict[str, str]]:
@@ -205,7 +235,7 @@ def validate_projection(release_root: pathlib.Path) -> list[dict[str, str]]:
     override = (release_root / "config" / "nextflow_override.config").read_text(encoding="utf-8")
     workflow = (vendor / "workflows" / "sra" / "main.nf").read_text(encoding="utf-8")
     upstream_config = (vendor / "nextflow.config").read_text(encoding="utf-8")
-    if "params.download_method = 'ftp'" not in override or "--download_method" not in override and "download_method" not in override:
+    if "params.download_method = 'ftp'" not in override or "download_method" not in override:
         raise PreflightError("GEO002_ROUTE_OVERRIDE_INVALID")
     if "includeConfig" in upstream_config and "nf-core/configs" in upstream_config:
         raise PreflightError("REMOTE_NFCORE_CONFIG_FORBIDDEN")
@@ -219,18 +249,22 @@ def validate_projection(release_root: pathlib.Path) -> list[dict[str, str]]:
 
 def run_preflight(release_root: pathlib.Path, work_root: pathlib.Path, report_path: pathlib.Path | None = None) -> tuple[dict[str, Capability], list[dict[str, str]], dict[str, str]]:
     capabilities, rows = resolve_capabilities(work_root)
-    rows = probe_r_packages(release_root, capabilities, rows)
+    rows = probe_r_packages(release_root, capabilities, rows, _probe_environment(pathlib.Path(work_root)))
     rows.extend(validate_projection(release_root))
-    required = set(CAPABILITIES) | {"MD5"}
+    required = REQUIRED_CAPABILITIES
     missing = sorted(required - set(capabilities))
+    incompatible = sorted(row["component"] for row in rows if row["component"] in required and row["status"] == "FAIL")
     bad_r = [row for row in rows if row["component"].startswith("R-package:") and row["status"] != "LOADABLE"]
     if missing:
         raise PreflightError("HOST_CAPABILITY_MISSING:" + ",".join(missing))
+    if incompatible:
+        raise PreflightError("HOST_CAPABILITY_INCOMPATIBLE:" + ",".join(incompatible))
     if any(row["component"] == "Python-stdlib" and row["status"] != "PASS" for row in rows):
         raise PreflightError("PYTHON_STDLIB_PROBE_FAILED")
     if bad_r:
         raise PreflightError("R_PACKAGE_CAPABILITY_INVALID:" + ",".join(row["component"] for row in bad_r))
-    environment, metadata = controlled_environment(work_root, capabilities)
+    vendor_bin = pathlib.Path(release_root) / "vendor" / f"fetchngs-{FETCHNGS_VERSION}" / "bin"
+    environment, metadata = controlled_environment(work_root, capabilities, (vendor_bin,))
     rows.extend({"schema_version": SCHEMA, "component": key, "status": "PASS", "version": "", "executable_path": "", "probe_exit_code": "0", "sanitized_raw_evidence": value} for key, value in metadata.items())
     if report_path:
         report_path = pathlib.Path(report_path)

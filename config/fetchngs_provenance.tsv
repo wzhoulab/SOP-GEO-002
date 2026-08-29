@@ -11,4 +11,4 @@ license_path	vendor/fetchngs-1.12.0/LICENSE
 projection_policy_path	config/fetchngs_projection_policy.tsv
 projection_inventory_path	config/fetchngs_projection_inventory.tsv
 projection_hash_algorithm	sha256(path\tmode\tfile_sha256\n sorted by path)
-projection_sha256	c0af87504a12bd70299b68f85ab55044a13ff1e468a7eaf7acad6e48b0a98f94
+projection_sha256	1483fda5b5990bbba7aa38ae4d419ad0e594682850ad24b87bca414a7e36307e

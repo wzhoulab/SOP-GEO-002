@@ -21,8 +21,9 @@ from snapshot_lifecycle import (SNAPSHOT_COMPARISON_FIELDS, SNAPSHOT_IDENTITY_FI
                                 requalify_inherited_artifacts, select_prior_head, snapshot_identity_row,
                                 utc_now as lifecycle_utc, write_snapshot_comparison, write_snapshot_identity,
                                 validate_recovery_manifest, select_resumable_candidate)
-from runtime_preflight import (PreflightError, controlled_environment, probe_r_packages,
-                               resolve_capabilities, validate_projection)
+from runtime_preflight import (REQUIRED_CAPABILITIES, PreflightError, _probe_environment,
+                               controlled_environment, probe_r_packages, resolve_capabilities,
+                               validate_projection)
 
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
@@ -92,7 +93,7 @@ def load_dependency_expectations(root=None):
         "profile": values.get("workflow-profile", ""),
         "download_method": values.get("download-method", ""),
     }
-    if expected != {"fetchngs": "1.12.0", "fetchngs_commit": "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5", "profile": "conda", "download_method": "ftp"}:
+    if expected != {"fetchngs": "1.12.0", "fetchngs_commit": "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5", "profile": "host", "download_method": "ftp"}:
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_INCOMPLETE")
     return expected
 
@@ -374,7 +375,6 @@ def probe_runtime(ctx, runner, env):
     executables = {name.lower(): capability.executable for name, capability in capabilities.items()}
     executables["nextflow"] = capabilities["Nextflow"].executable
     executables["java"] = capabilities["Java"].executable
-    executables["conda"] = capabilities["Conda"].executable
     executables["python"] = capabilities["Python"].executable
     executables["rscript"] = capabilities["Rscript"].executable
     return rows, executables, controlled
@@ -383,21 +383,31 @@ def probe_runtime(ctx, runner, env):
 def _run_host_preflight(release_root, work_root):
     """Adapter retained for the controller's auditable observation surface."""
     try:
-        capabilities, rows, _ = resolve_capabilities(pathlib.Path(work_root))
-        rows = probe_r_packages(pathlib.Path(release_root), capabilities, rows)
+        capabilities, rows = resolve_capabilities(pathlib.Path(work_root))
+        rows = probe_r_packages(pathlib.Path(release_root), capabilities, rows, _probe_environment(pathlib.Path(work_root)))
         rows.extend(validate_projection(pathlib.Path(release_root)))
-        required = set({"Rscript", "Python", "Java", "Nextflow", "Conda", "GNU-wget", "MD5"})
+        required = REQUIRED_CAPABILITIES
         missing = sorted(required - set(capabilities))
+        incompatible = sorted(row["component"] for row in rows if row["component"] in required and row["status"] == "FAIL")
         bad = [row["component"] for row in rows if row["component"].startswith("R-package:") and row["status"] != "LOADABLE"]
         if missing:
             error = PreflightError("HOST_CAPABILITY_MISSING:" + ",".join(missing))
+            error.observations = rows
+            raise error
+        if incompatible:
+            error = PreflightError("HOST_CAPABILITY_INCOMPATIBLE:" + ",".join(incompatible))
+            error.observations = rows
+            raise error
+        if any(row["component"] == "Python-stdlib" and row["status"] != "PASS" for row in rows):
+            error = PreflightError("PYTHON_STDLIB_PROBE_FAILED")
             error.observations = rows
             raise error
         if bad:
             error = PreflightError("R_PACKAGE_CAPABILITY_INVALID:" + ",".join(bad))
             error.observations = rows
             raise error
-        controlled, metadata = controlled_environment(pathlib.Path(work_root), capabilities)
+        vendor_bin = pathlib.Path(release_root) / "vendor" / "fetchngs-1.12.0" / "bin"
+        controlled, metadata = controlled_environment(pathlib.Path(work_root), capabilities, (vendor_bin,))
         rows.extend({"schema_version": SCHEMA, "component": key, "status": "PASS", "version": "", "executable_path": "", "probe_exit_code": "0", "sanitized_raw_evidence": value} for key, value in metadata.items())
         return capabilities, rows, controlled
     except PreflightError:
@@ -407,6 +417,13 @@ def _run_host_preflight(release_root, work_root):
 def full_override_config_text():
     """Close the route and task retry boundaries for a formal run."""
     return """params.download_method = 'ftp'
+conda.enabled = false
+docker.enabled = false
+singularity.enabled = false
+podman.enabled = false
+apptainer.enabled = false
+shifter.enabled = false
+charliecloud.enabled = false
 
 process {
     maxRetries = 0
@@ -543,7 +560,7 @@ class FetchngsRuntimeRunner:
                            "retry_policy":"NO_AUTOMATIC_RETRY","expected_max_retries":"0"})
         pipeline_root = self.occurrence_root or root
         command=[str(executables["nextflow"]),"-c",str(override),"run",*self.pipeline_arguments(pipeline_root),
-                 "-profile","conda","--input",str(execution_input),"--outdir",str(outdir),
+                 "--input",str(execution_input),"--outdir",str(outdir),
                  "--download_method","ftp","--max_memory","12.GB","-work-dir",str(work),
                  "-with-trace",str(logs/"download.trace.txt"),"-with-report",str(reports/"download.report.html"),
                  "-with-timeline",str(reports/"download.timeline.html"),"-with-dag",str(reports/"download.dag.html")]
@@ -948,7 +965,7 @@ class DeliveryController:
             # v0.6 owns one stable runtime/cache/work root for this occurrence;
             # each acquisition attempt gets a fresh output/log root underneath it.
             full=ctx.work/"full-out"; runtime_root=ctx.work/"runtime"
-            ctx.runtime_root=runtime_root; ctx.cache_root=runtime_root/"conda-cache"
+            ctx.runtime_root=runtime_root; ctx.cache_root=None
             if (ctx.work/"full-out").exists() or (ctx.work/"full-runtime").exists() or runtime_root.exists():
                 raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
             runner=self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
@@ -976,7 +993,7 @@ class DeliveryController:
                 shutil.copy2(ctx.physical_execution_checksum_path, manifest_root / "additive_execution_input.sha256")
             self._establish_authorization(ctx)
             control_observations=[]
-            for component,expected,observed in (("profile","conda","conda"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("physical_execution_input_sha256",ctx.physical_execution_input_hash,ctx.physical_execution_input_hash),("physical_execution_mode",ctx.physical_execution_mode,ctx.physical_execution_mode),("physical_execution_input_file",ctx.execution_input_path.name,ctx.execution_input_path.name),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
+            for component,expected,observed in (("profile","host","host"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("physical_execution_input_sha256",ctx.physical_execution_input_hash,ctx.physical_execution_input_hash),("physical_execution_mode",ctx.physical_execution_mode,ctx.physical_execution_mode),("physical_execution_input_file",ctx.execution_input_path.name,ctx.execution_input_path.name),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
             runtime_estimate_bytes=tree_file_bytes(ctx.metadata)
             required_free_bytes=3*expected_bytes+runtime_estimate_bytes

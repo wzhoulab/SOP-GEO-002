@@ -31,7 +31,8 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-preflight-") as temporary:
     assert "CONDA_PREFIX" not in environment and "NXF_VER" not in environment
     assert "JAVA_HOME" not in environment and "R_LIBS" not in environment
     assert environment["NXF_HOME"] == str(root / "nxf-home")
-    assert environment["CONDARC"] == str(root / "condarc")
+    assert "CONDARC" not in environment
+    assert "NXF_CONDA_CACHEDIR" not in environment
     assert metadata["removed_environment"]
 
 rows = preflight.validate_projection(ROOT)

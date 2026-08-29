@@ -41,6 +41,13 @@ def override_config_text(tool_root, process_name=FETCHNGS_PROCESS):
     del tool_root
     return f"""// GEO-002 owns the metadata validation route.
 params.download_method = 'ftp'
+conda.enabled = false
+docker.enabled = false
+singularity.enabled = false
+podman.enabled = false
+apptainer.enabled = false
+shifter.enabled = false
+charliecloud.enabled = false
 
 process {{
     withName: '{process_name}' {{
@@ -116,7 +123,7 @@ class NextflowMetadataRunner(FetchngsRuntimeRunner):
                            "retry_policy":"NO_AUTOMATIC_RETRY", "expected_max_retries":"0"})
         canonical_fetchngs_version()
         command = [str(executables["nextflow"]), "-c", str(override), "run", *self.pipeline_arguments(root),
-                   "-profile", "conda", "--input", str(execution_input), "--outdir", str(outdir),
+                   "--input", str(execution_input), "--outdir", str(outdir),
                    "--skip_fastq_download", "--download_method", "ftp", "--max_memory", "12.GB",
                    "-work-dir", str(work), "-with-trace", str(logs / "preflight.trace.txt"),
                    "-with-report", str(reports / "preflight.report.html"),

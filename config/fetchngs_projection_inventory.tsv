@@ -43,7 +43,7 @@ schema_version	path	mode	bytes	sha256
 1.1.0	modules/nf-core/untar/environment.yml	644	158	1e67209d76343af480b6cb71ecb5bd3b4c11969be7d7b39848fb6e850b0da329
 1.1.0	modules/nf-core/untar/main.nf	644	1848	eb82bd62e1ae1413d07005e3a7797f4d96e838709df27dccd12c73129f1be46d
 1.1.0	modules/nf-core/untar/meta.yml	644	1028	caf7ffdd21f0b221eb6b515b53666a669b2bd1d3ef8df7d508a95e1a093f0c57
-1.1.0	nextflow.config	644	9061	88cef5986a0ea90f4d9ccb7ac86d322d30efb6e0dbab142352970d6dd71dcd56
+1.1.0	nextflow.config	644	9286	47f31c076725f91a30dfbbe92b67741900eaa9647bacfd701f140b40471a0cdf
 1.1.0	nextflow_schema.json	644	16952	9e1eb472180add751d0701aa0d56b603954dd03106eff0c2d4385f8636ff5b79
 1.1.0	subworkflows/local/utils_nfcore_fetchngs_pipeline/main.nf	644	7095	c4b53476b7aa1c7ac6f55499040043933797b19c043e8a8d1019efe436b7b34a
 1.1.0	subworkflows/nf-core/fastq_download_prefetch_fasterqdump_sratools/main.nf	644	1504	5287d705fadacb223a209071e48ecf5abfa370bf452c0db121e70fc1672fe439
