@@ -212,6 +212,15 @@ def _validate_wget_contract(dependencies: list[dict[str, str]]) -> tuple[dict[st
     return wget, compatibility
 
 
+def _wget_platform_subdir() -> str:
+    platform = platform_label()
+    if platform == "linux-x86_64":
+        return "linux-64"
+    if platform == "darwin-arm64":
+        return "osx-arm64"
+    raise LifecycleError("WGET_PLATFORM_UNSUPPORTED", platform)
+
+
 def _conda_lock_relative(dependencies: list[dict[str, str]]) -> pathlib.PurePosixPath:
     relative = ensure_relative(_dependency_row(dependencies, "R")["lock_path"])
     if not relative.parts or relative.parts[0] != "config":
@@ -251,23 +260,23 @@ def _validate_wget_task_lock(root: pathlib.Path, dependencies: list[dict[str, st
             or lock.read_text(encoding="utf-8").splitlines().count(
                 f'{wget["source_url"]}#{wget["expected_sha256"]}') != 1):
         raise LifecycleError("WGET_TASK_LOCK_INVALID", str(lock))
-    _wget_lock_identities(lock)
+    _wget_lock_identities(lock, _wget_platform_subdir())
     return lock
 
 
-def _wget_lock_identities(lock: pathlib.Path) -> set[str]:
+def _wget_lock_identities(lock: pathlib.Path, platform_subdir: str) -> set[str]:
     lines = lock.read_text(encoding="utf-8").splitlines()
     packages = [line for line in lines if line and not line.startswith("#") and line != "@EXPLICIT"]
-    if (len(packages) != 9 or len(set(packages)) != len(packages)
+    if (not packages or len(set(packages)) != len(packages)
             or any(not re.fullmatch(r"https://[^#]+#[0-9a-f]{64}", line) for line in packages)
-            or any("/linux-" in line for line in packages)):
+            or any(f"/{platform_subdir}/" not in line and "/noarch/" not in line for line in packages)):
         raise LifecycleError("WGET_TASK_LOCK_INVALID", str(lock))
     return set(packages)
 
 
 def _validate_wget_task_runtime(runtime: pathlib.Path, lock: pathlib.Path, dependencies: list[dict[str, str]]) -> None:
     wget, _ = _validate_wget_contract(dependencies)
-    expected = _wget_lock_identities(lock)
+    expected = _wget_lock_identities(lock, _wget_platform_subdir())
     records = []
     try:
         for path in sorted((runtime / "conda-meta").glob("*.json")):
@@ -277,10 +286,11 @@ def _validate_wget_task_runtime(runtime: pathlib.Path, lock: pathlib.Path, depen
     observed = {f'{record.get("url", "")}#{record.get("sha256", "")}' for record in records}
     wget_records = [record for record in records if record.get("name") == "wget"]
     binary = runtime / "bin" / "wget"
-    if (observed != expected or len(wget_records) != 1 or not binary.is_file() or binary.is_symlink()
+    if (len(records) != len(expected) or observed != expected or len(wget_records) != 1
+            or not binary.is_file() or binary.is_symlink()
             or wget_records[0].get("version") != wget["version"]
             or wget_records[0].get("build") not in wget.get("source_reference", "")
-            or wget_records[0].get("subdir") != "osx-arm64"
+            or wget_records[0].get("subdir") != _wget_platform_subdir()
             or f'{wget_records[0].get("url", "")}#{wget_records[0].get("sha256", "")}'
                != f'{wget.get("source_url", "")}#{wget.get("expected_sha256", "")}'):
         raise LifecycleError("WGET_TASK_RUNTIME_INVALID", str(runtime))
@@ -453,11 +463,15 @@ def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path, depe
         }
 
     shutil.copytree(source_root, destination, symlinks=False, ignore=ignore)
-    if platform_label() != "darwin-arm64" or dependencies is None:
+    if dependencies is None or platform_label() not in {"linux-x86_64", "darwin-arm64"}:
         return
     wget = _dependency_row(dependencies, "GNU-wget")
     lock = _wget_task_lock_relative(dependencies)
-    if wget["version"] != "1.20.3" or lock.name != "conda_explicit_spec_osx_arm64_wget_1.20.3.txt":
+    expected_version = "1.20.3" if platform_label() == "darwin-arm64" else "1.20.1"
+    expected_lock = ("conda_explicit_spec_osx_arm64_wget_1.20.3.txt"
+                     if platform_label() == "darwin-arm64"
+                     else "conda_explicit_spec_linux_x86_64_wget_1.20.1.txt")
+    if wget["version"] != expected_version or lock.name != expected_lock:
         raise LifecycleError("WGET_TASK_PROJECTION_INVALID", wget.get("version", ""))
     module = destination / "modules" / "local" / "sra_fastq_ftp" / "main.nf"
     original = module.read_text(encoding="utf-8")
@@ -509,20 +523,14 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, 
         if target.exists():
             continue
         _copy_regular(source_root / pathlib.Path(*relative.parts), target)
-    if platform_label() == "darwin-arm64":
-        _validate_wget_task_lock(release, dependencies)
+    _validate_wget_task_lock(release, dependencies)
     _copy_regular(nextflow, release / "config" / "toolchain_assets" / "nextflow")
     _copy_regular(nextflow_jar, framework_path)
     if fetchngs.is_dir():
         destination = release / "config" / "toolchain_assets" / "fetchngs"
-        if platform_label() == "darwin-arm64":
-            _copy_fetchngs_runtime(fetchngs, destination, dependencies)
-            commit = _dependency_row(dependencies, "fetchngs_commit")["version"]
-            (destination / ".sop_geo_002_fetchngs_commit").write_text(commit + "\n", encoding="ascii")
-        else:
-            _copy_fetchngs_runtime(fetchngs, destination)
-            commit = _dependency_row(dependencies, "fetchngs_commit")["version"]
-            (destination / ".sop_geo_002_fetchngs_commit").write_text(commit + "\n", encoding="ascii")
+        _copy_fetchngs_runtime(fetchngs, destination, dependencies)
+        commit = _dependency_row(dependencies, "fetchngs_commit")["version"]
+        (destination / ".sop_geo_002_fetchngs_commit").write_text(commit + "\n", encoding="ascii")
     else:
         raise LifecycleError("FETCHNGS_ASSET_MISSING", str(fetchngs))
     if r_library is not None:
@@ -757,7 +765,7 @@ def provision_toolchain(stage: pathlib.Path, release_root: pathlib.Path, depende
     completed = _run_bootstrap_create(bootstrap, bootstrap_root, package_cache, lock, target)
     if completed.returncode:
         raise LifecycleError("DEPENDENCY_PROVISION_FAILED", completed.stdout[-2000:])
-    if platform_label() == "darwin-arm64":
+    if platform_label() in {"linux-x86_64", "darwin-arm64"}:
         wget_lock = _validate_wget_task_lock(release_root, dependencies)
         _copy_regular(wget_lock, target / "task-locks" / wget_lock.name)
         wget_runtime = target / "task-runtimes" / "wget"

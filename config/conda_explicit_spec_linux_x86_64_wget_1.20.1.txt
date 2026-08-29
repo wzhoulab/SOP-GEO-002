@@ -1,0 +1,15 @@
+# SOP-GEO-002 fetchngs wget task explicit lock
+# platform: linux-64
+# solver: conda 26.5.3 libmamba, conda-forge override channel
+@EXPLICIT
+https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda#1dd3fffd892081df9726d7eb7e0dea6198962ba775bd88842135a4ddb4deb3c9
+https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.7.22-hbd8a1cb_0.conda#0a0544cf95f64394fe4959286f5c71f5444ad58feb0602e53becb27448d24da6
+https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.1.0-ha9f2e26_1.conda#d5cb8475131c31680f8fd30512c418f373064e272e452063276a8fb14c9fa42f
+https://conda.anaconda.org/conda-forge/linux-64/libgcc-ng-16.1.0-h69a702a_1.conda#225275c562337a1cd61705da0ee4235dde7bba7504de1c34b74c894adb2b0eee
+https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.1.0-he0feb66_1.conda#62cb599ad0539d99386515326d9d5e8f51f75a60c69c2131b21df76edf35bd89
+https://conda.anaconda.org/conda-forge/linux-64/libidn2-2.3.8-hfac485b_1.conda#cc38c900b9a20fe75e61cbb594e749c57a06d96510722f5ddfa309682062b065
+https://conda.anaconda.org/conda-forge/linux-64/libunistring-0.9.10-h7f98852_0.tar.bz2#e88c45505921db29c08df3439ddb7f771bbff35f95e7d3103bf365d5d6ce2a6d
+https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.2.13-h4ab18f5_6.conda#8ced4afed6322172182af503f21725d072a589a6eb918f8a58135c1e00d35980
+https://conda.anaconda.org/conda-forge/linux-64/openssl-1.1.1w-hd590300_0.conda#4fe19885c77f0758084feb54954bd1977dfeeab7134fba0a1d9c0cfff821d6bd
+https://conda.anaconda.org/conda-forge/linux-64/wget-1.20.1-h22169c7_0.tar.bz2#6d8b75daf77d25300d7f48dac8fd018e1d1613ea78f3cf8768f0bd73ada0b82e
+https://conda.anaconda.org/conda-forge/linux-64/zlib-1.2.13-h4ab18f5_6.conda#534824ea44939f3e59ca8ebb95e3ece6f50f9d2a0e69999fbc692311252ed6ac

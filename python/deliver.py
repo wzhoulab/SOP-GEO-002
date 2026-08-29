@@ -583,11 +583,12 @@ class FetchngsRuntimeRunner:
             run_asset.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(bundled_asset, run_asset, symlinks=False)
         observations,executables=probe_runtime(SimpleNamespace(tool_root=self.tool_root,work=root),self.command_runner,env)
-        if _product_platform() == "darwin-arm64":
+        if _product_platform() in {"darwin-arm64", "linux-x86_64"}:
             records = {row["component"]: row for row in load_dependency_records()}
             wget = records.get("GNU-wget", {})
             compatibility = records.get("GNU-wget-compatibility", {})
             wget_lock = records.get("GNU-wget-lock", {})
+            expected_subdir = "osx-arm64" if _product_platform() == "darwin-arm64" else "linux-64"
             lock_name = pathlib.PurePosixPath(wget.get("lock_path", "")).name
             source_lock = self.tool_root / "task-locks" / lock_name
             source_runtime = self.tool_root / "task-runtimes" / "wget"
@@ -613,12 +614,13 @@ class FetchngsRuntimeRunner:
                     or not _wget_version_is_compatible(wget.get("version", ""), compatibility.get("version", ""))
                     or not re.fullmatch(r"[0-9a-f]{64}", expected_lock_hash)
                     or file_hash(source_lock) != expected_lock_hash or lock_lines.count(expected_package) != 1
-                    or len(package_lines) != 9 or any(not re.fullmatch(r"https://[^#]+#[0-9a-f]{64}", line) for line in package_lines)
-                    or any("/linux-" in line for line in package_lines) or module_text.count(projected_line) != 1
-                    or runtime_packages != set(package_lines) or len(runtime_wget) != 1
+                    or not package_lines or any(not re.fullmatch(r"https://[^#]+#[0-9a-f]{64}", line) for line in package_lines)
+                    or any(f"/{expected_subdir}/" not in line and "/noarch/" not in line for line in package_lines)
+                    or module_text.count(projected_line) != 1
+                    or len(runtime_records) != len(package_lines) or runtime_packages != set(package_lines) or len(runtime_wget) != 1
                     or runtime_wget[0].get("version") != wget.get("version")
                     or runtime_wget[0].get("build") not in wget.get("source_reference", "")
-                    or runtime_wget[0].get("subdir") != "osx-arm64" or code
+                    or runtime_wget[0].get("subdir") != expected_subdir or code
                     or not re.search(rf"^GNU Wget {re.escape(wget.get('version', ''))}\b", raw)):
                 raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
             run_runtime = root / "task-runtimes" / "wget"
