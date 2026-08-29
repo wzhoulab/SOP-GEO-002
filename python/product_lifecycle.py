@@ -946,7 +946,8 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
         if old_version == new_version and old_manifest.get("release_identity") == manifest["release_identity"]:
             return "NOOP"
         if old_version == new_version:
-            if not (upgrade and allow_same_version_identity_change and platform_label() == "darwin-arm64"):
+            if not (upgrade and allow_same_version_identity_change
+                    and platform_label() in {"linux-x86_64", "darwin-arm64"}):
                 raise LifecycleError("SAME_VERSION_IDENTITY_CONFLICT")
             same_version_replacement = True
         if not upgrade:
