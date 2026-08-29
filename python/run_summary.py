@@ -417,7 +417,7 @@ def write_run_summary(root, identity_root=None):
     temporary.replace(target)
     readme = root / "README.md"
     temporary_readme = readme.with_name(readme.name + ".tmp")
-    temporary_readme.write_text(render_readme(summary, objects), encoding="utf-8", newline="\n")
+    temporary_readme.write_text(render_readme(summary, objects), encoding="utf-8")
     temporary_readme.replace(readme)
     return summary
 

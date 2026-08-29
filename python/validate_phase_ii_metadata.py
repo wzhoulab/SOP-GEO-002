@@ -65,7 +65,7 @@ trace {{
 def write_override_config(root, tool_root, process_name=FETCHNGS_PROCESS):
     path = pathlib.Path(root) / "phase_ii_metadata_override.config"
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(override_config_text(tool_root, process_name), encoding="utf-8", newline="\n")
+    temporary.write_text(override_config_text(tool_root, process_name), encoding="utf-8")
     temporary.replace(path)
     return path, sha256_file(path)
 

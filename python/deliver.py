@@ -195,7 +195,7 @@ def write_execution_checksum(path):
     digest = file_hash(path)
     checksum_path = path.with_suffix(".sha256")
     temporary = checksum_path.with_name(checksum_path.name + ".tmp")
-    temporary.write_text(f"{digest}  {path.name}\n", encoding="ascii", newline="\n")
+    temporary.write_text(f"{digest}  {path.name}\n", encoding="ascii")
     temporary.replace(checksum_path)
     return checksum_path, digest
 
@@ -442,7 +442,7 @@ trace {
 def write_full_override_config(root):
     path=pathlib.Path(root)/"full_download_override.config"
     temporary=path.with_name(path.name+".tmp")
-    temporary.write_text(full_override_config_text(),encoding="utf-8",newline="\n")
+    temporary.write_text(full_override_config_text(),encoding="utf-8")
     temporary.replace(path)
     return path,file_hash(path)
 

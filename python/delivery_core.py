@@ -126,7 +126,7 @@ def write_expected_artifacts(root, rows, freeze=True):
     hash_path = root / "expected_artifacts.sha256"
     if freeze:
         hash_tmp = root / "expected_artifacts.sha256.tmp"
-        hash_tmp.write_text(f"{digest}  expected_artifacts.tsv\n", encoding="ascii", newline="\n")
+        hash_tmp.write_text(f"{digest}  expected_artifacts.tsv\n", encoding="ascii")
         hash_tmp.replace(hash_path)
     elif hash_path.exists():
         hash_path.unlink()

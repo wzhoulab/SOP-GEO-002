@@ -621,7 +621,7 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
         approved_path = outdir / "approved_srrs.txt"
         approved_path.write_bytes(approved_content)
         approved_hash = approved_sha256(result["approved_srrs"])
-        (outdir / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n", encoding="ascii", newline="\n")
+        (outdir / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n", encoding="ascii")
 
     manifest_fields = ["schema_version", "gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "preliminary_eligibility", "scope_disposition", "gsm_srx_equality", "sra_ena_srr_equality", "identity_state", "availability_state", "availability_reason", "library_layout", "selection_state", "approval_state", "reason_codes"]
     manifest_rows = [dict(row, schema_version=SCHEMA) for row in result["manifest"]]

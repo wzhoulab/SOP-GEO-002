@@ -45,12 +45,18 @@ sop_geo_002_ensure_packages <- function(project_root = getwd(), maintenance = FA
   packages <- sop_geo_002_declared_packages(project_root)
   status <- sop_geo_002_package_status(project_root)
   missing <- status$package[status$status == "MISSING"]
-  install_set <- if (maintenance) packages else missing
+  # Maintenance is allowed to update declared packages, but an ordinary
+  # health run must not mutate an already compatible host library. An
+  # explicit environment flag is the maintenance operator's update request;
+  # missing packages are still installed in both formal and maintenance
+  # modes.
+  upgrade_requested <- isTRUE(maintenance) && identical(Sys.getenv("SOP_GEO_002_MAINTAIN_UPGRADE", unset = "0"), "1")
+  install_set <- if (upgrade_requested) packages else missing
   if (length(install_set)) {
     if (!requireNamespace("BiocManager", quietly = TRUE)) {
       stop("BiocManager is required to install declared R packages; install it in the active host R library", call. = FALSE)
     }
-    BiocManager::install(install_set, ask = FALSE, update = maintenance, quiet = TRUE)
+    BiocManager::install(install_set, ask = FALSE, update = upgrade_requested, quiet = TRUE)
     status <- sop_geo_002_package_status(project_root)
   }
   if (!is.null(report_path)) sop_geo_002_write_package_status(status, report_path)

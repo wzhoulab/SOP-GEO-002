@@ -252,6 +252,8 @@ def _payload_files(source_root: pathlib.Path) -> list[tuple[pathlib.Path, pathli
         pairs.append((source, source.relative_to(source_root)))
     for source in sorted((source_root / "config").glob("*.env")):
         pairs.append((source, source.relative_to(source_root)))
+    for source in sorted((source_root / "config").glob("*.config")):
+        pairs.append((source, source.relative_to(source_root)))
     for relative in RELEASE_DOCUMENTS:
         pairs.append((source_root / relative, pathlib.PurePosixPath(relative)))
     for directory in PAYLOAD_TEST_PATHS:
@@ -319,14 +321,14 @@ def build_bundle(source_root: pathlib.Path, output: pathlib.Path, **_ignored) ->
             members.append({"bundle_path": relative, "type": _member_type(path), "mode": mode_string(path), "sha256": sha256_file(path), "install_disposition": disposition, "installed_relative_path": installed, "required": True})
         manifest = {"schema_version": RELEASE_SCHEMA, "product": PRODUCT, "version": version, "platform": BUNDLE_PLATFORM, "release_identity": release_identity(members), "members": sorted(members, key=lambda item: item["bundle_path"])}
         (stage / "RELEASE_MANIFEST.json").write_bytes(canonical_json(manifest))
-        (stage / "BUNDLE_INVENTORY.tsv").write_text(_inventory_lines(members), encoding="utf-8", newline="\n")
+        (stage / "BUNDLE_INVENTORY.tsv").write_text(_inventory_lines(members), encoding="utf-8")
         checksum_lines = []
         for path in sorted(_tree_files(stage), key=lambda item: item.relative_to(stage).as_posix()):
             relative = path.relative_to(stage).as_posix()
             if relative in {"RELEASE_MANIFEST.json", "SHA256SUMS"}:
                 continue
             checksum_lines.append(f"{sha256_file(path)}  {relative}")
-        (stage / "SHA256SUMS").write_text("\n".join(checksum_lines) + "\n", encoding="ascii", newline="\n")
+        (stage / "SHA256SUMS").write_text("\n".join(checksum_lines) + "\n", encoding="ascii")
         validate_bundle(stage)
         archive_name = f"{PRODUCT}-v{version}.tar.gz"
         archive_temporary = temporary / archive_name
@@ -341,9 +343,9 @@ def build_bundle(source_root: pathlib.Path, output: pathlib.Path, **_ignored) ->
                         with path.open("rb") as handle:
                             tar.addfile(info, handle)
         sidecar_temporary = temporary / (archive_name + ".sha256")
-        sidecar_temporary.write_text(f"{sha256_file(archive_temporary)}  {archive_name}\n", encoding="ascii", newline="\n")
+        sidecar_temporary.write_text(f"{sha256_file(archive_temporary)}  {archive_name}\n", encoding="ascii")
         inventory_temporary = temporary / "release_inventory.tsv"
-        inventory_temporary.write_text(_inventory_lines(members), encoding="utf-8", newline="\n")
+        inventory_temporary.write_text(_inventory_lines(members), encoding="utf-8")
         os.replace(archive_temporary, output / archive_name)
         os.replace(sidecar_temporary, output / (archive_name + ".sha256"))
         os.replace(inventory_temporary, output / "release_inventory.tsv")
