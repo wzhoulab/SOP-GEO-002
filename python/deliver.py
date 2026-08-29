@@ -402,6 +402,10 @@ def _run_host_preflight(release_root, work_root):
             error = PreflightError("PYTHON_STDLIB_PROBE_FAILED")
             error.observations = rows
             raise error
+        if any(row["component"] == "Python-epoch-milliseconds" and row["status"] != "PASS" for row in rows):
+            error = PreflightError("PYTHON_EPOCH_MILLISECONDS_PROBE_FAILED")
+            error.observations = rows
+            raise error
         if bad:
             error = PreflightError("R_PACKAGE_CAPABILITY_INVALID:" + ",".join(bad))
             error.observations = rows
