@@ -5,12 +5,24 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
-from deliver import TechnicalFailure, load_dependency_expectations
+from deliver import TechnicalFailure, load_dependency_expectations, _product_platform
 from delivery_core import SCHEMA, expected_file_facts
 from phase_ii_provenance import compare_file_facts
 from validate_phase_ii_metadata import (MetadataValidationController, NextflowMetadataRunner, EXIT_CODES,
                                         override_config_text, validate_no_task_retries)
 import validate_phase_ii_metadata as metadata_validation
+
+
+TEST_PLATFORM = _product_platform()
+TEST_WGET_VERSION = "1.20.3" if TEST_PLATFORM == "darwin-arm64" else "1.20.1"
+TEST_WGET_SUBDIR = "osx-arm64" if TEST_PLATFORM == "darwin-arm64" else "linux-64"
+TEST_WGET_LOCK_NAME = ("conda_explicit_spec_osx_arm64_wget_1.20.3.txt"
+                       if TEST_PLATFORM == "darwin-arm64"
+                       else "conda_explicit_spec_linux_x86_64_wget_1.20.1.txt")
+TEST_WGET_PACKAGE = ("wget-1.20.3-h470526e_1.tar.bz2"
+                     if TEST_PLATFORM == "darwin-arm64"
+                     else "wget-1.20.1-h22169c7_0.tar.bz2")
+TEST_WGET_BUILD = "h470526e_1" if TEST_PLATFORM == "darwin-arm64" else "h22169c7_0"
 
 
 def write_tsv(path, fields, rows):
@@ -272,7 +284,7 @@ class FakeCommandRunner:
         if executable=="nextflow": return 0,"nextflow version 25.10.7"
         if executable=="java": return 0,'openjdk version "21.0.10"'
         if executable=="conda": return 0,"conda 26.5.3"
-        if executable=="wget": return 0,"GNU Wget 1.20.3 built on darwin20.0.0."
+        if executable=="wget": return 0,f"GNU Wget {TEST_WGET_VERSION} built on {TEST_PLATFORM}."
         if executable.startswith("python"): return 0,"Python 3.14.4"
         return 1,"unknown"
     def run(self, command, env, cwd, stdout_path, stderr_path):
@@ -288,22 +300,22 @@ with tempfile.TemporaryDirectory() as tmp:
     framework.parent.mkdir(parents=True); framework.write_text("framework fixture\n")
     bundled_pipeline=tool/"nxf-home/assets/nf-core/fetchngs"
     bundled_pipeline.mkdir(parents=True); (bundled_pipeline/"main.nf").write_text("workflow fixture\n")
-    wget_lock_name="conda_explicit_spec_osx_arm64_wget_1.20.3.txt"
+    wget_lock_name=TEST_WGET_LOCK_NAME
     wget_lock=tool/"task-locks"/wget_lock_name
     wget_lock.parent.mkdir(parents=True)
     shutil.copy2(ROOT/"config"/wget_lock_name,wget_lock)
     wget_runtime=tool/"task-runtimes/wget"
     (wget_runtime/"bin").mkdir(parents=True)
-    (wget_runtime/"bin/wget").write_text("#!/bin/sh\necho 'GNU Wget 1.20.3 built on darwin20.0.0.'\n")
+    (wget_runtime/"bin/wget").write_text(f"#!/bin/sh\necho 'GNU Wget {TEST_WGET_VERSION} built on {TEST_PLATFORM}.'\n")
     (wget_runtime/"bin/wget").chmod(0o755)
     (wget_runtime/"conda-meta").mkdir()
     package_lines=[line for line in wget_lock.read_text().splitlines()
                    if line.startswith("https://")]
     for index,line in enumerate(package_lines):
         url,sha=line.rsplit("#",1)
-        record={"name":f"dependency-{index}","url":url,"sha256":sha,"subdir":"osx-arm64"}
-        if "/wget-1.20.3-h470526e_1.tar.bz2" in url:
-            record.update({"name":"wget","version":"1.20.3","build":"h470526e_1"})
+        record={"name":f"dependency-{index}","url":url,"sha256":sha,"subdir":TEST_WGET_SUBDIR}
+        if f"/{TEST_WGET_PACKAGE}" in url:
+            record.update({"name":"wget","version":TEST_WGET_VERSION,"build":TEST_WGET_BUILD})
         (wget_runtime/"conda-meta"/f"record-{index}.json").write_text(json.dumps(record)+"\n")
     projected_module=bundled_pipeline/"modules/local/sra_fastq_ftp/main.nf"
     projected_module.parent.mkdir(parents=True)
@@ -334,7 +346,7 @@ with tempfile.TemporaryDirectory() as tmp:
     lock_observation=[row for row in observations if row["component"]=="wget_task_lock"]
     assert len(lock_observation)==1
     runtime_observation=[row for row in observations if row["component"]=="wget_task_runtime"]
-    assert len(runtime_observation)==1 and runtime_observation[0]["observed"]=="1.20.3"
+    assert len(runtime_observation)==1 and runtime_observation[0]["observed"]==TEST_WGET_VERSION
     occurrence_runtime=root/"task-runtimes/wget"
     assert occurrence_runtime.is_symlink() and occurrence_runtime.resolve()==wget_runtime.resolve()
     assert hashlib.sha256(wget_lock.read_bytes()).hexdigest()==lock_observation[0]["expected"]==lock_observation[0]["observed"]
