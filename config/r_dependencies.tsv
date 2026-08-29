@@ -1,4 +1,3 @@
-package	authority	purpose
-R	product_dependencies.tsv	scientific control layer runtime
-GEOquery	product_dependencies.tsv	GEO family SOFT retrieval and GSE/GSM parsing
-Biobase	product_dependencies.tsv	GEOquery object infrastructure
+schema_version	package	repository	install_authority	load_probe	functional_probe
+1.1.0	GEOquery	Bioconductor	BiocManager	GEOquery::getGEO	GSE/GSM discovery API
+1.1.0	Biobase	Bioconductor	BiocManager	Biobase::MIAME	GEOquery object infrastructure

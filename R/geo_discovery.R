@@ -1,4 +1,8 @@
 require_dependencies <- function() {
+  if (exists("sop_geo_002_ensure_packages", mode = "function", inherits = TRUE)) {
+    sop_geo_002_ensure_packages(project_root = get("project_root", inherits = TRUE))
+    return(invisible(TRUE))
+  }
   required <- c("GEOquery", "Biobase")
   missing <- required[!vapply(required, requireNamespace, logical(1), quietly = TRUE)]
   if (length(missing)) {

@@ -1,0 +1,18 @@
+schema_version	path_pattern	disposition	reason
+1.1.0	LICENSE	include	MIT license notice is required for the controlled projection
+1.1.0	assets/{runtime templates and input schema}	include	used by the workflow runtime and validation/reporting paths
+1.1.0	bin/*.py	include	metadata and FASTQ file-fact helpers executed by Nextflow
+1.1.0	conf/base.config	include	base workflow configuration
+1.1.0	main.nf	include	workflow entrypoint
+1.1.0	modules.json	include	module provenance used by Nextflow
+1.1.0	nextflow.config	include	upstream workflow parameters and profile wiring
+1.1.0	nextflow_schema.json	include	workflow parameter schema
+1.1.0	modules/**	include	processes imported by the original workflow, including inactive alternate branches
+1.1.0	subworkflows/**	include	workflow subgraphs imported by the original workflow
+1.1.0	workflows/**	include	SRA workflow graph and route selection code
+1.1.0	.git/**	exclude	bundle must not contain the complete upstream Git repository
+1.1.0	.github/**	exclude	upstream CI and development automation are not runtime payload
+1.1.0	docs/**	exclude	upstream development and non-runtime documents are not runtime payload
+1.1.0	tests/**	exclude	upstream CI/development tests are not runtime payload
+1.1.0	*.md outside LICENSE	exclude	upstream non-runtime documentation is not runtime payload
+1.1.0	*.png,*.svg	exclude	upstream visual assets are not required for GEO-002 execution

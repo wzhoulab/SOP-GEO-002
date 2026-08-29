@@ -39,7 +39,10 @@ def sha256_file(path):
 
 def override_config_text(tool_root, process_name=FETCHNGS_PROCESS):
     del tool_root
-    return f"""process {{
+    return f"""// GEO-002 owns the metadata validation route.
+params.download_method = 'ftp'
+
+process {{
     withName: '{process_name}' {{
         errorStrategy = 'finish'
         maxRetries = 0

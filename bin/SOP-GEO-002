@@ -2,7 +2,7 @@
 set -eu
 
 PRODUCT="SOP-GEO-002"
-PRODUCT_VERSION="1.0.0"
+PRODUCT_VERSION="1.1.0"
 HOME_DIR="${HOME:?HOME is required}"
 PRODUCT_ROOT="$HOME_DIR/.local/share/$PRODUCT"
 MANIFEST="$PRODUCT_ROOT/INSTALL_MANIFEST.json"
@@ -24,11 +24,13 @@ Lifecycle:
   SOP-GEO-002 --install
   SOP-GEO-002 --upgrade
   SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
+  SOP-GEO-002 --maintain
   SOP-GEO-002 --uninstall
 
 The default upgrade search reads only the current directory. --from requires
-an absolute archive path. User data remain under ~/Lab_Project and are never
-removed by uninstall. The darwin-arm64 build is for native Apple Silicon.
+an absolute archive path. Runtime tools and R packages are host-provided.
+--maintain performs explicit maintenance without a GSE accession. User data
+and shared libraries remain outside the product-owned installation.
 EOF
 }
 
@@ -37,50 +39,11 @@ json_value() {
   awk -F'"' -v wanted="$key" '{ for (i = 1; i <= NF; i++) if ($i == wanted) { print $(i + 2); exit } }' "$MANIFEST"
 }
 
-canonical_existing_path() {
-  candidate="$1"
-  hops=0
-  while [ -L "$candidate" ]; do
-    hops=$((hops + 1))
-    [ "$hops" -le 40 ] || return 1
-    link_target="$(readlink "$candidate" 2>/dev/null)" || return 1
-    case "$link_target" in
-      /*) candidate="$link_target" ;;
-      *) candidate="$(dirname -- "$candidate")/$link_target" ;;
-    esac
-  done
-  canonical_parent="$(CDPATH= cd -- "$(dirname -- "$candidate")" 2>/dev/null && pwd -P)" || return 1
-  canonical_path="$canonical_parent/$(basename -- "$candidate")"
-  [ -e "$canonical_path" ] || return 1
-  printf '%s\n' "$canonical_path"
-}
-
-managed_python() {
-  [ -f "$MANIFEST" ] || { echo "$PRODUCT: active installation manifest is missing" >&2; exit 2; }
-  toolchain_path="$(json_value toolchain_path)"
-  case "$toolchain_path" in
-    .local/share/$PRODUCT/toolchains/*) ;;
-    *) echo "$PRODUCT: invalid managed toolchain path" >&2; exit 2 ;;
-  esac
-  case "$toolchain_path" in
-    *..*|*' '*|*'	'*) echo "$PRODUCT: invalid managed toolchain path" >&2; exit 2 ;;
-  esac
-  toolchain_dir="$HOME_DIR/$toolchain_path"
-  resolved_product_root="$(canonical_existing_path "$PRODUCT_ROOT" || true)"
-  resolved_toolchain="$(canonical_existing_path "$toolchain_dir" || true)"
-  [ -n "$resolved_product_root" ] && [ -n "$resolved_toolchain" ] || { echo "$PRODUCT: managed toolchain is missing" >&2; exit 2; }
-  case "$resolved_toolchain" in
-    "$resolved_product_root"/toolchains/*) ;;
-    *) echo "$PRODUCT: managed toolchain escapes product root" >&2; exit 2 ;;
-  esac
-  python_runtime="$toolchain_dir/bin/python3"
-  resolved_python="$(canonical_existing_path "$python_runtime" || true)"
-  [ -x "$python_runtime" ] && [ -n "$resolved_python" ] || { echo "$PRODUCT: managed Python is missing or invalid" >&2; exit 2; }
-  case "$resolved_python" in
-    "$resolved_toolchain"/*) printf '%s\n' "$python_runtime" ;;
-    *) echo "$PRODUCT: managed Python escapes toolchain" >&2; exit 2 ;;
-  esac
-}
+python3_path="$(command -v python3 || true)"
+if [ -z "$python3_path" ] || [ ! -x "$python3_path" ]; then
+  echo "$PRODUCT: host python3 is required for lifecycle operations" >&2
+  exit 2
+fi
 
 if [ "${1-}" = "--help" ]; then
   usage
@@ -105,48 +68,35 @@ if [ "${1-}" = "--uninstall" ]; then
     printf '%s\n' "$PRODUCT: already uninstalled"
     exit 0
   fi
-  managed_python_path="$(managed_python)"
-  exec "$managed_python_path" "$PRODUCT_ROOT/lifecycle.py" --uninstall
+  exec "$python3_path" "$PRODUCT_ROOT/lifecycle.py" --uninstall
 fi
 
 if [ "${1-}" = "--upgrade" ]; then
   [ -f "$PRODUCT_ROOT/lifecycle.py" ] || { echo "$PRODUCT: no active installation" >&2; exit 2; }
-  managed_python_path="$(managed_python)"
   shift
-  exec "$managed_python_path" "$PRODUCT_ROOT/lifecycle.py" --upgrade "$@"
+  exec "$python3_path" "$PRODUCT_ROOT/lifecycle.py" --upgrade "$@"
+fi
+
+if [ "${1-}" = "--maintain" ]; then
+  [ "$#" -eq 1 ] || { echo "$PRODUCT: --maintain accepts no extra arguments" >&2; exit 2; }
+  [ -f "$PRODUCT_ROOT/lifecycle.py" ] || { echo "$PRODUCT: no active installation" >&2; exit 2; }
+  exec "$python3_path" "$PRODUCT_ROOT/lifecycle.py" --maintain
 fi
 
 [ -f "$MANIFEST" ] || { echo "$PRODUCT: no active installation; run the bundle with --install" >&2; exit 2; }
 active_release="$(json_value active_release)"
 active_path="$(json_value active_release_path)"
-toolchain_path="$(json_value toolchain_path)"
 release_identity="$(json_value release_identity)"
-case "$active_release:$active_path:$toolchain_path:$release_identity" in
+case "$active_release:$active_path:$release_identity" in
   *[!A-Za-z0-9_./:-]*|*..*) echo "$PRODUCT: invalid active installation manifest" >&2; exit 2 ;;
 esac
 release_dir="$HOME_DIR/$active_path"
-toolchain_dir="$HOME_DIR/$toolchain_path"
 engine="$release_dir/SOP_GEO_002_v${active_release}.R"
-rscript="$toolchain_dir/bin/Rscript"
-python_runtime="$(managed_python)"
-[ -f "$engine" ] && [ -x "$rscript" ] && [ -x "$python_runtime" ] || { echo "$PRODUCT: active runtime is incomplete" >&2; exit 2; }
+rscript="$(command -v Rscript || true)"
+[ -f "$engine" ] && [ -n "$rscript" ] && [ -x "$rscript" ] || { echo "$PRODUCT: host Rscript or active release is missing" >&2; exit 2; }
 
 export SOP_GEO_002_ROOT="$release_dir"
 export SOP_GEO_002_PRODUCT_ROOT="$PRODUCT_ROOT"
-export SOP_GEO_002_TOOL_ROOT="$toolchain_dir"
-export SOP_GEO_002_PYTHON="$python_runtime"
-export R_LIBS="$toolchain_dir/lib/R/library"
-export R_LIBS_USER="$toolchain_dir/lib/R/library"
-export R_LIBS_SITE="$toolchain_dir/lib/R/library"
-export PATH="$toolchain_dir/bin:$PATH"
-if [ -x "$toolchain_dir/lib/jvm/bin/java" ]; then
-  export JAVA_HOME="$toolchain_dir/lib/jvm"
-else
-  export JAVA_HOME="$toolchain_dir"
-fi
-export NXF_HOME="$toolchain_dir/nxf-home"
-nextflow_version="$(awk -F '\t' '$2 == "Nextflow" { print $3; exit }' "$release_dir/config/product_dependencies.tsv")"
-[ -n "$nextflow_version" ] || { echo "$PRODUCT: Nextflow dependency pin is missing" >&2; exit 2; }
-export NXF_VER="$nextflow_version"
+export SOP_GEO_002_ACTIVE_RELEASE="$active_release"
 cd "$HOME_DIR"
 exec "$rscript" --vanilla "$engine" "$@"

@@ -58,7 +58,6 @@ class FakeRunner:
         write_tsv(root / "logs/download.trace.txt", ["task_id", "hash", "native_id", "name", "status", "exit", "attempt"], [{"task_id": "1", "hash": "a/b", "native_id": "1", "name": "TASK (SRR1)", "status": "COMPLETED", "exit": "0", "attempt": "1"}])
         (root / "logs/download.command.json").write_text("[]\n"); (root / "reports/download.report.html").write_text("report\n")
         versions = outdir / "pipeline_info/nf_core_fetchngs_software_mqc_versions.yml"
-        versions.parent.mkdir(parents=True, exist_ok=True); versions.write_text(f"SRA_FASTQ_FTP:\n  wget: {deliver.EXPECTED['wget']}\n")
         target = outdir / "fastq" / "SRR1.fastq.gz"; target.parent.mkdir(parents=True); shutil.copy2(self.source, target)
         for path, fields, rows, delimiter in ((outdir / "samplesheet/samplesheet.csv", ["run_accession", "experiment_accession", "fastq_ftp", "fastq_md5", "fastq_bytes", "layout"], [{"run_accession": "SRR1", "experiment_accession": "SRX1", "fastq_ftp": "ftp://example/SRR1.fastq.gz", "fastq_md5": "", "fastq_bytes": "", "layout": "SINGLE"}], ","), (outdir / "samplesheet/id_mappings.csv", ["run_accession", "experiment_accession"], [{"run_accession": "SRR1", "experiment_accession": "SRX1"}], ","), (outdir / "metadata/SRR1.runinfo_ftp.tsv", ["run_accession", "experiment_accession"], [{"run_accession": "SRR1", "experiment_accession": "SRX1"}], "\t")):
             path.parent.mkdir(parents=True, exist_ok=True)

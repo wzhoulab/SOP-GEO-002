@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Capability-based host preflight and controlled workflow environment."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+
+
+SCHEMA = "1.1.0"
+FETCHNGS_VERSION = "1.12.0"
+FETCHNGS_COMMIT = "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5"
+PROJECTION_FIELDS = ("schema_version", "path", "mode", "bytes", "sha256")
+CAPABILITIES = {
+    "Rscript": ("Rscript", ["--version"]),
+    "Python": ("python3", ["--version"]),
+    "Java": ("java", ["-version"]),
+    "Nextflow": ("nextflow", ["-version"]),
+    "Conda": ("conda", ["--version"]),
+    "GNU-wget": ("wget", ["--version"]),
+}
+
+
+class PreflightError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Capability:
+    component: str
+    executable: pathlib.Path
+    version: str
+    raw: str
+
+
+def sha256_file(path: pathlib.Path) -> str:
+    digest = hashlib.sha256()
+    with pathlib.Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _version(component: str, raw: str) -> str:
+    patterns = {
+        "Rscript": r"Rscript \(R\) version ([0-9]+(?:\.[0-9]+)+)",
+        "Python": r"Python ([0-9]+(?:\.[0-9]+)+)",
+        "Java": r'version "([0-9]+(?:\.[0-9]+)+)',
+        "Nextflow": r"version\s+([0-9]+(?:\.[0-9]+)+)",
+        "Conda": r"conda\s+([0-9]+(?:\.[0-9]+)+)",
+        "GNU-wget": r"GNU Wget ([0-9]+(?:\.[0-9]+)+)",
+    }
+    match = re.search(patterns[component], raw, re.I)
+    return match.group(1) if match else "UNPARSED"
+
+
+def _probe(command: list[str], cwd: pathlib.Path) -> tuple[int, str]:
+    result = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    return result.returncode, result.stdout.strip()
+
+
+def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability], list[dict[str, str]]]:
+    work_root = pathlib.Path(work_root).resolve()
+    work_root.mkdir(parents=True, exist_ok=True)
+    capabilities: dict[str, Capability] = {}
+    rows = []
+    for component, (program, args) in CAPABILITIES.items():
+        found = shutil.which(program)
+        if not found:
+            rows.append({"schema_version": SCHEMA, "component": component, "status": "MISSING", "version": "", "executable_path": "", "probe_exit_code": "127", "sanitized_raw_evidence": f"{program} not found on PATH"})
+            continue
+        executable = pathlib.Path(found).resolve()
+        code, raw = _probe([str(executable), *args], work_root)
+        version = _version(component, raw)
+        status = "PASS" if code == 0 and version != "UNPARSED" else "FAIL"
+        rows.append({"schema_version": SCHEMA, "component": component, "status": status, "version": version, "executable_path": str(executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\t", " ").replace("\n", " | ")})
+        if status == "PASS":
+            capabilities[component] = Capability(component, executable, version, raw)
+
+    md5_program = shutil.which("md5sum") or shutil.which("md5")
+    if md5_program:
+        executable = pathlib.Path(md5_program).resolve()
+        code, raw = _probe([str(executable), "--version"] if executable.name == "md5sum" else [str(executable), "-h"], work_root)
+        rows.append({"schema_version": SCHEMA, "component": "MD5", "status": "PASS" if code == 0 else "FAIL", "version": _version("GNU-wget", raw) if executable.name == "md5sum" else "host-md5", "executable_path": str(executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\t", " ").replace("\n", " | ")})
+        if code == 0:
+            capabilities["MD5"] = Capability("MD5", executable, "host-md5", raw)
+    else:
+        rows.append({"schema_version": SCHEMA, "component": "MD5", "status": "MISSING", "version": "", "executable_path": "", "probe_exit_code": "127", "sanitized_raw_evidence": "md5sum and md5 not found on PATH"})
+
+    python = capabilities.get("Python")
+    if python:
+        imports = "import csv, hashlib, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree"
+        code, raw = _probe([str(python.executable), "-c", imports], work_root)
+        rows.append({"schema_version": SCHEMA, "component": "Python-stdlib", "status": "PASS" if code == 0 else "FAIL", "version": python.version, "executable_path": str(python.executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\n", " | ") or imports})
+    else:
+        rows.append({"schema_version": SCHEMA, "component": "Python-stdlib", "status": "BLOCKED", "version": "", "executable_path": "", "probe_exit_code": "", "sanitized_raw_evidence": "Python capability is unavailable"})
+    return capabilities, rows
+
+
+def declared_r_packages(release_root: pathlib.Path) -> list[str]:
+    path = pathlib.Path(release_root) / "config" / "r_dependencies.tsv"
+    with path.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle, delimiter="\t"))
+    packages = [row.get("package", "") for row in rows]
+    if not packages or any(not re.fullmatch(r"[A-Za-z][A-Za-z0-9.]*", package) for package in packages) or len(packages) != len(set(packages)):
+        raise PreflightError("R_DEPENDENCY_DECLARATION_INVALID")
+    return packages
+
+
+def probe_r_packages(release_root: pathlib.Path, capabilities: dict[str, Capability], rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    rscript = capabilities.get("Rscript")
+    if not rscript:
+        rows.append({"schema_version": SCHEMA, "component": "R-packages", "status": "BLOCKED", "version": "", "executable_path": "", "probe_exit_code": "", "sanitized_raw_evidence": "Rscript capability is unavailable"})
+        return rows
+    packages = declared_r_packages(release_root)
+    expression = "; ".join([
+        "packages <- c(" + ",".join(json.dumps(package) for package in packages) + ")",
+        "for (package in packages) {",
+        "loaded <- requireNamespace(package, quietly=TRUE)",
+        "api <- if (package == 'GEOquery') all(c('getGEO','GSMList') %in% getNamespaceExports(package)) else if (package == 'Biobase') 'MIAME' %in% getNamespaceExports(package) else FALSE",
+        "path <- if (loaded) normalizePath(find.package(package), winslash='/', mustWork=FALSE) else ''",
+        "version <- if (loaded) as.character(packageVersion(package)) else 'MISSING'",
+        "cat(package, '\\t', if (loaded && api) 'LOADABLE' else if (loaded) 'INCOMPATIBLE' else 'MISSING', '\\t', version, '\\t', path, '\\n', sep='')",
+        "}",
+    ])
+    code, raw = _probe([str(rscript.executable), "--vanilla", "-e", expression], pathlib.Path(release_root))
+    for line in raw.splitlines():
+        fields = line.split("\t")
+        if len(fields) == 4 and fields[0] in packages:
+            rows.append({"schema_version": SCHEMA, "component": f"R-package:{fields[0]}", "status": fields[1] if code == 0 else "FAIL", "version": fields[2], "executable_path": fields[3], "probe_exit_code": str(code), "sanitized_raw_evidence": line})
+    if code != 0:
+        rows.append({"schema_version": SCHEMA, "component": "R-package-probe", "status": "FAIL", "version": "", "executable_path": str(rscript.executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\n", " | ")})
+    return rows
+
+
+def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capability]) -> tuple[dict[str, str], dict[str, str]]:
+    root = pathlib.Path(work_root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    environment = os.environ.copy()
+    removed = {}
+    for key in sorted(list(environment)):
+        if key.startswith("CONDA_") or key.startswith("NXF_") or key in {"JAVA_HOME", "R_LIBS", "R_LIBS_USER", "R_LIBS_SITE"}:
+            removed[key] = environment.pop(key)
+    directories = []
+    for capability in capabilities.values():
+        directory = str(capability.executable.parent)
+        if directory not in directories:
+            directories.append(directory)
+    for entry in environment.get("PATH", "").split(os.pathsep):
+        if entry and entry not in directories:
+            directories.append(entry)
+    environment["PATH"] = os.pathsep.join(directories)
+    environment["NXF_HOME"] = str(root / "nxf-home")
+    environment["NXF_CONDA_CACHEDIR"] = str(root / "conda-cache")
+    environment["CONDA_PKGS_DIRS"] = str(root / "conda-pkgs")
+    environment["CONDA_ENVS_PATH"] = str(root / "conda-envs")
+    condarc = root / "condarc"
+    condarc.write_text("channels:\n  - conda-forge\n  - bioconda\n  - defaults\nchannel_priority: flexible\n", encoding="utf-8", newline="\n")
+    environment["CONDARC"] = str(condarc)
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    return environment, {"controlled_path": environment["PATH"], "controlled_path_sha256": hashlib.sha256(environment["PATH"].encode()).hexdigest(), "removed_environment": json.dumps(removed, sort_keys=True)}
+
+
+def validate_projection(release_root: pathlib.Path) -> list[dict[str, str]]:
+    release_root = pathlib.Path(release_root).resolve()
+    vendor = release_root / "vendor" / f"fetchngs-{FETCHNGS_VERSION}"
+    inventory_path = release_root / "config" / "fetchngs_projection_inventory.tsv"
+    provenance_path = release_root / "config" / "fetchngs_provenance.tsv"
+    if not vendor.is_dir() or not inventory_path.is_file() or not provenance_path.is_file():
+        raise PreflightError("FETCHNGS_PROJECTION_MISSING")
+    with inventory_path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        if reader.fieldnames != list(PROJECTION_FIELDS):
+            raise PreflightError("FETCHNGS_PROJECTION_INVENTORY_SCHEMA_INVALID")
+        expected = list(reader)
+    actual = []
+    for path in sorted(vendor.rglob("*"), key=lambda item: item.relative_to(vendor).as_posix()):
+        if not path.is_file() or path.is_symlink():
+            continue
+        relative = path.relative_to(vendor).as_posix()
+        actual.append({"schema_version": SCHEMA, "path": relative, "mode": format(path.stat().st_mode & 0o777, "o"), "bytes": str(path.stat().st_size), "sha256": sha256_file(path)})
+    if expected != actual:
+        raise PreflightError("FETCHNGS_PROJECTION_INVENTORY_MISMATCH")
+    projection_bytes = "".join(f"{row['path']}\t{row['mode']}\t{row['sha256']}\n" for row in actual).encode("utf-8")
+    projection_hash = hashlib.sha256(projection_bytes).hexdigest()
+    provenance = {}
+    with provenance_path.open(encoding="utf-8", newline="") as handle:
+        provenance = {row["field"]: row["value"] for row in csv.DictReader(handle, delimiter="\t")}
+    if provenance.get("upstream_release") != FETCHNGS_VERSION or provenance.get("upstream_commit") != FETCHNGS_COMMIT or provenance.get("license") != "MIT" or provenance.get("projection_sha256") != projection_hash:
+        raise PreflightError("FETCHNGS_PROVENANCE_MISMATCH")
+    if not (vendor / "LICENSE").read_text(encoding="utf-8").startswith("MIT License"):
+        raise PreflightError("FETCHNGS_LICENSE_MISSING")
+    forbidden = [path for path in vendor.rglob("*") if (path.is_dir() and path.name in {".git", ".github", "docs", "tests"}) or (path.is_file() and (path.name.endswith((".png", ".svg")) or (path.suffix == ".md" and path.name != "LICENSE")))]
+    if forbidden:
+        raise PreflightError("FETCHNGS_PROJECTION_CONTAINS_NON_RUNTIME_FILES")
+    override = (release_root / "config" / "nextflow_override.config").read_text(encoding="utf-8")
+    workflow = (vendor / "workflows" / "sra" / "main.nf").read_text(encoding="utf-8")
+    upstream_config = (vendor / "nextflow.config").read_text(encoding="utf-8")
+    if "params.download_method = 'ftp'" not in override or "--download_method" not in override and "download_method" not in override:
+        raise PreflightError("GEO002_ROUTE_OVERRIDE_INVALID")
+    if "includeConfig" in upstream_config and "nf-core/configs" in upstream_config:
+        raise PreflightError("REMOTE_NFCORE_CONFIG_FORBIDDEN")
+    if "params.download_method == 'sratools'" not in workflow or "params.download_method == 'aspera'" not in workflow:
+        raise PreflightError("FETCHNGS_ROUTE_AUDIT_INCOMPLETE")
+    return [
+        {"schema_version": SCHEMA, "component": "fetchngs-projection", "status": "PASS", "version": FETCHNGS_VERSION, "executable_path": str(vendor), "probe_exit_code": "0", "sanitized_raw_evidence": f"commit={FETCHNGS_COMMIT}; projection_sha256={projection_hash}; files={len(actual)}"},
+        {"schema_version": SCHEMA, "component": "fetchngs-route", "status": "PASS", "version": "DIRECT_FASTQ_FTP", "executable_path": str(release_root / "config" / "nextflow_override.config"), "probe_exit_code": "0", "sanitized_raw_evidence": "controller fixed --download_method ftp; alternate source branches not reachable for direct-FTP-gated input"},
+    ]
+
+
+def run_preflight(release_root: pathlib.Path, work_root: pathlib.Path, report_path: pathlib.Path | None = None) -> tuple[dict[str, Capability], list[dict[str, str]], dict[str, str]]:
+    capabilities, rows = resolve_capabilities(work_root)
+    rows = probe_r_packages(release_root, capabilities, rows)
+    rows.extend(validate_projection(release_root))
+    required = set(CAPABILITIES) | {"MD5"}
+    missing = sorted(required - set(capabilities))
+    bad_r = [row for row in rows if row["component"].startswith("R-package:") and row["status"] != "LOADABLE"]
+    if missing:
+        raise PreflightError("HOST_CAPABILITY_MISSING:" + ",".join(missing))
+    if any(row["component"] == "Python-stdlib" and row["status"] != "PASS" for row in rows):
+        raise PreflightError("PYTHON_STDLIB_PROBE_FAILED")
+    if bad_r:
+        raise PreflightError("R_PACKAGE_CAPABILITY_INVALID:" + ",".join(row["component"] for row in bad_r))
+    environment, metadata = controlled_environment(work_root, capabilities)
+    rows.extend({"schema_version": SCHEMA, "component": key, "status": "PASS", "version": "", "executable_path": "", "probe_exit_code": "0", "sanitized_raw_evidence": value} for key, value in metadata.items())
+    if report_path:
+        report_path = pathlib.Path(report_path)
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        with report_path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=("schema_version", "component", "status", "version", "executable_path", "probe_exit_code", "sanitized_raw_evidence"), delimiter="\t", lineterminator="\n")
+            writer.writeheader(); writer.writerows(rows)
+    return capabilities, rows, environment
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--release-root", required=True)
+    parser.add_argument("--report-root", required=True)
+    parser.add_argument("--maintain", action="store_true")
+    args = parser.parse_args(argv)
+    report_root = pathlib.Path(args.report_root).resolve()
+    try:
+        _, rows, _ = run_preflight(pathlib.Path(args.release_root), report_root, report_root / "runtime_preflight.tsv")
+    except PreflightError as error:
+        (report_root / "runtime_preflight.tsv").parent.mkdir(parents=True, exist_ok=True)
+        (report_root / "runtime_preflight_status.txt").write_text(f"FAIL\t{error}\n", encoding="utf-8")
+        print(f"FAIL: {error}", file=sys.stderr)
+        return 2
+    (report_root / "runtime_preflight_status.txt").write_text("PASS\n", encoding="utf-8")
+    print("PASS: capability preflight, R package probes, projection identity, and route boundary")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

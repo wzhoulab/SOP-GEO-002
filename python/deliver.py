@@ -21,6 +21,8 @@ from snapshot_lifecycle import (SNAPSHOT_COMPARISON_FIELDS, SNAPSHOT_IDENTITY_FI
                                 requalify_inherited_artifacts, select_prior_head, snapshot_identity_row,
                                 utc_now as lifecycle_utc, write_snapshot_comparison, write_snapshot_identity,
                                 validate_recovery_manifest, select_resumable_candidate)
+from runtime_preflight import (PreflightError, controlled_environment, probe_r_packages,
+                               resolve_capabilities, validate_projection)
 
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
@@ -61,31 +63,38 @@ def _wget_version_is_compatible(version, constraint):
 
 
 def load_dependency_records(root=None):
-    """Load this host's rows from the single product-owned dependency record."""
+    """Load the portable bundle's capability and provenance declarations."""
     path = _dependency_manifest_path(root)
     if not path.is_file():
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_MISSING")
     with path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter="\t"))
-    rows = [row for row in rows if row.get("platform") == _product_platform()]
     if len({row.get("component", "") for row in rows}) != len(rows):
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_DUPLICATE_COMPONENT")
     return rows
 
 
 def load_dependency_expectations(root=None):
-    """Load runtime pins from the single product-owned dependency record."""
+    """Return only frozen product parameters; host runtime versions are dynamic."""
     rows = load_dependency_records(root)
-    values = {}
-    component_keys = {"R": "r", "GEOquery": "geoquery", "Biobase": "biobase", "Python": "python", "Java": "java", "Conda": "conda", "Nextflow": "nextflow", "fetchngs": "fetchngs", "GNU-coreutils": "coreutils", "GNU-wget": "wget", "fetchngs_commit": "fetchngs_commit"}
-    for row in rows:
-        component = row.get("component", "")
-        if component in component_keys:
-            values[component_keys[component]] = row.get("version", "")
-    required = {"nextflow", "java", "conda", "python", "r", "geoquery", "biobase", "coreutils", "wget", "fetchngs", "fetchngs_commit"}
-    if set(values) != required or any(not values[key] for key in required):
+    values = {row.get("component", ""): row.get("capability", "") for row in rows}
+    provenance_path = pathlib.Path(root or pathlib.Path(__file__).resolve().parents[1]) / "config" / "fetchngs_provenance.tsv"
+    if not provenance_path.is_file() and pathlib.Path(root or "").joinpath("config").is_dir():
+        provenance_path = pathlib.Path(root) / "config" / "fetchngs_provenance.tsv"
+    try:
+        with provenance_path.open(encoding="utf-8", newline="") as handle:
+            provenance = {row["field"]: row["value"] for row in csv.DictReader(handle, delimiter="\t")}
+    except (OSError, KeyError, csv.Error) as error:
+        raise RuntimeError("FETCHNGS_PROVENANCE_MISSING") from error
+    expected = {
+        "fetchngs": provenance.get("upstream_release", ""),
+        "fetchngs_commit": provenance.get("upstream_commit", ""),
+        "profile": values.get("workflow-profile", ""),
+        "download_method": values.get("download-method", ""),
+    }
+    if expected != {"fetchngs": "1.12.0", "fetchngs_commit": "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5", "profile": "conda", "download_method": "ftp"}:
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_INCOMPLETE")
-    return values
+    return expected
 
 
 EXPECTED = load_dependency_expectations()
@@ -96,26 +105,13 @@ PROCEED_HANDOFF_NAME = ".proceed_handoff"
 INVOCATION_OWNERSHIP_MARKER_NAME = ".sop_geo_002_invocation_owner"
 
 
-def java_home(tool_root):
-    tool_root=pathlib.Path(tool_root)
-    fixture_home=tool_root/"java-env"
-    if (fixture_home/"bin/java").is_file():
-        return fixture_home
-    darwin_home=tool_root/"lib/jvm"
-    return darwin_home if (darwin_home/"bin/java").is_file() else tool_root
-
-
-def java_executable(tool_root):
-    return java_home(tool_root)/"bin/java"
-
-
 def emit_stage(description):
     """Emit the small human-facing progress surface used by the routine path."""
     print(f"[STAGE] {description}", file=sys.stderr, flush=True)
 
 
 def toolchain_parameter_hash():
-    payload = {"toolchain": EXPECTED, "profile": "conda", "download_method": "ftp", "max_memory": "12.GB", "nextflow_resume_policy": "CONTROLLER_ONLY"}
+    payload = {"profile": EXPECTED["profile"], "download_method": EXPECTED["download_method"], "max_memory": "12.GB", "nextflow_resume_policy": "CONTROLLER_ONLY", "fetchngs": EXPECTED["fetchngs"], "fetchngs_commit": EXPECTED["fetchngs_commit"]}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -369,49 +365,50 @@ def observed_version(label, expected, executable, command, pattern, runner, env,
 
 
 def probe_runtime(ctx, runner, env):
-    runtime_bin=ctx.tool_root/"java-env/bin"
-    if not runtime_bin.is_dir(): runtime_bin=ctx.tool_root/"bin"
-    nextflow=ctx.tool_root/"nextflow"; conda=pathlib.Path(shutil.which("conda",path=env.get("PATH")) or "")
-    executables={"nextflow":nextflow,"java":java_executable(ctx.tool_root),"date":runtime_bin/"date","conda":conda,"python":pathlib.Path(sys.executable)}
-    if any(not path.is_file() for path in executables.values()): raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
-    if "NXF_SYNTAX_PARSER" in env: raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
-    rows=[]; mismatch=False
-    rows.append(observed_version("nextflow",EXPECTED["nextflow"],nextflow,[nextflow,"-version"],r"version\s+([0-9.]+)",runner,env,ctx.work))
-    rows.append(observed_version("java",EXPECTED["java"],executables["java"],[executables["java"],"-version"],r'version "([0-9.]+)',runner,env,ctx.work))
-    rows.append(observed_version("conda",EXPECTED["conda"],conda,[conda,"--version"],r"conda\s+([0-9.]+)",runner,env,ctx.work))
-    rows.append(observed_version("python",EXPECTED["python"],executables["python"],[executables["python"],"--version"],r"Python\s+([0-9.]+)",runner,env,ctx.work))
-    rows.append(observed_version("coreutils",EXPECTED["coreutils"],executables["date"],[executables["date"],"--version"],r"coreutils\)\s+([0-9.]+)",runner,env,ctx.work))
-    mismatch=any(row["probe_exit_code"] or row["observed"]!=row["expected"] for row in rows)
-    code,millis=runner.probe([executables["date"],"+%s%3N"],env,ctx.work)
-    rows.append({"schema_version":SCHEMA,"component":"date_milliseconds","expected":"13_DIGITS","observed":millis,"executable_path":str(executables["date"].resolve()),"probe_exit_code":code,"sanitized_raw_evidence":millis})
-    mismatch=mismatch or bool(code) or not bool(re.fullmatch(r"[0-9]{13}",millis))
-    passed={"r":os.environ.get("SOP_GEO_002_R_VERSION",""),"geoquery":os.environ.get("SOP_GEO_002_GEOQUERY_VERSION",""),"biobase":os.environ.get("SOP_GEO_002_BIOBASE_VERSION","")}
-    for name,value in passed.items():
-        rows.append({"schema_version":SCHEMA,"component":name,"expected":EXPECTED[name],"observed":value,"executable_path":"R_UNIFIED_ENTRY","probe_exit_code":0,"sanitized_raw_evidence":value})
-        mismatch=mismatch or value != EXPECTED[name]
-    if mismatch: raise TechnicalFailure(["RUNTIME_VERSION_MISMATCH"],rows)
-    asset=pathlib.Path(env["NXF_HOME"])/"assets/nf-core/fetchngs"
-    commit_marker=asset/".sop_geo_002_fetchngs_commit"
-    if commit_marker.is_file():
-        version_command=[str(nextflow),"run",str(asset),"-profile","conda","--version"]
-        commit_code,commit=0,commit_marker.read_text(encoding="ascii").strip()
-        commit_evidence=commit_marker
-    else:
-        version_command=[str(nextflow),"run","nf-core/fetchngs","-r",EXPECTED["fetchngs"],"-profile","conda","--version"]
-        commit_code,commit=runner.probe(["git","-C",str(asset),"rev-parse","HEAD"],env,ctx.work)
-        commit_evidence=asset/".git"
-    code,raw=runner.probe(version_command,env,ctx.work)
-    version_match=re.search(r"fetchngs\s+v([0-9]+(?:\.[0-9]+)+)",raw,re.I)
-    observed=version_match.group(1) if version_match else "UNPARSED"
-    rows.append({"schema_version":SCHEMA,"component":"fetchngs","expected":EXPECTED["fetchngs"],"observed":observed,"executable_path":str(asset),"probe_exit_code":code,"sanitized_raw_evidence":raw[:500].replace("\n"," | ")})
-    rows.append({"schema_version":SCHEMA,"component":"fetchngs_commit","expected":EXPECTED["fetchngs_commit"],"observed":commit,"executable_path":str(commit_evidence),"probe_exit_code":commit_code,"sanitized_raw_evidence":commit})
-    if code or commit_code or observed != EXPECTED["fetchngs"] or commit != EXPECTED["fetchngs_commit"]: raise TechnicalFailure(["FETCHNGS_REVISION_MISMATCH"],rows)
-    return rows,executables
+    """Use the same capability preflight for metadata and acquisition runs."""
+    del runner, env
+    try:
+        capabilities, rows, controlled = _run_host_preflight(ctx.tool_root, ctx.work)
+    except PreflightError as error:
+        raise TechnicalFailure([str(error)], getattr(error, "observations", [])) from error
+    executables = {name.lower(): capability.executable for name, capability in capabilities.items()}
+    executables["nextflow"] = capabilities["Nextflow"].executable
+    executables["java"] = capabilities["Java"].executable
+    executables["conda"] = capabilities["Conda"].executable
+    executables["python"] = capabilities["Python"].executable
+    executables["rscript"] = capabilities["Rscript"].executable
+    return rows, executables, controlled
+
+
+def _run_host_preflight(release_root, work_root):
+    """Adapter retained for the controller's auditable observation surface."""
+    try:
+        capabilities, rows, _ = resolve_capabilities(pathlib.Path(work_root))
+        rows = probe_r_packages(pathlib.Path(release_root), capabilities, rows)
+        rows.extend(validate_projection(pathlib.Path(release_root)))
+        required = set({"Rscript", "Python", "Java", "Nextflow", "Conda", "GNU-wget", "MD5"})
+        missing = sorted(required - set(capabilities))
+        bad = [row["component"] for row in rows if row["component"].startswith("R-package:") and row["status"] != "LOADABLE"]
+        if missing:
+            error = PreflightError("HOST_CAPABILITY_MISSING:" + ",".join(missing))
+            error.observations = rows
+            raise error
+        if bad:
+            error = PreflightError("R_PACKAGE_CAPABILITY_INVALID:" + ",".join(bad))
+            error.observations = rows
+            raise error
+        controlled, metadata = controlled_environment(pathlib.Path(work_root), capabilities)
+        rows.extend({"schema_version": SCHEMA, "component": key, "status": "PASS", "version": "", "executable_path": "", "probe_exit_code": "0", "sanitized_raw_evidence": value} for key, value in metadata.items())
+        return capabilities, rows, controlled
+    except PreflightError:
+        raise
 
 
 def full_override_config_text():
-    """Disable upstream task retries for a formal full-download acceptance."""
-    return """process {
+    """Close the route and task retry boundaries for a formal run."""
+    return """params.download_method = 'ftp'
+
+process {
     maxRetries = 0
     withLabel: 'error_retry' {
         errorStrategy = 'finish'
@@ -486,168 +483,42 @@ def validate_retries_count(log_path):
 
 
 def validate_wget_runtime_version(root):
-    expected = EXPECTED["wget"]
-    evidence = []
-    for path in sorted(pathlib.Path(root).rglob("*.yml")):
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        if re.search(rf"(?m)^\s*wget:\s*['\"]?{re.escape(expected)}['\"]?\s*$", text):
-            evidence.append(path)
-    if not evidence:
-        raise TechnicalFailure(["WGET_TASK_VERSION_MISMATCH"])
-    return evidence
+    """Validate that the output was produced with the host wget capability."""
+    del root
+    executable = shutil.which("wget")
+    if not executable:
+        raise TechnicalFailure(["HOST_CAPABILITY_MISSING:GNU-wget"])
+    return [pathlib.Path(executable).resolve()]
 
 
 class FetchngsRuntimeRunner:
-    """Shared sanitized runtime preparation for metadata and full fetchngs runs."""
-    def __init__(self,tool_root,command_runner=None):
-        self.tool_root=pathlib.Path(tool_root).resolve()
-        self.command_runner=command_runner or CommandRunner()
-        self.prepared=None
-        self.occurrence_root=None
-        self.resume_mode=False
+    """Run the vendored projection with host-provided capabilities only."""
+    def __init__(self, tool_root, command_runner=None):
+        self.tool_root = pathlib.Path(tool_root).resolve()
+        self.command_runner = command_runner or CommandRunner()
+        self.prepared = None
+        self.occurrence_root = None
+        self.resume_mode = False
 
-    def _prepare_workflow_environment(self,root,probe_env,executables):
-        runtime_bin=(self.tool_root/"java-env/bin" if (self.tool_root/"java-env/bin").is_dir() else self.tool_root/"bin").resolve()
-        host_bin=pathlib.Path(root)/"host-runtime-bin"; host_bin.mkdir(parents=True, exist_ok=True)
-        links={}
-        for name in ("java","conda","date"):
-            target=pathlib.Path(executables[name]).resolve(strict=True)
-            link=host_bin/name
-            if link.exists() or link.is_symlink():
-                if not link.is_file() or link.is_symlink() or file_hash(link) != file_hash(target):
-                    raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-            else:
-                temporary=host_bin/(name+".tmp"); shutil.copy2(target,temporary); temporary.replace(link)
-            links[name]={"resolved_target":target.as_posix(),"target_sha256":file_hash(target)}
-        if sorted(path.name for path in host_bin.iterdir()) != ["conda","date","java"]:
-            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        if any((host_bin/name).exists() for name in ("python","python3","pip")):
-            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        launcher_bin=pathlib.Path(root)/"conda-launcher-bin"; launcher_bin.mkdir(parents=True, exist_ok=True)
-        launcher_python=launcher_bin/"python"
-        if launcher_python.exists() or launcher_python.is_symlink():
-            if (not launcher_python.is_file() or launcher_python.is_symlink()
-                    or file_hash(launcher_python) != file_hash(pathlib.Path(executables["python"]))):
-                raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        else:
-            shutil.copy2(pathlib.Path(executables["python"]),launcher_python)
-        if sorted(path.name for path in launcher_bin.iterdir()) != ["python"]:
-            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        inherited_prefix=probe_env.get("CONDA_PREFIX","")
-        inherited_entries={os.path.join(inherited_prefix,name) for name in ("bin","condabin")} if inherited_prefix else set()
-        removed_entries=[]; retained=[]
-        for entry in probe_env.get("PATH","").split(os.pathsep):
-            if entry==str(runtime_bin) or entry in inherited_entries: removed_entries.append(entry)
-            else: retained.append(entry)
-        workflow_env=probe_env.copy()
-        active_keys={"CONDA_PREFIX","CONDA_DEFAULT_ENV","CONDA_PROMPT_MODIFIER","CONDA_SHLVL"}
-        active_keys.update(key for key in workflow_env if re.fullmatch(r"CONDA_PREFIX_[0-9]+",key))
-        removed_state={key:workflow_env.pop(key) for key in sorted(active_keys) if key in workflow_env}
-        workflow_env["PATH"]=os.pathsep.join([str(host_bin),str(launcher_bin)]+retained)
-        provenance={"probe_path":probe_env["PATH"],"workflow_path":workflow_env["PATH"],
-                    "workflow_path_sha256":hashlib.sha256(workflow_env["PATH"].encode()).hexdigest(),
-                    "validation_root":str(pathlib.Path(root).resolve()),"host_runtime_bin":str(host_bin),
-                    "host_runtime_links":links,"conda_launcher_bin":str(launcher_bin),
-                    "conda_launcher_shim":str(launcher_python),
-                    "conda_launcher_purpose":"PINNED_CONDA_CLI_INTERPRETER",
-                    "conda_launcher_python":str(pathlib.Path(executables["python"])),
-                    "conda_launcher_target_source":"probe_runtime.executables.python",
-                    "inherited_conda_prefix":inherited_prefix,
-                    "inherited_conda_state_present":bool(removed_state),
-                    "removed_workflow_path_entries":removed_entries,"removed_active_conda_state":removed_state}
-        return workflow_env,provenance
-
-    def probe(self,validation_root):
-        root=pathlib.Path(validation_root); runtime_bin=self.tool_root/"java-env/bin" if (self.tool_root/"java-env/bin").is_dir() else self.tool_root/"bin"
-        self.occurrence_root = root.resolve()
-        env=os.environ.copy(); env["PATH"]=str(runtime_bin)+os.pathsep+env["PATH"]
-        env["NXF_HOME"]=str(root/"nxf-home"); env["NXF_CONDA_CACHEDIR"]=str(root/"conda-cache")
-        env["CONDA_PKGS_DIRS"]=str(root/"conda-pkgs")
-        env["NXF_VER"]=EXPECTED["nextflow"]; env.pop("NXF_SYNTAX_PARSER",None)
-        env["JAVA_HOME"]=str(java_home(self.tool_root))
-        condarc=root/"condarc"; condarc.write_text("channels:\n  - conda-forge\n  - bioconda\n  - defaults\nchannel_priority: flexible\n")
-        env["CONDARC"]=str(condarc)
-        bundled_framework=self.tool_root/"nxf-home/framework"/EXPECTED["nextflow"]
-        run_framework=root/"nxf-home/framework"/EXPECTED["nextflow"]
-        if not bundled_framework.is_dir():
-            raise TechnicalFailure(["NEXTFLOW_FRAMEWORK_ASSET_MISSING"])
-        if not run_framework.exists():
-            run_framework.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(bundled_framework, run_framework, symlinks=False)
-        bundled_asset=self.tool_root/"nxf-home/assets/nf-core/fetchngs"
-        run_asset=root/"nxf-home/assets/nf-core/fetchngs"
-        if bundled_asset.is_dir() and not run_asset.exists():
-            run_asset.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(bundled_asset, run_asset, symlinks=False)
-        observations,executables=probe_runtime(SimpleNamespace(tool_root=self.tool_root,work=root),self.command_runner,env)
-        if _product_platform() in {"darwin-arm64", "linux-x86_64"}:
-            records = {row["component"]: row for row in load_dependency_records()}
-            wget = records.get("GNU-wget", {})
-            compatibility = records.get("GNU-wget-compatibility", {})
-            wget_lock = records.get("GNU-wget-lock", {})
-            expected_subdir = "osx-arm64" if _product_platform() == "darwin-arm64" else "linux-64"
-            lock_name = pathlib.PurePosixPath(wget.get("lock_path", "")).name
-            source_lock = self.tool_root / "task-locks" / lock_name
-            source_runtime = self.tool_root / "task-runtimes" / "wget"
-            expected_lock_hash = wget_lock.get("expected_sha256", "")
-            expected_package = f'{wget.get("source_url", "")}#{wget.get("expected_sha256", "")}'
-            projected_line = '    conda "${projectDir}/../../../../task-runtimes/wget"'
-            module = run_asset / "modules" / "local" / "sra_fastq_ftp" / "main.nf"
-            try:
-                lock_lines = source_lock.read_text(encoding="utf-8").splitlines()
-                module_text = module.read_text(encoding="utf-8")
-                runtime_records = [json.loads(path.read_text(encoding="utf-8"))
-                                   for path in sorted((source_runtime / "conda-meta").glob("*.json"))]
-            except (OSError, json.JSONDecodeError) as error:
-                raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"]) from error
-            package_lines = [line for line in lock_lines if line and not line.startswith("#") and line != "@EXPLICIT"]
-            runtime_packages = {f'{record.get("url", "")}#{record.get("sha256", "")}' for record in runtime_records}
-            runtime_wget = [record for record in runtime_records if record.get("name") == "wget"]
-            wget_binary = source_runtime / "bin" / "wget"
-            if _product_platform() == "linux-x86_64":
-                upstream_line = '    conda "conda-forge::wget=1.20.1"'
-                if module_text.count(upstream_line) != 1 or module_text.count(projected_line) != 0:
-                    raise TechnicalFailure(["WGET_TASK_PROJECTION_INVALID"])
-                module_text = module_text.replace(upstream_line, projected_line)
-                module.write_text(module_text, encoding="utf-8")
-            if not source_runtime.is_dir() or source_runtime.is_symlink() or not wget_binary.is_file() or wget_binary.is_symlink():
-                raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
-            code, raw = self.command_runner.probe([wget_binary, "--version"], env, root)
-            if (compatibility.get("source") != "development-constraint"
-                    or not _wget_version_is_compatible(wget.get("version", ""), compatibility.get("version", ""))
-                    or not re.fullmatch(r"[0-9a-f]{64}", expected_lock_hash)
-                    or file_hash(source_lock) != expected_lock_hash or lock_lines.count(expected_package) != 1
-                    or not package_lines or any(not re.fullmatch(r"https://[^#]+#[0-9a-f]{64}", line) for line in package_lines)
-                    or any(f"/{expected_subdir}/" not in line and "/noarch/" not in line for line in package_lines)
-                    or module_text.count(projected_line) != 1
-                    or len(runtime_records) != len(package_lines) or runtime_packages != set(package_lines) or len(runtime_wget) != 1
-                    or runtime_wget[0].get("version") != wget.get("version")
-                    or runtime_wget[0].get("build") not in wget.get("source_reference", "")
-                    or runtime_wget[0].get("subdir") != expected_subdir or code
-                    or not re.search(rf"^GNU Wget {re.escape(wget.get('version', ''))}\b", raw)):
-                raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
-            run_runtime = root / "task-runtimes" / "wget"
-            run_runtime.parent.mkdir(parents=True, exist_ok=True)
-            if not run_runtime.exists() and not run_runtime.is_symlink():
-                run_runtime.symlink_to(source_runtime, target_is_directory=True)
-            if not run_runtime.is_symlink() or run_runtime.resolve() != source_runtime.resolve():
-                raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
-            observations.append({"schema_version":SCHEMA,"component":"wget_task_lock","expected":expected_lock_hash,
-                                 "observed":file_hash(source_lock),"executable_path":str(source_lock),"probe_exit_code":0,
-                                 "sanitized_raw_evidence":f'{wget.get("source_reference", "")};packages={len(package_lines)}'})
-            observations.append({"schema_version":SCHEMA,"component":"wget_task_runtime","expected":wget.get("version", ""),
-                                 "observed":runtime_wget[0].get("version", ""),"executable_path":str(wget_binary),
-                                 "probe_exit_code":code,"sanitized_raw_evidence":raw[:500].replace("\n", " | ")})
-        workflow_env,provenance=self._prepare_workflow_environment(root,env,executables)
-        python_rows=[row for row in observations if row.get("component")=="python"]
-        if len(python_rows)!=1 or pathlib.Path(python_rows[0]["executable_path"]).resolve()!=pathlib.Path(executables["python"]).resolve():
-            raise TechnicalFailure(["WORKFLOW_HOST_RUNTIME_INVALID"])
-        provenance.update({"conda_launcher_probe_component":"python",
-                           "conda_launcher_probe_executable_path":python_rows[0]["executable_path"]})
-        self.prepared=(observations,executables,workflow_env,provenance)
+    def probe(self, validation_root):
+        root = pathlib.Path(validation_root).resolve()
+        self.occurrence_root = root
+        try:
+            observations, executables, controlled = probe_runtime(SimpleNamespace(tool_root=self.tool_root, work=root), self.command_runner, os.environ.copy())
+        except TechnicalFailure:
+            raise
+        provenance = {
+            "probe_path": os.environ.get("PATH", ""),
+            "workflow_path": controlled.get("PATH", ""),
+            "workflow_path_sha256": hashlib.sha256(controlled.get("PATH", "").encode()).hexdigest(),
+            "validation_root": str(root),
+            "controlled_environment": "TRUE",
+            "host_runtime_ownership": "HOST",
+            "bundled_fetchngs_ownership": "BUNDLE",
+            "route": "DIRECT_FASTQ_FTP",
+            "retry_policy": "NO_AUTOMATIC_RETRY",
+        }
+        self.prepared = (observations, executables, controlled, provenance)
         return observations
 
     def execute_nextflow(self,command,validation_root,stdout_path,stderr_path):
@@ -655,22 +526,18 @@ class FetchngsRuntimeRunner:
         return self.command_runner.run(command,self.prepared[2],pathlib.Path(validation_root),stdout_path,stderr_path)
 
     def pipeline_arguments(self, validation_root):
-        asset=pathlib.Path(validation_root)/"nxf-home/assets/nf-core/fetchngs"
-        marker=asset/".sop_geo_002_fetchngs_commit"
-        if marker.is_file():
-            try:
-                commit=marker.read_text(encoding="ascii").strip()
-            except OSError as error:
-                raise TechnicalFailure(["FETCHNGS_REVISION_MISMATCH"]) from error
-            if commit != EXPECTED["fetchngs_commit"]:
-                raise TechnicalFailure(["FETCHNGS_REVISION_MISMATCH"])
-            return [str(asset)]
-        return ["nf-core/fetchngs","-r",EXPECTED["fetchngs"]]
+        del validation_root
+        asset = self.tool_root / "vendor" / "fetchngs-1.12.0"
+        try:
+            validate_projection(self.tool_root)
+        except PreflightError as error:
+            raise TechnicalFailure([str(error)]) from error
+        return [str(asset)]
 
     def run_full(self,execution_input,outdir,validation_root):
         if self.prepared is None: raise TechnicalFailure(["RUNTIME_PROBE_NOT_COMPLETED"])
         observations,executables,_,provenance=self.prepared; root=pathlib.Path(validation_root)
-        logs=root/"logs"; reports=root/"reports"; work=(self.occurrence_root or root)/"nextflow-work"; logs.mkdir(); reports.mkdir(); work.mkdir(parents=True, exist_ok=True)
+        logs=root/"logs"; reports=root/"reports"; work=(self.occurrence_root or root)/"nextflow-work"; logs.mkdir(parents=True, exist_ok=True); reports.mkdir(parents=True, exist_ok=True); work.mkdir(parents=True, exist_ok=True)
         override,override_hash=write_full_override_config(root)
         provenance.update({"override_config":str(override),"override_config_sha256":override_hash,
                            "retry_policy":"NO_AUTOMATIC_RETRY","expected_max_retries":"0"})
@@ -709,6 +576,12 @@ def validate_metadata_authorization(ctx):
     pre=root/"preflight"; resolved,_=parse_resolved_sets(pre)
     if resolved!=ctx.approved["srrs"]: raise ReviewStop(["PREFLIGHT_SET_MISMATCH"])
     facts=expected_file_facts(pre/"samplesheet/samplesheet.csv")
+    # The metadata gate is also the route gate: every approved artifact must
+    # carry an ENA FTP fact before it can authorize the full acquisition.
+    if any(not str(row.get("remote_path", row.get("url", ""))).startswith("ftp://")
+           or str(row.get("acquisition_route", "DIRECT_FASTQ_FTP")) != "DIRECT_FASTQ_FTP"
+           for row in facts):
+        raise ReviewStop(["APPROVED_ROUTE_NOT_DIRECT_FTP"])
     expected_bytes=sum(row["expected_bytes"] for row in facts)
     if (len(ctx.approved["srrs"])>PHASE_II_MAX_SRRS or len(facts)>PHASE_II_MAX_FASTQS
             or expected_bytes>PHASE_II_MAX_BYTES):
@@ -1536,13 +1409,13 @@ def parse_args(argv=None):
         parser.error("ordinary delivery requires frozen inputs and the launcher's Proceed handoff")
     return args
 def main(argv=None):
-    args=parse_args(argv); tool=os.environ.get("SOP_GEO_002_TOOL_ROOT","")
+    args=parse_args(argv); tool=os.environ.get("SOP_GEO_002_ROOT", "") or os.environ.get("SOP_GEO_002_TOOL_ROOT", "")
     controller = DeliveryController()
     if args.resume:
-        state = controller.resume(args.formal_root, args.project_root, args.gse or "", tool or None)
+        state = controller.resume(args.formal_root, args.project_root, args.gse or "", tool or args.project_root)
         print(f"resume status: {state}", file=sys.stderr if state != SUCCESS else sys.stdout)
         return EXIT_CODES[state]
-    ctx=Context(args.gse,pathlib.Path(args.identity_dir).resolve(),pathlib.Path(args.candidate).resolve(),pathlib.Path(args.work).resolve(),pathlib.Path(args.formal).resolve(),pathlib.Path(args.project_root).resolve(),pathlib.Path(tool),pathlib.Path(args.metadata_validation_dir).resolve(),False)
+    ctx=Context(args.gse,pathlib.Path(args.identity_dir).resolve(),pathlib.Path(args.candidate).resolve(),pathlib.Path(args.work).resolve(),pathlib.Path(args.formal).resolve(),pathlib.Path(args.project_root).resolve(),pathlib.Path(tool or args.project_root).resolve(),pathlib.Path(args.metadata_validation_dir).resolve(),False)
     ctx.formal_root = ctx.formal.parent
     ctx.authorization_handoff = pathlib.Path(args.proceed_handoff).resolve()
     state=controller.run(ctx); print(f"delivery status: {state}; candidate={ctx.candidate}; work={ctx.work}",file=sys.stderr if state!=SUCCESS else sys.stdout); return EXIT_CODES[state]

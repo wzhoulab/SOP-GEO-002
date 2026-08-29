@@ -21,7 +21,7 @@ def identity(root):
 def gzip_file(path):
     path.parent.mkdir(parents=True,exist_ok=True)
     with path.open("wb") as raw,gzip.GzipFile(filename="",mode="wb",fileobj=raw,mtime=0) as handle: handle.write(b"@r\nAC\n+\n!!\n")
-    return {"srr":"SRR1","basename":path.name,"remote_md5":hashlib.md5(path.read_bytes()).hexdigest(),"expected_bytes":path.stat().st_size,"url":"ftp/x","remote_path":"ftp/x","remote_basename":path.name,"local_basename":path.name,"library_layout":"SINGLE","mate":"SINGLE"}
+    return {"srr":"SRR1","basename":path.name,"remote_md5":hashlib.md5(path.read_bytes()).hexdigest(),"expected_bytes":path.stat().st_size,"url":"ftp://host/x","remote_path":"ftp://host/x","remote_basename":path.name,"local_basename":path.name,"library_layout":"SINGLE","mate":"SINGLE"}
 def observations(): return [{"schema_version":SCHEMA,"component":"runtime","expected":"ok","observed":"ok","executable_path":"/x","probe_exit_code":0,"sanitized_raw_evidence":"ok"}]
 class Runner:
     def __init__(self,source,codes=(0,),probe=observations): self.source=source; self.codes=list(codes); self.calls=[]; self.probe_result=probe; self.after_full=None
@@ -39,7 +39,6 @@ class Runner:
         (root/"logs/download.command.json").write_text("[]\n"); (root/"reports/download.report.html").write_text("report\n")
         if self.codes[0]==0:
             target=outdir/"fastq"/self.source.name; target.parent.mkdir(parents=True); shutil.copy2(self.source,target)
-            versions=outdir/"pipeline_info/nf_core_fetchngs_software_mqc_versions.yml"; versions.parent.mkdir(); versions.write_text(f"SRA_FASTQ_FTP:\n  wget: {deliver.EXPECTED['wget']}\n")
             if self.after_full: self.after_full()
         return {"exit_code":self.codes.pop(0),"trace_path":root/"logs/download.trace.txt","nextflow_log":root/".nextflow.log",
                 "provenance":{"override_config_sha256":"x","workflow_path_sha256":"y","conda_launcher_shim":"shim","conda_launcher_python":"python"}}
@@ -266,7 +265,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The unified production entry obtains fresh metadata PASS before invoking the
 # explicitly authorized delivery controller with that exact validation root.
-entry=(ROOT/"SOP_GEO_002_v1.0.0.R").read_text()
+entry=(ROOT/"SOP_GEO_002_v1.1.0.R").read_text()
 assert entry.index('validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")') < entry.index("metadata_status <-") < entry.rindex("delivery_status <-")
 for token in ("--maintainer-metadata-only","--metadata-validation-dir","--proceed-handoff"):
     assert token in entry
@@ -315,7 +314,6 @@ with tempfile.TemporaryDirectory() as tmp:
             write_tsv(root / "logs/download.trace.txt", ["task_id", "hash", "native_id", "name", "status", "exit", "attempt"], [{"task_id": "1", "hash": "aa/bb", "native_id": "123", "name": "TASK (SRR2)", "status": "COMPLETED", "exit": "0", "attempt": "1"}])
             (root / "logs/download.command.json").write_text("[]\n"); (root / "reports/download.report.html").write_text("report\n")
             target = outdir / "fastq" / new_source.name; target.parent.mkdir(parents=True); shutil.copy2(new_source, target)
-            versions = outdir / "pipeline_info/nf_core_fetchngs_software_mqc_versions.yml"; versions.parent.mkdir(); versions.write_text(f"SRA_FASTQ_FTP:\n  wget: {deliver.EXPECTED['wget']}\n")
             return {"exit_code": 0, "trace_path": root / "logs/download.trace.txt", "nextflow_log": root / ".nextflow.log", "provenance": {"override_config_sha256": "x", "workflow_path_sha256": "y", "conda_launcher_shim": "shim", "conda_launcher_python": "python"}}
 
     context = deliver.Context("GSE1", current_identity, candidate, work, formal, base, base / "tools", metadata, True); context.formal_root = base / "formal"

@@ -1,87 +1,86 @@
-# Architecture Decisions
+# SOP-GEO-002 v1.1.0 architecture decisions
 
-## Established decisions
+This document records the implementation decisions for the frozen v1.1
+bundle/runtime migration. The v1.0 scientific, identity, expected-artifact,
+reconciliation, completeness, publication, and no-clobber contracts remain
+authoritative.
 
-- SOP-GEO-002 is an independent repository and an independent SOP. It is not an operating mode of SOP-GEO-001.
-- The architecture is a thin control layer around mature tools.
-- GEOquery and GEO provide the complete GSM roster and sample semantics; SRA provides SRX identity and SRX–SRR relationships; ENA cross-checks accessions and file facts; fetchngs performs execution-time resolution and download.
-- The expected identity set must be frozen before download.
-- fetchngs must not add to or rewrite the approved accession set.
-- Toolchain probes demonstrated that fetchngs 1.12.0 can expand one submitted SRR to other runs under the same SRX. The implemented two-stage control first runs metadata-only resolution and requires exact equality with the frozen approved set; only then can the pinned download run. Full-run resolution is checked again before delivery.
-- Local conflicts are isolated at the smallest affected scope.
-- Scientific implementation code from SOP-GEO-001 will not be copied.
-- When a demonstrated need arises, GEO-002 may inherit validated locking, staging, failure-retention, archive, and atomic-publication mechanisms from GEO-001. These mechanisms are not part of the first core vertical implementation.
-- R remains the scientific control-layer language for v0.3 GEO responsibilities. GEOquery retrieves and parses GEO family SOFT metadata; a local SOFT evidence parser preserves raw repeated GSM fields/order and directly records supplementary FASTQ candidates without opening them.
-- GEO discovery uses family SOFT with `GSEMatrix = FALSE`; processed series matrices remain outside the discovery path. Direct supplementary FASTQ/FQ candidate awareness is discovery-only and is not an acquisition route.
-- Implementation is language-neutral behind one R user entry. Components communicate through explicit versioned TSV schemas; R/GEOquery retains GEO discovery and eligibility responsibility, while a Python standard-library component performs metadata HTTP requests, SRA XML/ENA TSV parsing, and identity reconciliation.
-- NCBI SRA ESearch/EFetch is the authority for SRX experiment identity and SRX–SRR relationships. ENA Portal API `read_run` File Reports independently cross-check those relationships and record public file facts without overriding SRA identity.
-- The approved SRR set is frozen as a deterministic sorted file plus SHA-256 and source evidence. This is not operating-system immutability, and future fetchngs execution must revalidate its checksum and exact content.
-- The validated download method is explicitly `ftp`; any fallback remains fetchngs-internal and is not reimplemented by GEO-002. The first live delivery did not show fallback use.
-- Candidate, Nextflow work, `NXF_HOME`, and Conda cache roots remain outside the formal project. WSL/Linux publication and recovery use `renameat2(2)` with `RENAME_NOREPLACE`; native Apple Silicon uses Darwin `renamex_np(2)` with `RENAME_EXCL`. Existing targets are never overwritten; an unavailable primitive or cross-filesystem move fails safely without falling back to clobbering rename semantics.
-- Source-side, copied-candidate, and post-rename formal FASTQ bytes are separate reconciliation stages. No checksum or delivery PASS is inherited across a copy or rename boundary.
-- Publication success is persisted only after atomic no-replace rename, formal boundary verification, and formal-file reconciliation. A post-rename failure uses the same no-clobber primitive to select a unique recovery candidate and is recorded as `FAILURE`.
-- Controller exits are `0 = SUCCESS`, `2 = STOPPED_FOR_REVIEW`, and `1 = FAILURE`. Review stops preserve extra/missing objects without inventing upstream scientific identity; technical failures use stable reason codes.
-- v0.2 freezes a complete GSM denominator before selection. Preliminary GSM biology is combined with every observed SRX technical scope; a relevant unresolved SRX makes that GSM `REVIEW_REQUIRED`, while an explicit eligible GSM subset may freeze without selecting unresolved siblings. A selected GSM with no SRX/SRR remains in the selected denominator.
-- Scope exclusion and delivery completeness are different dimensions. v0.3 may publish only complete SRR units in a formal `PARTIAL` project; incomplete SRRs and single PE mates remain withheld.
-- `SINGLE`/`PAIRED` layout is an SRR delivery fact carried separately from assay eligibility. Mixed layouts do not create assay conflict; full paired-end delivery/accounting hardening is deferred to R2.
-- `gsm_selection.tsv` is the single canonical selected-GSM record. `identity_edges.tsv` contains positive assertions only; `identity_evidence.tsv` records positive, absence/asymmetry, and temporary-unavailable observations. The user `README.md` and `run_summary.tsv` are deterministic projections and do not form a second population or approved-set authority. Only complete delivery, integrity, reconciliation, and publication facts can produce `Final data ready: YES`.
-- Runtime facts are observed from the exact executables used for execution and exact-matched before preflight. fetchngs tag/commit are exact-matched from the live bundled pipeline version and its product-owned commit evidence; Darwin does not carry repository Git metadata. Existing samplesheets or FASTQs are never command-success markers.
-- A physical FASTQ is identified by its normalized path relative to the controlled reconciliation root. Basenames are matching keys only, never physical-object identifiers; duplicate expected basenames or multiple physical matches stop for review without selecting a file.
-- Expected delivery objects and negative physical objects remain separate. An approved SRR may therefore have one canonical approved row and multiple independently retained WITHHELD physical-object rows.
-- Phase II metadata validation independently verifies saved ENA response hashes and reconciles ENA run/file facts with fetchngs metadata-only facts. Its topology audit joins identity references to those facts without changing identity authority. The maintainer boundary reuses the Issue #4 observed runtime and fetchngs-asset gate, requires a newly created validation root, and never authorizes download or publication.
-- Phase II treats normalized remote path/basename as remote file identity and fetchngs local basename as a separate delivery-matching fact. Local renaming therefore does not create a remote identity conflict. Saved ENA response paths are strictly resolved and must remain within the resolved identity evidence root, including across symlinks.
-- An explicitly authorized Phase II delivery must consume a fresh successful metadata-validation root from the same approved identity. The full run reuses the sanitized runtime/launcher preparation, disables the pinned upstream retry label with `maxRetries = 0`, records `attempt`, and does not use `-resume`. Completed Nextflow operator rows with `native_id=-` and `exit=-` are accepted only when status is `COMPLETED` and attempt is one; executable task rows still require exit zero. The full metadata facts, delivered objects, manifests, and independent branch rows must all reconcile before atomic publication.
-- R2 makes trace evidence explicit: missing, blank, malformed, cached, non-completed, nonzero, or retry evidence cannot be defaulted into success. A row is exec-less only through the positive `native_id=-` plus `exit=-` operator signature; missing exit alone never classifies an operator. Every observed retry counter must be zero.
-- Each accession-named runinfo artifact is validated independently against the complete SRX context established by the samplesheet before it can enter the deterministic aggregate union. Valid sibling artifacts may overlap, but an incomplete artifact cannot borrow its missing row from another artifact.
-- Physical delivery is per SRR and mate. SINGLE has the exact mate set `{SINGLE}`; PAIRED has `{R1,R2}`. A complete SRR requires all expected mate objects to pass their own bytes, MD5, gzip, and SHA-256 observations with no associated duplicate or extra object. Branch and project SRR totals derive from complete SRRs, while FASTQ totals remain separate.
-- The historical bounded Issue #5 selector evaluated 2–4 SRRs per GSM→SRX branch, at most eight total SRRs, and uniform layout. Those were evidence-selection limits, not global production eligibility. The R2 delivery evaluator is cardinality-independent across complete approved branches and accepts mixed SINGLE/PAIRED layouts; the separately enforced download safety ceiling remains an operational authorization bound.
-- Phase II separates controller probing from process execution. The probe PATH retains the complete pinned host environment; one production runner helper builds the sanitized workflow environment consumed by both the metadata command and the synthetic smoke. It exposes validation-root symlinks for Java, Conda, and GNU date, removes the exact full host-runtime entry, and sanitizes inherited active-Conda identity, stack, and exact prefix PATH entries without removing launcher/cache configuration. A separate validation-root Conda launcher interpreter shim exposes only the Python executable returned by the successful probe so the pinned Conda CLI can start; it is not a wrapper or task Python. Native process activation must put the target environment ahead of it, and synthetic task acceptance compares interpreter paths, rejecting the shim even if its version matched. Nextflow places `beforeScript` before process Conda activation, so task-runtime assertions belong in the post-activation task body. The synthetic runtime smoke passed and shares the production runner's preparation, override generation, and execution helper, but real metadata-task runtime PASS remains unproven. The deterministic override retains the fully qualified selector, disables automatic retries for `SRA_IDS_TO_RUNINFO`, requests trace attempt evidence, and makes one trace row per approved SRR a prerequisite for metadata-validation PASS.
+## Product identity
 
-## v0.2 population and source decisions
+There is one platform-independent archive, named
+`SOP-GEO-002-v1.1.0.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
+portable bundle platform and a deterministic content identity. Build metadata
+does not contain wall-clock timestamps, so WSL x86_64 and Mac Silicon use the
+same bytes and SHA-256.
 
-- The final selected denominator is GSM-based and is frozen before optional acquisition. Availability, SRR observation, and FASTQ delivery cannot shrink it.
-- SRX scope is an independent `IN_SCOPE`/`OUT_OF_SCOPE`/`UNRESOLVED` fact. Technical heterogeneity among supported SRXs is allowed; scope is not inferred from filenames or titles.
-- Relationship resolution is positive-proof based. Source absence/asymmetry and bounded temporary failure are retained as evidence and are not universal conflict gates. Contradictory qualified positive parentage or technical assertions remains fail-closed.
-- `supplementary_candidates.tsv` is a sibling discovery record with `DISCOVERY_ONLY` disposition. It cannot affect eligibility, identity, selected/approved sets, execution, or delivery completeness.
+## Ownership
 
-## Validated toolchain
+The bundle owns GEO-002 source, launchers, lifecycle code, declared
+configuration, the controlled fetchngs projection, MIT license, provenance,
+inventory, checksums, and minimal fixtures. The host owns operating-system
+tools, R, Python, Java, Nextflow, Conda, GNU wget, MD5, R libraries, and their
+caches. GEO-002 does not install, upgrade, or remove those capabilities.
 
-Nextflow `25.10.7` and nf-core/fetchngs `1.12.0` at upstream commit `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5` remain fixed. Both platform locks retain logical R `4.6.1`, GEOquery `2.80.0`, Biobase `2.72.0`, Python `3.14.4`, Java `21.0.10`, Conda `26.5.3`, and GNU coreutils `9.5`. The Wget development compatibility constraint is `>=1.20.1,<1.21`: an existing approved platform lock is reused without resolution, while any separately required task-runtime closure is frozen with its version, build, URL, SHA-256, and package identities. Linux retains its approved upstream fetchngs Wget `1.20.1` pin and unchanged Linux base explicit lock, and uses a separate product-owned `linux-64` task lock for runtime materialization. Darwin resolved native conda-forge Wget `1.20.3` and freezes it in a separate product-owned `osx-arm64` task lock. Installation materializes the platform-specific exact task runtime under the product-owned toolchain and verifies its complete conda-meta closure before activation; routine, resume, and acquisition only reference that installed environment and never solve or select a Wget version.
+The installed product keeps versioned releases and one manifest under
+`$HOME/.local/share/SOP-GEO-002`, with the canonical wrapper at
+`$HOME/.local/bin/SOP-GEO-002`. A release switch is transactional. The v1.0
+manifest is read only during migration; its exact manifest-owned release and
+toolchain paths, when present, are cleaned only after post-switch validation.
+User data and shared libraries are never lifecycle targets.
 
-Darwin bundle materialization validates and replaces exactly one upstream `conda-forge::wget=1.20.1` directive in `modules/local/sra_fastq_ftp/main.nf` with the Darwin product-owned task-runtime path. Linux retains its approved filtered fetchngs payload and applies the same exact Wget task-runtime projection only to the invocation-local copy after validating the Linux task lock; zero or multiple matches fail closed. The upstream commit identity, compatibility constraint, resolved package identity, exact lock SHA-256, and projected runtime-tree SHA-256 remain distinguishable, and the projected tree is not represented as a byte-identical checkout. The command, flags, inputs, outputs, retry behavior, MD5 behavior, and `versions.yml` behavior are unchanged. Invocation-local work and cache paths cannot modify the installed product tree. Host-specific probe evidence remains development-only and is not a runtime dependency.
+## Fetchngs projection
 
-## v1.0 authority and schema freeze
+The runtime projection is upstream nf-core/fetchngs 1.12.0 at commit
+`8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`, with the upstream MIT license and
+source/archive checksum recorded in `config/fetchngs_provenance.tsv`. The
+projection includes only files required to load the original workflow and
+excludes the upstream Git repository, CI, development tests, documentation,
+and visual assets. The source functional code is unmodified in this stage.
 
-- GEO/GEOquery remains authoritative for the complete GSM roster and biological/sample facts. SRA remains authoritative for SRX identity and SRX–SRR relationships; ENA supplies accession and public file-fact cross-checks; fetchngs supplies execution-time resolution and download behavior.
-- GEO-002 owns the frozen GSM eligibility/selection and identity gates, approved SRR exact-set gate, expected-artifact freeze, observed artifact qualification, hierarchical delivery completeness, formal publication, and producer-readiness projection. `config/product_dependencies.tsv` is the single product dependency authority.
-- `expected_artifacts.tsv` is the pre-acquisition physical-object authority. `artifact_reconciliation.tsv` is the post-acquisition observed/qualification authority. They are intentionally separate records and are never merged by writing observed state back into expected facts.
-- Canonical records remain `gsm_selection.tsv`, identity evidence/edges/nodes, `approved_srrs.txt/.sha256`, `expected_artifacts.tsv/.sha256`, `artifact_reconciliation.tsv`, `delivery_completeness.tsv`, `library_metadata.tsv`, `sample_readiness.tsv`, and the bounded snapshot/workflow records. `branch_delivery.tsv`, `run_summary.tsv`, and `artifact_inventory.tsv` are compatibility or human/file projections and do not replace their upstream authorities.
-- `RELEASE_MANIFEST.json` owns release content identity and `INSTALL_MANIFEST.json` owns installed-file ownership. Neither is a second dependency-version authority.
-- Existing scientific, identity, delivery, readiness, and snapshot machine-record schemas and `schema_version` values remain frozen for v1.0. `RELEASE_MANIFEST.json`, external `release_inventory.tsv`, toolchain identity, and `INSTALL_MANIFEST.json` consistently carry or derive the selected product platform. No migration or historical-record rewrite is required; legacy records remain readable through the existing compatibility paths.
+GEO-002 supplies its own `config/nextflow_override.config` and fixed command
+arguments. Formal acquisition passes `--download_method ftp`, uses the local
+projection, and uses a zero Nextflow task-retry budget; controller retries
+remain the existing bounded contract. Every approved SRR must have ENA direct
+FTP FASTQ facts before the fetchngs call. Resolution is exact-set checked both
+before and after execution. Missing FTP facts are withheld before execution;
+they are never sent to sra-tools.
 
-## Deferred decisions
+The upstream graph still contains alternate Aspera and sra-tools definitions
+because the original projection is retained unchanged. They are unreachable
+from the GEO-002 formal command boundary: no user route/profile is accepted,
+the route is fixed to FTP, the input gate requires direct FTP facts, and the
+output gate rejects any non-FTP or unexpected object. This reachability is
+tested statically, negatively, and with a real approved-route probe.
 
-The generalized snapshot/state framework, BRS, full reason-code dictionary, Intel Mac, signing, notarization, online updating, and repair/maintain modes remain deferred. v0.3 remains limited to direct FTP `.fastq.gz`, supported SE/PE, expected-artifact freeze, structural/integrity qualification, and auditable COMPLETE/PARTIAL/NONE/UNRESOLVED publication. WSL2/Linux x86_64 retains its existing contract; v1.0 adds one `darwin-arm64` product platform, qualified on Apple M1 hardware and macOS major version 15 without Rosetta. Same-source Linux qualification, independent review, release governance, and formal support declaration remain separate from product version identity.
+## Runtime compatibility
 
-## v0.4 producer metadata decisions
+Preflight is capability-based. It resolves the actual executable or R library
+path, runs the smallest version/import/API probe for that capability, records
+the observation, and reports a specific remediation when unavailable. The
+qualification host versions are evidence only; they are not v1.1 permanent
+pins. User `CONDA_*`, `NXF_*`, and route-changing state is removed or replaced
+with occurrence-local cache/config paths when a workflow is executed.
 
-- v0.4 adds only two canonical records: `library_metadata.tsv` (selected GSM + confirmed in-scope SRX rows) and `sample_readiness.tsv` (selected GSM rows and the sole `BRS_READY` authority). No `read_structure.tsv`, BRS schema, schema registry, or generalized state engine is introduced.
-- `metadata_evidence.tsv` and `identity_evidence.tsv` remain original/source evidence authorities. `expected_artifacts.tsv` and `delivery_completeness.tsv` retain their v0.3 authorities. `run_summary.tsv`, README, and `artifact_inventory.tsv` remain projections.
-- Producer readiness is `SOP_GEO_002_PRODUCER_READINESS_V0.4` and is orthogonal to eligibility, identity, acquisition, and delivery completeness. `BRS_READY=NO` cannot alter an existing v0.2/v0.3 conclusion or prevent qualified FASTQ publication.
-- Normalization is conservative: explicit facts are retained with evidence references; missing, unreported, source failure, and positive conflict are not collapsed. No facts are inferred from filenames, library-kit names, platform conventions, or sequences.
+## R packages and maintenance
 
-## v0.5 archive snapshot lifecycle decisions
+GEOquery and Biobase are the declared R packages. Formal execution installs
+only missing declared packages using the active host R library and
+BiocManager with updates disabled. Installed packages that pass namespace and
+API probes are reused without upgrade. A loaded but incompatible package
+stops with an explicit `SOP-GEO-002 --maintain` recommendation.
 
-- v0.5 adds exactly two canonical record types: `snapshot_identity.tsv` (one row per newly accepted formal v0.5 snapshot) and `snapshot_comparison.tsv` (one current-observation-to-prior comparison). Existing v0.2-v0.4 records retain their authorities; `delivery_completeness.tsv`, `expected_artifacts.tsv`, `artifact_reconciliation.tsv`, and `sample_readiness.tsv` are not reimplemented by lifecycle code.
-- The selected GSM set, identity scope, approved SRR set, and expected artifact scope are hashed from deterministic canonical tuples. Accepted payload identity is derived from qualified logical artifact identity, role, bytes, and content hashes; paths, mtimes, retrieval time, and formal location are provenance only.
-- Prior discovery is bounded to the configured formal root and immediate child directories. A directory name is never sufficient evidence. Native accepted projects require coherent machine success/publication/completeness evidence; legacy v0.1-v0.4 projects may be represented only by a namespaced in-memory `LEGACY_DERIVED` compatibility fact and are never modified.
-- An unchanged accepted prior produces an observation-only success and no new snapshot identity. A pure supported superset may acquire only new approved SRRs, while inherited prior artifacts are requalified without copy/link/re-download. v0.6 adds bounded occurrence resume and a read-only doctor; there is still no migration, mutable latest pointer, registry, or generalized state engine.
-- Additive execution retains the full logical approved input and separately persists the exact physical delta submitted to fetchngs as `additive_execution_input.csv` with `additive_execution_input.sha256`; workflow fields identify its mode, filename, and hash without creating a lifecycle authority.
-- The v0.5 comparison is the sole lifecycle change/action authority. New GSMs observed in a complete roster are recorded but are not auto-selected; selected-population or identity mutations, removal, positive conflicts, and changed remote content facts stop for review.
+`--maintain` validates the current installation, current projection and local
+runtime/package health, then checks the current stable upstream release in an
+isolated maintenance workspace. It may update declared R packages and test a
+candidate projection, but never activates a candidate or modifies the active
+release, scientific code, formal results, Git metadata, or release identity.
 
-## v0.6 bounded recovery decisions
+## Migration safety
 
-- `workflow_manifest.tsv` remains the sole operational recovery projection. It extends existing workflow facts with one occurrence identity, frozen scope/input hashes, deterministic attempt history, checkpoint stage, stable owned roots, and terminal/publication evidence. It does not become a scientific, artifact, completeness, or snapshot authority.
-- `--resume` accepts only a uniquely validated unfinished occurrence whose recorded GSE, paths, hashes, authorization, attempt history, and stage are coherent. `--doctor` reads those facts only; it does not call the network, subprocesses, live disk probes, or writers. A canonical formal target classified from coherent native SUCCESS/publication/completeness and identity records has project-level precedence; historical candidate-local failures remain listed truthfully but cannot downgrade that verified formal SUCCESS. Without a verified formal target, the existing resumable/ambiguous fail-closed selection remains authoritative.
-- The controller owns the cumulative three-attempt acquisition budget. Metadata-only validation has no `-resume`; full acquisition may use Nextflow `-resume` only after validating the same occurrence, frozen inputs, toolchain/parameters, and owned roots. Fetchngs remains pinned to the frozen upstream commit; materialization uses the separately identified platform-specific Wget task-lock directive described above.
-- Recovery and publication continue to use controlled roots, the platform atomic no-replace primitive, and post-publication verification. Accepted formal projects are immutable and are not recovery candidates. BRS, migration, formal release/support declaration, and product UX beyond the bounded lifecycle remain deferred.
+Upgrade verifies the old manifest and blocks an unfinished resumable
+acquisition. It stages and validates the v1.1 release, switches the active
+controls, runs a post-switch smoke probe, and only then removes exact old
+manifest-owned release/toolchain paths. Any failure before that point restores
+the old controls and release. Uninstall uses the active manifest and empty
+directory removal only; ambiguous ownership leaves residuals reported rather
+than deleting them.

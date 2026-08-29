@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Small, transaction-oriented installer for the SOP-GEO-002 product bundle.
+"""Portable, transactional lifecycle for SOP-GEO-002 v1.1.
 
-This module deliberately owns only product lifecycle concerns.  Scientific,
-identity, delivery, and readiness records remain owned by their existing
-modules.
+The product bundle owns product code, the controlled fetchngs projection, and
+its records. R, Python, Java, Nextflow, Conda, wget, and checksum utilities
+are host capabilities and are never copied or installed by this module.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
+import gzip
 import hashlib
 import json
 import os
@@ -22,26 +24,32 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timezone
 
 
 PRODUCT = "SOP-GEO-002"
-VERSION = "1.0.0"
-RELEASE_SCHEMA = "sop-geo-002-release-manifest-v1"
-INSTALL_SCHEMA = "sop-geo-002-install-manifest-v1"
-ARCHIVE_PATTERN = re.compile(r"^SOP-GEO-002-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)-(?P<platform>[A-Za-z0-9_.-]+)\.tar\.gz$")
-SAFE_RELATIVE = re.compile(r"^[^/][^\0]*$")
-BOOTSTRAP_COMPONENT = "Conda-bootstrap"
+VERSION = "1.1.0"
+BUNDLE_PLATFORM = "portable"
+RELEASE_SCHEMA = "sop-geo-002-release-manifest-v2"
+INSTALL_SCHEMA = "sop-geo-002-install-manifest-v2"
+LEGACY_INSTALL_SCHEMA = "sop-geo-002-install-manifest-v1"
+ARCHIVE_PATTERN = re.compile(r"^SOP-GEO-002-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)\.tar\.gz$")
+SAFE_RELATIVE = re.compile(r"^[^\0]+$")
+SUPPORTED_PLATFORMS = {"linux-x86_64", "darwin-arm64"}
+FETCHNGS_VERSION = "1.12.0"
+FETCHNGS_COMMIT = "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5"
+FETCHNGS_SOURCE_URL = "https://github.com/nf-core/fetchngs.git"
 RELEASE_DOCUMENTS = (
     "docs/scientific_contract.md",
     "docs/geo_discovery.md",
     "docs/identity_resolution.md",
     "docs/download_delivery.md",
     "docs/architecture_decisions.md",
-    "docs/phase_ii_multi_srr.md",
 )
+PAYLOAD_TEST_PATHS = ("tests/fixtures", "tests/probes")
 
 
 class LifecycleError(RuntimeError):
@@ -61,7 +69,7 @@ def epoch_millis() -> str:
 
 def sha256_file(path: pathlib.Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as handle:
+    with pathlib.Path(path).open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
@@ -71,21 +79,15 @@ def canonical_json(value: object) -> bytes:
     return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 
 
-def write_json(path: pathlib.Path, value: object) -> None:
-    temporary = path.with_name(path.name + f".tmp-{os.getpid()}-{uuid.uuid4().hex}")
-    temporary.write_bytes(canonical_json(value))
-    os.replace(temporary, path)
-
-
 def mode_string(path: pathlib.Path) -> str:
-    return format(stat.S_IMODE(path.lstat().st_mode), "04o")
+    return format(path.lstat().st_mode & 0o777, "04o")
 
 
 def ensure_relative(value: str) -> pathlib.PurePosixPath:
-    if not SAFE_RELATIVE.fullmatch(value):
-        raise LifecycleError("UNSAFE_BUNDLE_PATH", value)
+    if not isinstance(value, str) or not SAFE_RELATIVE.fullmatch(value):
+        raise LifecycleError("UNSAFE_BUNDLE_PATH", str(value))
     path = pathlib.PurePosixPath(value)
-    if path.is_absolute() or ".." in path.parts or "." in path.parts:
+    if path.is_absolute() or "\\" in value or "." in path.parts or ".." in path.parts or not path.parts:
         raise LifecycleError("UNSAFE_BUNDLE_PATH", value)
     return path
 
@@ -100,10 +102,12 @@ def platform_label() -> str:
 
 
 def atomic_noreplace(source: pathlib.Path, target: pathlib.Path) -> None:
-    """Publish a new path atomically without replacing an existing path."""
+    """Publish source at an absent target without replacing an existing path."""
     import ctypes
     import errno
 
+    source = pathlib.Path(source)
+    target = pathlib.Path(target)
     try:
         libc = ctypes.CDLL(None, use_errno=True)
         if sys.platform.startswith("linux"):
@@ -132,283 +136,8 @@ def atomic_noreplace(source: pathlib.Path, target: pathlib.Path) -> None:
     raise LifecycleError(reasons.get(number, "PUBLICATION_RENAME_FAILED"), f"{source} -> {target}")
 
 
-def read_dependency_manifest(path: pathlib.Path) -> list[dict[str, str]]:
-    if not path.is_file():
-        raise LifecycleError("DEPENDENCY_MANIFEST_MISSING", str(path))
-    lines = path.read_text(encoding="utf-8").splitlines()
-    if not lines:
-        raise LifecycleError("DEPENDENCY_MANIFEST_EMPTY", str(path))
-    fields = lines[0].split("\t")
-    required = {"schema_version", "component", "version", "platform", "source", "source_reference", "source_url", "expected_sha256", "install_role", "runtime_probe", "lock_path"}
-    if set(fields) != required or len(fields) != len(required):
-        raise LifecycleError("DEPENDENCY_MANIFEST_SCHEMA_INVALID", str(path))
-    rows = []
-    for line in lines[1:]:
-        if not line.strip():
-            continue
-        values = line.split("\t")
-        if len(values) != len(fields):
-            raise LifecycleError("DEPENDENCY_MANIFEST_ROW_INVALID", line)
-        rows.append(dict(zip(fields, values)))
-    identities = [(row["platform"], row["component"]) for row in rows]
-    if len(identities) != len(set(identities)):
-        raise LifecycleError("DEPENDENCY_MANIFEST_DUPLICATE_COMPONENT", str(path))
-    selected = [row for row in rows if row["platform"] == platform_label()]
-    if not selected:
-        raise LifecycleError("PLATFORM_DEPENDENCIES_UNAVAILABLE", platform_label())
-    return selected
-
-
 def _tree_files(root: pathlib.Path) -> list[pathlib.Path]:
-    result = []
-    for path in sorted(root.rglob("*")):
-        if path.is_dir() and not path.is_symlink():
-            continue
-        result.append(path)
-    return result
-
-
-def _member_type(path: pathlib.Path) -> str:
-    mode = path.lstat().st_mode
-    if stat.S_ISREG(mode):
-        return "file"
-    if stat.S_ISLNK(mode):
-        raise LifecycleError("UNSAFE_BUNDLE_MEMBER_TYPE", str(path))
-    raise LifecycleError("UNSAFE_BUNDLE_MEMBER_TYPE", str(path))
-
-
-def _content_tree_hash(root: pathlib.Path) -> str:
-    rows = []
-    for path in sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink()):
-        rows.append(f"{path.relative_to(root).as_posix()}\t{path.stat().st_mode & 0o777:04o}\t{sha256_file(path)}")
-    return hashlib.sha256(("\n".join(rows) + "\n").encode("utf-8")).hexdigest()
-
-
-def _dependency_row(dependencies: list[dict[str, str]], component: str) -> dict[str, str]:
-    rows = [row for row in dependencies if row.get("component") == component]
-    if len(rows) != 1:
-        raise LifecycleError("DEPENDENCY_COMPONENT_INVALID", component)
-    return rows[0]
-
-
-def _wget_version_is_compatible(version: str, constraint: str) -> bool:
-    match = re.fullmatch(r">=([0-9]+\.[0-9]+\.[0-9]+),<([0-9]+\.[0-9]+(?:\.[0-9]+)?)", constraint)
-    if not match or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        return False
-
-    def parts(value: str) -> tuple[int, ...]:
-        result = tuple(int(part) for part in value.split("."))
-        return result + (0,) * (3 - len(result))
-
-    return parts(match.group(1)) <= parts(version) < parts(match.group(2))
-
-
-def _validate_wget_contract(dependencies: list[dict[str, str]]) -> tuple[dict[str, str], dict[str, str]]:
-    wget = _dependency_row(dependencies, "GNU-wget")
-    compatibility = _dependency_row(dependencies, "GNU-wget-compatibility")
-    if compatibility.get("source") != "development-constraint" or not _wget_version_is_compatible(
-            wget.get("version", ""), compatibility.get("version", "")):
-        raise LifecycleError("WGET_COMPATIBILITY_CONTRACT_INVALID", wget.get("version", ""))
-    return wget, compatibility
-
-
-def _wget_platform_subdir() -> str:
-    platform = platform_label()
-    if platform == "linux-x86_64":
-        return "linux-64"
-    if platform == "darwin-arm64":
-        return "osx-arm64"
-    raise LifecycleError("WGET_PLATFORM_UNSUPPORTED", platform)
-
-
-def _conda_lock_relative(dependencies: list[dict[str, str]]) -> pathlib.PurePosixPath:
-    relative = ensure_relative(_dependency_row(dependencies, "R")["lock_path"])
-    if not relative.parts or relative.parts[0] != "config":
-        raise LifecycleError("DEPENDENCY_LOCK_PATH_INVALID", relative.as_posix())
-    return relative
-
-
-def _dependency_lock_relatives(dependencies: list[dict[str, str]]) -> list[pathlib.PurePosixPath]:
-    locks = set()
-    for row in dependencies:
-        value = row.get("lock_path", "")
-        if not value or value == "NONE":
-            continue
-        relative = ensure_relative(value)
-        if not relative.parts or relative.parts[0] != "config":
-            raise LifecycleError("DEPENDENCY_LOCK_PATH_INVALID", relative.as_posix())
-        locks.add(relative)
-    return sorted(locks, key=lambda item: item.as_posix())
-
-
-def _wget_task_lock_relative(dependencies: list[dict[str, str]]) -> pathlib.PurePosixPath:
-    wget, _ = _validate_wget_contract(dependencies)
-    lock_row = _dependency_row(dependencies, "GNU-wget-lock")
-    relative = ensure_relative(wget["lock_path"])
-    if (relative != ensure_relative(lock_row["lock_path"])
-            or relative.name != lock_row["source_reference"]):
-        raise LifecycleError("WGET_TASK_LOCK_INVALID", relative.as_posix())
-    return relative
-
-
-def _validate_wget_task_lock(root: pathlib.Path, dependencies: list[dict[str, str]]) -> pathlib.Path:
-    relative = _wget_task_lock_relative(dependencies)
-    lock = root / pathlib.Path(*relative.parts)
-    wget = _dependency_row(dependencies, "GNU-wget")
-    lock_row = _dependency_row(dependencies, "GNU-wget-lock")
-    if (not lock.is_file() or sha256_file(lock) != lock_row["expected_sha256"]
-            or lock.read_text(encoding="utf-8").splitlines().count(
-                f'{wget["source_url"]}#{wget["expected_sha256"]}') != 1):
-        raise LifecycleError("WGET_TASK_LOCK_INVALID", str(lock))
-    _wget_lock_identities(lock, _wget_platform_subdir())
-    return lock
-
-
-def _wget_lock_identities(lock: pathlib.Path, platform_subdir: str) -> set[str]:
-    lines = lock.read_text(encoding="utf-8").splitlines()
-    packages = [line for line in lines if line and not line.startswith("#") and line != "@EXPLICIT"]
-    if (not packages or len(set(packages)) != len(packages)
-            or any(not re.fullmatch(r"https://[^#]+#[0-9a-f]{64}", line) for line in packages)
-            or any(f"/{platform_subdir}/" not in line and "/noarch/" not in line for line in packages)):
-        raise LifecycleError("WGET_TASK_LOCK_INVALID", str(lock))
-    return set(packages)
-
-
-def _validate_wget_task_runtime(runtime: pathlib.Path, lock: pathlib.Path, dependencies: list[dict[str, str]]) -> None:
-    wget, _ = _validate_wget_contract(dependencies)
-    expected = _wget_lock_identities(lock, _wget_platform_subdir())
-    records = []
-    try:
-        for path in sorted((runtime / "conda-meta").glob("*.json")):
-            records.append(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, json.JSONDecodeError) as error:
-        raise LifecycleError("WGET_TASK_RUNTIME_INVALID", str(runtime)) from error
-    observed = {f'{record.get("url", "")}#{record.get("sha256", "")}' for record in records}
-    wget_records = [record for record in records if record.get("name") == "wget"]
-    binary = runtime / "bin" / "wget"
-    if (len(records) != len(expected) or observed != expected or len(wget_records) != 1
-            or not binary.is_file() or binary.is_symlink()
-            or wget_records[0].get("version") != wget["version"]
-            or wget_records[0].get("build") not in wget.get("source_reference", "")
-            or wget_records[0].get("subdir") != _wget_platform_subdir()
-            or f'{wget_records[0].get("url", "")}#{wget_records[0].get("sha256", "")}'
-               != f'{wget.get("source_url", "")}#{wget.get("expected_sha256", "")}'):
-        raise LifecycleError("WGET_TASK_RUNTIME_INVALID", str(runtime))
-    result = subprocess.run([str(binary), "--version"], text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, check=False)
-    if result.returncode or not re.search(rf"^GNU Wget {re.escape(wget['version'])}\b", result.stdout):
-        raise LifecycleError("WGET_TASK_RUNTIME_INVALID", str(runtime))
-
-
-def _framework_asset_path(assets: pathlib.Path, dependencies: list[dict[str, str]]) -> pathlib.Path:
-    row = _dependency_row(dependencies, "Nextflow-framework")
-    return assets / "nextflow-framework" / row["version"] / str(ensure_relative(row["source_reference"]))
-
-
-def _download_verified_bootstrap(row: dict[str, str], destination: pathlib.Path) -> pathlib.Path:
-    source_url = row.get("source_url", "")
-    expected = row.get("expected_sha256", "")
-    if not source_url.startswith("https://") or not re.fullmatch(r"[0-9a-f]{64}", expected):
-        raise LifecycleError("BOOTSTRAP_MANIFEST_INVALID", row.get("component", ""))
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(destination.name + f".tmp-{os.getpid()}-{uuid.uuid4().hex}")
-    try:
-        request = urllib.request.Request(source_url, headers={"User-Agent": f"{PRODUCT}/{VERSION} installer"})
-        with urllib.request.urlopen(request, timeout=120) as response, temporary.open("wb") as handle:
-            shutil.copyfileobj(response, handle)
-        if sha256_file(temporary) != expected:
-            raise LifecycleError("BOOTSTRAP_CHECKSUM_MISMATCH", row["component"])
-        os.chmod(temporary, 0o755)
-        os.replace(temporary, destination)
-        return destination
-    except LifecycleError:
-        raise
-    except Exception as error:
-        raise LifecycleError("BOOTSTRAP_DOWNLOAD_FAILED", str(error)) from error
-    finally:
-        if temporary.exists():
-            temporary.unlink()
-
-
-def release_identity(members: list[dict[str, str]]) -> str:
-    rows = []
-    for member in sorted(members, key=lambda item: item["bundle_path"]):
-        rows.append("\t".join((member["bundle_path"], member["type"], member["mode"], member["sha256"])))
-    return hashlib.sha256(("\n".join(rows) + "\n").encode("utf-8")).hexdigest()
-
-
-def _run_bootstrap_create(bootstrap: pathlib.Path, bootstrap_root: pathlib.Path, package_cache: pathlib.Path, lock: pathlib.Path, target: pathlib.Path) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    for key in ("CONDA_EXE", "CONDA_PREFIX", "CONDA_DEFAULT_ENV", "CONDA_PROMPT_MODIFIER", "CONDA_SHLVL"):
-        env.pop(key, None)
-    env["MAMBA_ROOT_PREFIX"] = str(bootstrap_root)
-    env["CONDA_PKGS_DIRS"] = str(package_cache)
-    return subprocess.run([str(bootstrap), "--no-rc", "--root-prefix", str(bootstrap_root), "create", "--yes", "--prefix", str(target), "--file", str(lock)], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-
-
-def _bundle_members(bundle_root: pathlib.Path) -> list[dict[str, str]]:
-    manifest = bundle_root / "RELEASE_MANIFEST.json"
-    if not manifest.is_file():
-        raise LifecycleError("RELEASE_MANIFEST_MISSING", str(manifest))
-    try:
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
-        raise LifecycleError("RELEASE_MANIFEST_INVALID", str(error)) from error
-    if data.get("schema_version") != RELEASE_SCHEMA or data.get("product") != PRODUCT:
-        raise LifecycleError("RELEASE_MANIFEST_SCHEMA_INVALID", str(manifest))
-    members = data.get("members")
-    if not isinstance(members, list) or not members:
-        raise LifecycleError("RELEASE_MANIFEST_MEMBERS_INVALID", str(manifest))
-    seen = set()
-    for member in members:
-        required = {"bundle_path", "type", "mode", "sha256", "install_disposition", "installed_relative_path", "required"}
-        if set(member) != required:
-            raise LifecycleError("RELEASE_MANIFEST_MEMBER_SCHEMA_INVALID", str(member))
-        path = str(ensure_relative(member["bundle_path"]))
-        if path in seen:
-            raise LifecycleError("RELEASE_MANIFEST_DUPLICATE_MEMBER", path)
-        seen.add(path)
-        candidate = bundle_root / path
-        if not candidate.is_file() or candidate.is_symlink() or member["type"] != "file":
-            raise LifecycleError("RELEASE_MEMBER_MISSING_OR_UNSAFE", path)
-        if mode_string(candidate) != member["mode"] or sha256_file(candidate) != member["sha256"]:
-            raise LifecycleError("RELEASE_MEMBER_CHECKSUM_MISMATCH", path)
-        if member["install_disposition"] not in {"bundle-only", "installed"}:
-            raise LifecycleError("RELEASE_MEMBER_DISPOSITION_INVALID", path)
-        if member["install_disposition"] == "installed":
-            ensure_relative(member["installed_relative_path"])
-    if data.get("release_identity") != release_identity(members):
-        raise LifecycleError("RELEASE_IDENTITY_MISMATCH", str(manifest))
-    return members
-
-
-def validate_bundle(bundle_root: pathlib.Path) -> dict:
-    bundle_root = bundle_root.resolve()
-    members = _bundle_members(bundle_root)
-    manifest = json.loads((bundle_root / "RELEASE_MANIFEST.json").read_text(encoding="utf-8"))
-    actual = {path.relative_to(bundle_root).as_posix() for path in _tree_files(bundle_root)}
-    declared = {member["bundle_path"] for member in members} | {"RELEASE_MANIFEST.json", "SHA256SUMS"}
-    if actual != declared:
-        raise LifecycleError("RELEASE_MEMBER_SET_MISMATCH", ",".join(sorted(actual ^ declared)))
-    sidecar = bundle_root / "SHA256SUMS"
-    if not sidecar.is_file():
-        raise LifecycleError("RELEASE_CHECKSUM_SIDECAR_MISSING", str(sidecar))
-    checks = {}
-    for line in sidecar.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        value, _, name = line.partition("  ")
-        if not name or name in checks:
-            raise LifecycleError("RELEASE_CHECKSUM_SIDECAR_INVALID", line)
-        checks[name] = value
-    for name in sorted(actual - {"RELEASE_MANIFEST.json", "SHA256SUMS"}):
-        if checks.get(name) != sha256_file(bundle_root / name):
-            raise LifecycleError("RELEASE_CHECKSUM_SIDECAR_MISMATCH", name)
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(manifest.get("version", ""))):
-        raise LifecycleError("RELEASE_VERSION_UNSUPPORTED", str(manifest.get("version")))
-    if manifest.get("platform") != platform_label():
-        raise LifecycleError("RELEASE_PLATFORM_MISMATCH", str(manifest.get("platform")))
-    return manifest
+    return [path for path in sorted(root.rglob("*"), key=lambda item: item.relative_to(root).as_posix()) if path.is_file() or path.is_symlink()]
 
 
 def _copy_regular(source: pathlib.Path, target: pathlib.Path) -> None:
@@ -418,206 +147,192 @@ def _copy_regular(source: pathlib.Path, target: pathlib.Path) -> None:
     shutil.copy2(source, target)
 
 
-def _find_external_asset(name: str) -> pathlib.Path | None:
-    root = pathlib.Path(__file__).resolve().parents[2] / "_toolchains"
-    matches = sorted(root.glob(f"SOP-GEO-002/*/{name}"))
-    return matches[0] if matches else None
+def release_identity(members: list[dict[str, object]]) -> str:
+    rows = ["\t".join((str(row["bundle_path"]), str(row["type"]), str(row["mode"]), str(row["sha256"]))) for row in sorted(members, key=lambda item: str(item["bundle_path"]))]
+    return hashlib.sha256(("\n".join(rows) + "\n").encode("utf-8")).hexdigest()
 
 
-def _find_external_fetchngs() -> pathlib.Path | None:
-    root = pathlib.Path(__file__).resolve().parents[2] / "_toolchains"
-    matches = sorted(root.glob("SOP-GEO-002/*/evidence/*/nxf-home/assets/nf-core/fetchngs"))
-    return matches[0] if matches else None
+def _member_type(path: pathlib.Path) -> str:
+    if path.is_symlink() or not path.is_file():
+        raise LifecycleError("UNSAFE_BUNDLE_MEMBER_TYPE", str(path))
+    return "file"
 
 
-def _find_external_nextflow_jar() -> pathlib.Path | None:
-    root = pathlib.Path(__file__).resolve().parents[2] / "_toolchains"
-    manifest_path = pathlib.Path(__file__).resolve().parents[1] / "config" / "product_dependencies.tsv"
+def _bundle_members(bundle_root: pathlib.Path) -> list[dict]:
+    manifest_path = bundle_root / "RELEASE_MANIFEST.json"
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        raise LifecycleError("RELEASE_MANIFEST_MISSING", str(manifest_path))
     try:
-        framework = _dependency_row(read_dependency_manifest(manifest_path), "Nextflow-framework")
-        version = ensure_relative(framework["version"])
-        filename = ensure_relative(framework["source_reference"])
-    except (LifecycleError, OSError):
-        return None
-    matches = sorted(root.glob(f"SOP-GEO-002/*/evidence/*/nxf-home/framework/{version}/{filename}"))
-    return matches[0] if matches else None
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise LifecycleError("RELEASE_MANIFEST_INVALID", str(manifest_path)) from error
+    required_manifest = {"schema_version", "product", "version", "platform", "release_identity", "members"}
+    if manifest.get("schema_version") != RELEASE_SCHEMA or manifest.get("product") != PRODUCT or manifest.get("platform") != BUNDLE_PLATFORM or set(manifest) != required_manifest:
+        raise LifecycleError("RELEASE_MANIFEST_SCHEMA_INVALID", str(manifest_path))
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(manifest.get("version", ""))):
+        raise LifecycleError("RELEASE_VERSION_UNSUPPORTED", str(manifest.get("version", "")))
+    members = manifest.get("members")
+    if not isinstance(members, list) or not members:
+        raise LifecycleError("RELEASE_MANIFEST_MEMBERS_INVALID", str(manifest_path))
+    seen = set()
+    for member in members:
+        required = {"bundle_path", "type", "mode", "sha256", "install_disposition", "installed_relative_path", "required"}
+        if set(member) != required:
+            raise LifecycleError("RELEASE_MANIFEST_MEMBER_SCHEMA_INVALID", str(member))
+        relative = ensure_relative(member["bundle_path"]).as_posix()
+        if relative in seen:
+            raise LifecycleError("RELEASE_MANIFEST_DUPLICATE_MEMBER", relative)
+        seen.add(relative)
+        path = bundle_root / relative
+        if not path.is_file() or path.is_symlink() or member["type"] != "file":
+            raise LifecycleError("RELEASE_MEMBER_MISSING_OR_UNSAFE", relative)
+        if mode_string(path) != member["mode"] or sha256_file(path) != member["sha256"]:
+            raise LifecycleError("RELEASE_MEMBER_CHECKSUM_MISMATCH", relative)
+        if member["install_disposition"] not in {"bundle-only", "installed"}:
+            raise LifecycleError("RELEASE_MEMBER_DISPOSITION_INVALID", relative)
+        if member["install_disposition"] == "installed":
+            ensure_relative(member["installed_relative_path"])
+    if manifest.get("release_identity") != release_identity(members):
+        raise LifecycleError("RELEASE_IDENTITY_MISMATCH", str(manifest_path))
+    return members
 
 
-FETCHNGS_RUNTIME_TOP_LEVEL = frozenset({
-    "LICENSE", "assets", "bin", "conf", "main.nf", "modules", "modules.json",
-    "nextflow.config", "nextflow_schema.json", "subworkflows", "workflows",
-})
+def _read_checksum_file(path: pathlib.Path) -> dict[str, str]:
+    try:
+        lines = path.read_text(encoding="ascii").splitlines()
+    except OSError as error:
+        raise LifecycleError("RELEASE_CHECKSUM_SIDECAR_MISSING", str(path)) from error
+    checks = {}
+    for line in lines:
+        if not line.strip():
+            continue
+        digest, separator, relative = line.partition("  ")
+        if not separator or relative in checks or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise LifecycleError("RELEASE_CHECKSUM_SIDECAR_INVALID", line)
+        checks[relative] = digest
+    return checks
 
 
-def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path, dependencies: list[dict[str, str]] | None = None) -> None:
-    source_root = source.resolve()
-
-    def ignore(path: str, names: list[str]) -> set[str]:
-        if pathlib.Path(path).resolve() == source_root:
-            return {name for name in names if name not in FETCHNGS_RUNTIME_TOP_LEVEL}
-        return {
-            name for name in names
-            if name in {"tests", "docs", ".github", ".devcontainer"}
-            or name.startswith(".git")
-            or name.endswith((".md", ".nf.test", ".nf.test.snap"))
-        }
-
-    shutil.copytree(source_root, destination, symlinks=False, ignore=ignore)
-    if dependencies is None or platform_label() != "darwin-arm64":
-        return
-    wget = _dependency_row(dependencies, "GNU-wget")
-    lock = _wget_task_lock_relative(dependencies)
-    if wget["version"] != "1.20.3" or lock.name != "conda_explicit_spec_osx_arm64_wget_1.20.3.txt":
-        raise LifecycleError("WGET_TASK_PROJECTION_INVALID", wget.get("version", ""))
-    module = destination / "modules" / "local" / "sra_fastq_ftp" / "main.nf"
-    original = module.read_text(encoding="utf-8")
-    expected = '    conda "conda-forge::wget=1.20.1"'
-    projected = '    conda "${projectDir}/../../../../task-runtimes/wget"'
-    if original.count(expected) != 1 or original.count("conda-forge::wget=") != 1:
-        raise LifecycleError("WGET_TASK_PROJECTION_INVALID", str(module))
-    updated = original.replace(expected, projected)
-    if updated.count(projected) != 1 or updated.count(expected) != 0:
-        raise LifecycleError("WGET_TASK_PROJECTION_INVALID", str(module))
-    module.write_text(updated, encoding="utf-8")
+def validate_bundle(bundle_root: pathlib.Path) -> dict:
+    bundle_root = pathlib.Path(bundle_root).resolve()
+    members = _bundle_members(bundle_root)
+    manifest = json.loads((bundle_root / "RELEASE_MANIFEST.json").read_text(encoding="utf-8"))
+    inventory_path = bundle_root / "BUNDLE_INVENTORY.tsv"
+    actual = {path.relative_to(bundle_root).as_posix() for path in _tree_files(bundle_root)}
+    declared = {member["bundle_path"] for member in members} | {"RELEASE_MANIFEST.json", "SHA256SUMS", "BUNDLE_INVENTORY.tsv"}
+    if actual != declared:
+        raise LifecycleError("RELEASE_MEMBER_SET_MISMATCH", ",".join(sorted(actual ^ declared)))
+    if not inventory_path.is_file():
+        raise LifecycleError("BUNDLE_INVENTORY_MISSING", str(inventory_path))
+    with inventory_path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        fields = reader.fieldnames or []
+        inventory_rows = list(reader)
+    required_fields = ["bundle_path", "type", "mode", "sha256", "install_disposition", "installed_relative_path", "required"]
+    expected_rows = [{field: str(member[field]) for field in required_fields} for member in sorted(members, key=lambda item: item["bundle_path"])]
+    if fields != required_fields or inventory_rows != expected_rows:
+        raise LifecycleError("BUNDLE_INVENTORY_MISMATCH")
+    checks = _read_checksum_file(bundle_root / "SHA256SUMS")
+    for relative in sorted(actual - {"RELEASE_MANIFEST.json", "SHA256SUMS"}):
+        if checks.get(relative) != sha256_file(bundle_root / relative):
+            raise LifecycleError("RELEASE_CHECKSUM_SIDECAR_MISMATCH", relative)
+    return manifest
 
 
-def _copy_r_library_runtime(source: pathlib.Path, destination: pathlib.Path) -> None:
-    excluded_directories = {"tests", "test", "testthat", "doc", "docs", "vignettes", ".git", ".github"}
-    darwin = platform_label() == "darwin-arm64"
-    if darwin:
-        excluded_directories.add("unittests")
+def _payload_files(source_root: pathlib.Path) -> list[tuple[pathlib.Path, pathlib.PurePosixPath]]:
+    version = (source_root / "VERSION").read_text(encoding="utf-8").strip()
+    pairs = []
+    for relative in ("VERSION", "README.md", "SOP-GEO-002", f"SOP_GEO_002_v{version}.R", "scripts/build_release_bundle.sh"):
+        pairs.append((source_root / relative, pathlib.PurePosixPath(relative)))
+    for source in sorted((source_root / "R").glob("*.R")):
+        pairs.append((source, source.relative_to(source_root)))
+    for source in sorted((source_root / "python").glob("*.py")):
+        pairs.append((source, source.relative_to(source_root)))
+    for source in sorted((source_root / "config").glob("*.tsv")):
+        pairs.append((source, source.relative_to(source_root)))
+    for source in sorted((source_root / "config").glob("*.env")):
+        pairs.append((source, source.relative_to(source_root)))
+    for relative in RELEASE_DOCUMENTS:
+        pairs.append((source_root / relative, pathlib.PurePosixPath(relative)))
+    for directory in PAYLOAD_TEST_PATHS:
+        root = source_root / directory
+        if root.is_dir():
+            for source in sorted(root.rglob("*")):
+                if source.is_file() and not source.is_symlink():
+                    pairs.append((source, source.relative_to(source_root)))
+    vendor = source_root / "vendor" / f"fetchngs-{FETCHNGS_VERSION}"
+    if not vendor.is_dir():
+        raise LifecycleError("FETCHNGS_PROJECTION_MISSING", str(vendor))
+    for source in sorted(vendor.rglob("*")):
+        if source.is_file() and not source.is_symlink():
+            pairs.append((source, source.relative_to(source_root)))
+    return pairs
 
-    def ignore(path: str, names: list[str]) -> set[str]:
-        return {
-            name for name in names
-            if name.lower() in excluded_directories
-            or name.lower().endswith((".md", ".rmd", ".rnw"))
-            or (darwin and name.lower().startswith("test") and name.lower().endswith(".r"))
-        }
 
-    shutil.copytree(source, destination, symlinks=False, ignore=ignore)
-
-
-def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str, lock: pathlib.Path, nextflow: pathlib.Path, nextflow_jar: pathlib.Path, fetchngs: pathlib.Path, r_library: pathlib.Path | None) -> None:
+def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str) -> None:
     release = stage / "release" / version
     release.mkdir(parents=True)
-    files = [source_root / "VERSION", source_root / "README.md"]
-    files += sorted((source_root / "R").glob("*.R"))
-    files += sorted((source_root / "python").glob("*.py"))
-    files += sorted((source_root / "config").glob("*.tsv"))
-    files += sorted((source_root / "config").glob("*.env"))
-    files += [source_root / relative for relative in RELEASE_DOCUMENTS]
-    for source in files:
-        relative = source.relative_to(source_root)
+    for source, relative in _payload_files(source_root):
         _copy_regular(source, release / relative)
-    dependencies = read_dependency_manifest(release / "config" / "product_dependencies.tsv")
-    framework_path = _framework_asset_path(release / "config" / "toolchain_assets", dependencies)
-    _copy_regular(source_root / f"SOP_GEO_002_v{version}.R", release / f"SOP_GEO_002_v{version}.R")
-    _copy_regular(lock, release / pathlib.Path(*_conda_lock_relative(dependencies).parts))
-    for relative in _dependency_lock_relatives(dependencies):
-        target = release / pathlib.Path(*relative.parts)
-        if target.exists():
-            continue
-        _copy_regular(source_root / pathlib.Path(*relative.parts), target)
-    _validate_wget_task_lock(release, dependencies)
-    _copy_regular(nextflow, release / "config" / "toolchain_assets" / "nextflow")
-    _copy_regular(nextflow_jar, framework_path)
-    if fetchngs.is_dir():
-        destination = release / "config" / "toolchain_assets" / "fetchngs"
-        _copy_fetchngs_runtime(fetchngs, destination, dependencies)
-        commit = _dependency_row(dependencies, "fetchngs_commit")["version"]
-        (destination / ".sop_geo_002_fetchngs_commit").write_text(commit + "\n", encoding="ascii")
-    else:
-        raise LifecycleError("FETCHNGS_ASSET_MISSING", str(fetchngs))
-    if r_library is not None:
-        if not r_library.is_dir() or r_library.is_symlink():
-            raise LifecycleError("R_PACKAGE_ASSET_MISSING", str(r_library))
-        _copy_r_library_runtime(r_library, release / "config" / "r_packages")
-    expected = {row["component"]: row["expected_sha256"] for row in dependencies}
-    if expected.get("R") != sha256_file(lock) or expected.get("Nextflow") != sha256_file(nextflow) or expected.get("Nextflow-framework") != sha256_file(nextflow_jar):
-        raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH")
-    fetch_rows = []
-    for path in sorted(p for p in (release / "config" / "toolchain_assets" / "fetchngs").rglob("*") if p.is_file()):
-        fetch_rows.append(f"{path.relative_to(release / 'config' / 'toolchain_assets' / 'fetchngs').as_posix()}\t{path.stat().st_mode & 0o777:04o}\t{sha256_file(path)}")
-    fetch_hash = hashlib.sha256(("\n".join(fetch_rows) + "\n").encode("utf-8")).hexdigest()
-    if expected.get("fetchngs") != fetch_hash or expected.get("fetchngs_commit") != fetch_hash:
-        raise LifecycleError("FETCHNGS_ASSET_CHECKSUM_MISMATCH")
-    if r_library is not None:
-        for package in ("GEOquery", "Biobase"):
-            package_root = release / "config" / "r_packages" / package
-            if expected.get(package) != _content_tree_hash(package_root):
-                raise LifecycleError("R_PACKAGE_ASSET_CHECKSUM_MISMATCH", package)
     _copy_regular(source_root / "bin" / "SOP-GEO-002", stage / "bin" / "SOP-GEO-002")
-    _copy_regular(source_root / "python" / "product_lifecycle.py", stage / "python" / "product_lifecycle.py")
     _copy_regular(source_root / "python" / "product_lifecycle.py", stage / "lifecycle.py")
     _copy_regular(source_root / "uninstall.sh", stage / "uninstall.sh")
-    _copy_regular(source_root / "SOP-GEO-002", stage / "SOP-GEO-002")
     os.chmod(stage / "bin" / "SOP-GEO-002", 0o755)
+    os.chmod(stage / "lifecycle.py", 0o755)
     os.chmod(stage / "uninstall.sh", 0o755)
-    os.chmod(stage / "SOP-GEO-002", 0o755)
 
 
-def build_bundle(source_root: pathlib.Path, output: pathlib.Path, lock: pathlib.Path | None = None, nextflow: pathlib.Path | None = None, nextflow_jar: pathlib.Path | None = None, fetchngs: pathlib.Path | None = None, r_library: pathlib.Path | None = None) -> pathlib.Path:
-    source_root = source_root.resolve()
-    source_dependencies = read_dependency_manifest(source_root / "config" / "product_dependencies.tsv")
-    default_lock = source_root / pathlib.Path(*_conda_lock_relative(source_dependencies).parts)
-    lock = (lock or pathlib.Path(os.environ.get("SOP_GEO_002_CONDA_LOCK", str(default_lock)))).resolve()
-    nextflow = (nextflow or _find_external_asset("nextflow")).resolve() if (nextflow or _find_external_asset("nextflow")) else None
-    nextflow_jar = (nextflow_jar or _find_external_nextflow_jar()).resolve() if (nextflow_jar or _find_external_nextflow_jar()) else None
-    fetchngs = (fetchngs or _find_external_fetchngs()).resolve() if (fetchngs or _find_external_fetchngs()) else None
-    r_library = (r_library or pathlib.Path(os.environ.get("SOP_GEO_002_R_LIBRARY", ""))).resolve() if (r_library or os.environ.get("SOP_GEO_002_R_LIBRARY")) else None
-    if not lock or not lock.is_file():
-        raise LifecycleError("CONDA_LOCK_REQUIRED", "pass --conda-lock or SOP_GEO_002_CONDA_LOCK")
-    if not nextflow or not nextflow.is_file():
-        raise LifecycleError("NEXTFLOW_ASSET_REQUIRED", "pass --nextflow")
-    if not nextflow_jar or not nextflow_jar.is_file():
-        raise LifecycleError("NEXTFLOW_FRAMEWORK_ASSET_REQUIRED", "pass --nextflow-jar")
-    if not fetchngs or not fetchngs.is_dir():
-        raise LifecycleError("FETCHNGS_ASSET_REQUIRED", "pass --fetchngs")
-    if not r_library or not r_library.is_dir():
-        raise LifecycleError("R_LIBRARY_REQUIRED", "pass --r-library or SOP_GEO_002_R_LIBRARY")
+def _inventory_lines(members: list[dict]) -> str:
+    fields = ("bundle_path", "type", "mode", "sha256", "install_disposition", "installed_relative_path", "required")
+    rows = ["\t".join(fields)]
+    for member in sorted(members, key=lambda item: item["bundle_path"]):
+        rows.append("\t".join(str(member[field]) for field in fields))
+    return "\n".join(rows) + "\n"
+
+
+def build_bundle(source_root: pathlib.Path, output: pathlib.Path, **_ignored) -> pathlib.Path:
+    """Build the one deterministic, platform-independent v1.1 archive."""
+    source_root = pathlib.Path(source_root).resolve()
+    output = pathlib.Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    version = (source_root / "VERSION").read_text(encoding="utf-8").strip()
+    if version != VERSION:
+        raise LifecycleError("SOURCE_VERSION_INVALID", version)
     temporary = pathlib.Path(tempfile.mkdtemp(prefix="sop-geo-002-bundle-", dir=str(output)))
     try:
-        version = (source_root / "VERSION").read_text(encoding="utf-8").strip()
-        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-            raise LifecycleError("SOURCE_VERSION_INVALID", version)
-        stage = temporary / f"{PRODUCT}-v{version}-{platform_label()}"
+        stage = temporary / f"{PRODUCT}-v{version}"
         stage.mkdir()
-        _copy_payload(source_root, stage, version, lock, nextflow, nextflow_jar, fetchngs, r_library)
+        _copy_payload(source_root, stage, version)
         members = []
         for path in _tree_files(stage):
             relative = path.relative_to(stage).as_posix()
-            disposition = "bundle-only"
-            installed = ""
+            disposition, installed = "bundle-only", ""
             if relative.startswith(f"release/{version}/"):
                 disposition = "installed"
                 installed = f".local/share/{PRODUCT}/releases/{version}/{relative[len(f'release/{version}/'):]}"
             elif relative == "bin/SOP-GEO-002":
                 disposition, installed = "installed", f".local/bin/{PRODUCT}"
-            elif relative == "uninstall.sh":
-                disposition, installed = "installed", f".local/share/{PRODUCT}/uninstall.sh"
             elif relative == "lifecycle.py":
                 disposition, installed = "installed", f".local/share/{PRODUCT}/lifecycle.py"
-            member = {"bundle_path": relative, "type": _member_type(path), "mode": mode_string(path), "sha256": sha256_file(path), "install_disposition": disposition, "installed_relative_path": installed, "required": True}
-            members.append(member)
-        identity = release_identity(members)
-        manifest = {"schema_version": RELEASE_SCHEMA, "product": PRODUCT, "version": version, "platform": platform_label(), "release_identity": identity, "created_utc": utc_now(), "members": sorted(members, key=lambda item: item["bundle_path"])}
+            elif relative == "uninstall.sh":
+                disposition, installed = "installed", f".local/share/{PRODUCT}/uninstall.sh"
+            members.append({"bundle_path": relative, "type": _member_type(path), "mode": mode_string(path), "sha256": sha256_file(path), "install_disposition": disposition, "installed_relative_path": installed, "required": True})
+        manifest = {"schema_version": RELEASE_SCHEMA, "product": PRODUCT, "version": version, "platform": BUNDLE_PLATFORM, "release_identity": release_identity(members), "members": sorted(members, key=lambda item: item["bundle_path"])}
         (stage / "RELEASE_MANIFEST.json").write_bytes(canonical_json(manifest))
+        (stage / "BUNDLE_INVENTORY.tsv").write_text(_inventory_lines(members), encoding="utf-8", newline="\n")
         checksum_lines = []
-        for path in sorted(_tree_files(stage)):
+        for path in sorted(_tree_files(stage), key=lambda item: item.relative_to(stage).as_posix()):
             relative = path.relative_to(stage).as_posix()
             if relative in {"RELEASE_MANIFEST.json", "SHA256SUMS"}:
                 continue
             checksum_lines.append(f"{sha256_file(path)}  {relative}")
-        (stage / "SHA256SUMS").write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
+        (stage / "SHA256SUMS").write_text("\n".join(checksum_lines) + "\n", encoding="ascii", newline="\n")
         validate_bundle(stage)
-        archive = output / f"{PRODUCT}-v{version}-{platform_label()}.tar.gz"
-        archive_temporary = temporary / archive.name
+        archive_name = f"{PRODUCT}-v{version}.tar.gz"
+        archive_temporary = temporary / archive_name
         with archive_temporary.open("wb") as raw:
-            import gzip
             with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as compressed:
-                with tarfile.open(fileobj=compressed, mode="w|", format=tarfile.PAX_FORMAT) as tar:
+                with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as tar:
                     for path in sorted(_tree_files(stage), key=lambda item: item.relative_to(stage).as_posix()):
                         info = tar.gettarinfo(str(path), arcname=stage.name + "/" + path.relative_to(stage).as_posix())
                         info.uid = info.gid = 0
@@ -625,41 +340,30 @@ def build_bundle(source_root: pathlib.Path, output: pathlib.Path, lock: pathlib.
                         info.mtime = 0
                         with path.open("rb") as handle:
                             tar.addfile(info, handle)
-        sidecar_temporary = temporary / (archive.name + ".sha256")
-        sidecar_temporary.write_text(f"{sha256_file(archive_temporary)}  {archive.name}\n", encoding="utf-8")
+        sidecar_temporary = temporary / (archive_name + ".sha256")
+        sidecar_temporary.write_text(f"{sha256_file(archive_temporary)}  {archive_name}\n", encoding="ascii", newline="\n")
         inventory_temporary = temporary / "release_inventory.tsv"
-        inventory_fields = ("bundle_path", "type", "mode", "sha256", "install_disposition", "installed_relative_path", "required")
-        inventory_lines = ["\t".join(inventory_fields)]
-        for member in sorted(members, key=lambda item: item["bundle_path"]):
-            inventory_lines.append("\t".join(str(member[field]) for field in inventory_fields))
-        inventory_temporary.write_text("\n".join(inventory_lines) + "\n", encoding="utf-8")
-        os.replace(archive_temporary, archive)
-        os.replace(sidecar_temporary, archive.with_name(archive.name + ".sha256"))
+        inventory_temporary.write_text(_inventory_lines(members), encoding="utf-8", newline="\n")
+        os.replace(archive_temporary, output / archive_name)
+        os.replace(sidecar_temporary, output / (archive_name + ".sha256"))
         os.replace(inventory_temporary, output / "release_inventory.tsv")
-        return archive
+        return output / archive_name
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
 
 
 def _home_path(home: pathlib.Path, relative: str) -> pathlib.Path:
     path = ensure_relative(relative)
-    candidate = home / pathlib.Path(*path.parts)
-    if home not in candidate.absolute().parents:
-        raise LifecycleError("INSTALL_PATH_ESCAPES_HOME", relative)
+    candidate = home.joinpath(*path.parts)
+    try:
+        candidate.relative_to(home)
+    except ValueError as error:
+        raise LifecycleError("INSTALL_PATH_ESCAPES_HOME", relative) from error
     return candidate
 
 
 def _manifest_path(home: pathlib.Path) -> pathlib.Path:
     return home / ".local" / "share" / PRODUCT / "INSTALL_MANIFEST.json"
-
-
-def _java_home(toolchain: pathlib.Path) -> pathlib.Path:
-    darwin_home = toolchain / "lib" / "jvm"
-    return darwin_home if (darwin_home / "bin" / "java").is_file() else toolchain
-
-
-def _java_executable(toolchain: pathlib.Path) -> pathlib.Path:
-    return _java_home(toolchain) / "bin" / "java"
 
 
 def _validate_parent(path: pathlib.Path) -> None:
@@ -670,181 +374,44 @@ def _validate_parent(path: pathlib.Path) -> None:
         raise LifecycleError("INSTALL_PARENT_SYMLINK", str(path))
 
 
-def _copy_installed_members(bundle_root: pathlib.Path, members: list[dict[str, str]], home: pathlib.Path, tx: pathlib.Path) -> None:
+def _copy_installed_members(bundle_root: pathlib.Path, members: list[dict], transaction: pathlib.Path) -> None:
     for member in members:
         if member["install_disposition"] != "installed":
             continue
-        source = bundle_root / member["bundle_path"]
-        relative = member["installed_relative_path"]
-        destination = tx / pathlib.Path(*ensure_relative(relative).parts)
-        _copy_regular(source, destination)
-        if member["mode"]:
-            os.chmod(destination, int(member["mode"], 8))
+        target = transaction.joinpath(*ensure_relative(member["installed_relative_path"]).parts)
+        _copy_regular(bundle_root / member["bundle_path"], target)
+        os.chmod(target, int(member["mode"], 8))
 
 
-def _toolchain_inventory(root: pathlib.Path) -> list[dict[str, str]]:
-    rows = []
-    for path in _tree_files(root):
-        relative = path.relative_to(root).as_posix()
-        if path.is_symlink():
-            rows.append({"path": relative, "type": "symlink", "mode": mode_string(path), "target": os.readlink(path)})
-        else:
-            rows.append({"path": relative, "type": "file", "mode": mode_string(path), "sha256": sha256_file(path)})
-    return rows
+def _installed_file_record(path: pathlib.Path, home: pathlib.Path) -> dict:
+    return {"path": path.relative_to(home).as_posix(), "type": "file", "mode": mode_string(path), "sha256": sha256_file(path)}
 
 
-def _toolchain_identity(rows: list[dict[str, str]], dependencies: list[dict[str, str]]) -> str:
-    payload = {"dependencies": sorted(dependencies, key=lambda row: row["component"]), "inventory": sorted(rows, key=lambda row: row["path"])}
-    return hashlib.sha256(canonical_json(payload)).hexdigest()
-
-
-def _runtime_probe(target: pathlib.Path, dependencies: list[dict[str, str]]) -> None:
-    expected = {row["component"]: row["version"] for row in dependencies}
-    env = os.environ.copy()
-    env["PATH"] = str(target / "bin") + os.pathsep + env.get("PATH", "")
-    env["JAVA_HOME"] = str(_java_home(target))
-    env["NXF_HOME"] = str(target / "nxf-home")
-    env["NXF_VER"] = expected.get("Nextflow", "")
-    r_library = str(target / "lib" / "R" / "library")
-    env["R_LIBS"] = r_library
-    env["R_LIBS_USER"] = r_library
-    env["R_LIBS_SITE"] = r_library
-
-    def probe(name: str, command: list[pathlib.Path | str], pattern: str) -> None:
-        result = subprocess.run([str(value) for value in command], cwd=str(target), env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-        if result.returncode != 0 or not re.search(pattern, result.stdout):
-            raise LifecycleError("RUNTIME_VERSION_MISMATCH", f"{name}: {result.stdout[-500:]}")
-
-    probe("R", [target / "bin" / "Rscript", "--version"], rf"\b{re.escape(expected['R'])}\b")
-    probe("Python", [target / "bin" / "python3", "--version"], rf"\b{re.escape(expected['Python'])}\b")
-    probe("Conda", [target / "bin" / "conda", "--version"], rf"\b{re.escape(expected['Conda'])}\b")
-    probe("Java", [_java_executable(target), "-version"], rf"\b{re.escape(expected['Java'])}\b")
-    probe("Nextflow", [target / "nextflow", "-version"], rf"version\s+{re.escape(expected['Nextflow'])}\b")
-    probe("GNU-coreutils", [target / "bin" / "date", "--version"], rf"date \(GNU coreutils\)\s+{re.escape(expected['GNU-coreutils'])}\b")
-    for package in ("GEOquery", "Biobase"):
-        probe(package, [target / "bin" / "Rscript", "-e", f'cat(as.character(packageVersion("{package}")))'], rf"\b{re.escape(expected[package])}\b")
-
-
-def planned_toolchain_identity(release_root: pathlib.Path, dependencies: list[dict[str, str]]) -> str:
-    assets = release_root / "config" / "toolchain_assets"
-    lock = release_root / pathlib.Path(*_conda_lock_relative(dependencies).parts)
-    payload = {
-        "dependencies": sorted(dependencies, key=lambda row: row["component"]),
-        "dependency_lock_sha256": {
-            relative.as_posix(): sha256_file(release_root / pathlib.Path(*relative.parts))
-            for relative in _dependency_lock_relatives(dependencies)
-        },
-        "nextflow_sha256": sha256_file(assets / "nextflow"),
-        "nextflow_framework_sha256": sha256_file(_framework_asset_path(assets, dependencies)),
-        "fetchngs_sha256": _content_tree_hash(assets / "fetchngs"),
-        "geoquery_sha256": _content_tree_hash(release_root / "config" / "r_packages" / "GEOquery"),
-        "biobase_sha256": _content_tree_hash(release_root / "config" / "r_packages" / "Biobase"),
-    }
-    return hashlib.sha256(canonical_json(payload)).hexdigest()
-
-
-def provision_toolchain(stage: pathlib.Path, release_root: pathlib.Path, dependencies: list[dict[str, str]], final_path: pathlib.Path | None = None) -> tuple[str, list[dict[str, str]]]:
-    """Create a new product-owned environment from the bundled explicit lock."""
-    target = final_path or stage
-    target.mkdir(parents=True, exist_ok=True)
-    lock = release_root / pathlib.Path(*_conda_lock_relative(dependencies).parts)
-    if not lock.is_file():
-        raise LifecycleError("CONDA_LOCK_MISSING", str(lock))
-    expected = {row["component"]: row for row in dependencies}
-    if expected.get("R", {}).get("expected_sha256") != sha256_file(lock):
-        raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH", lock.name)
-    bootstrap_row = _dependency_row(dependencies, BOOTSTRAP_COMPONENT)
-    transaction_root = stage.parent
-    bootstrap = _download_verified_bootstrap(bootstrap_row, transaction_root / "bootstrap" / "micromamba")
-    package_cache = transaction_root / "conda-package-cache"
-    bootstrap_root = transaction_root / "micromamba-root"
-    completed = _run_bootstrap_create(bootstrap, bootstrap_root, package_cache, lock, target)
-    if completed.returncode:
-        raise LifecycleError("DEPENDENCY_PROVISION_FAILED", completed.stdout[-2000:])
-    if platform_label() in {"linux-x86_64", "darwin-arm64"}:
-        wget_lock = _validate_wget_task_lock(release_root, dependencies)
-        _copy_regular(wget_lock, target / "task-locks" / wget_lock.name)
-        wget_runtime = target / "task-runtimes" / "wget"
-        completed = _run_bootstrap_create(bootstrap, bootstrap_root, package_cache, wget_lock, wget_runtime)
-        if completed.returncode:
-            raise LifecycleError("WGET_TASK_RUNTIME_PROVISION_FAILED", completed.stdout[-2000:])
-        _validate_wget_task_runtime(wget_runtime, wget_lock, dependencies)
-    assets = release_root / "config" / "toolchain_assets"
-    nextflow = assets / "nextflow"
-    if not nextflow.is_file():
-        raise LifecycleError("NEXTFLOW_ASSET_MISSING", str(nextflow))
-    if expected.get("Nextflow", {}).get("expected_sha256") != sha256_file(nextflow):
-        raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH", "nextflow")
-    _copy_regular(nextflow, target / "nextflow")
-    os.chmod(target / "nextflow", 0o755)
-    nextflow_jar = _framework_asset_path(assets, dependencies)
-    if not nextflow_jar.is_file():
-        raise LifecycleError("NEXTFLOW_FRAMEWORK_ASSET_MISSING", str(nextflow_jar))
-    if expected.get("Nextflow-framework", {}).get("expected_sha256") != sha256_file(nextflow_jar):
-        raise LifecycleError("DEPENDENCY_ASSET_CHECKSUM_MISMATCH", "nextflow-framework")
-    framework_row = _dependency_row(dependencies, "Nextflow-framework")
-    _copy_regular(nextflow_jar, target / "nxf-home" / "framework" / framework_row["version"] / pathlib.Path(*ensure_relative(framework_row["source_reference"]).parts))
-    fetchngs = assets / "fetchngs"
-    if not fetchngs.is_dir():
-        raise LifecycleError("FETCHNGS_ASSET_MISSING", str(fetchngs))
-    if expected.get("fetchngs", {}).get("expected_sha256") != _content_tree_hash(fetchngs):
-        raise LifecycleError("FETCHNGS_ASSET_CHECKSUM_MISMATCH")
-    destination = target / "nxf-home" / "assets" / "nf-core" / "fetchngs"
-    shutil.copytree(fetchngs, destination, symlinks=False)
-    r_packages = release_root / "config" / "r_packages"
-    if not r_packages.is_dir():
-        raise LifecycleError("R_PACKAGE_ASSET_MISSING", str(r_packages))
-    destination = target / "lib" / "R" / "library"
-    destination.mkdir(parents=True, exist_ok=True)
-    for package in sorted(path for path in r_packages.iterdir() if path.is_dir()):
-        shutil.copytree(package, destination / package.name, symlinks=False, dirs_exist_ok=True)
-    for package in ("GEOquery", "Biobase"):
-        package_root = r_packages / package
-        if expected.get(package, {}).get("expected_sha256") != _content_tree_hash(package_root):
-            raise LifecycleError("R_PACKAGE_ASSET_CHECKSUM_MISMATCH", package)
-    required = [target / "bin" / "Rscript", target / "bin" / "python3", target / "bin" / "conda", _java_executable(target), target / "nextflow"]
-    missing = [str(path) for path in required if not path.exists()]
-    if missing:
-        raise LifecycleError("PROVISIONED_RUNTIME_INCOMPLETE", ",".join(missing))
-    _runtime_probe(target, dependencies)
-    rows = _toolchain_inventory(target)
-    return planned_toolchain_identity(release_root, dependencies), rows
-
-
-def _install_manifest(home: pathlib.Path, release_root: pathlib.Path, toolchain_root: pathlib.Path, release_identity_value: str, toolchain_identity_value: str, members: list[dict[str, str]], release_version: str) -> dict:
-    files = []
-    for path in _tree_files(release_root):
-        files.append({"path": path.relative_to(home).as_posix(), "type": "file", "mode": mode_string(path), "sha256": sha256_file(path)})
-    for path in _tree_files(toolchain_root):
-        if path.is_symlink():
-            files.append({"path": path.relative_to(home).as_posix(), "type": "symlink", "mode": mode_string(path), "target": os.readlink(path)})
-        else:
-            files.append({"path": path.relative_to(home).as_posix(), "type": "file", "mode": mode_string(path), "sha256": sha256_file(path)})
+def _install_manifest(home: pathlib.Path, release_root: pathlib.Path, release_identity_value: str, members: list[dict], release_version: str) -> dict:
+    files = [_installed_file_record(path, home) for path in _tree_files(release_root) if path.is_file() and not path.is_symlink()]
     for relative in (f".local/bin/{PRODUCT}", f".local/share/{PRODUCT}/uninstall.sh", f".local/share/{PRODUCT}/lifecycle.py"):
-        path = home / pathlib.Path(*relative.split("/"))
-        files.append({"path": relative, "type": "file", "mode": mode_string(path), "sha256": sha256_file(path)})
-    return {"schema_version": INSTALL_SCHEMA, "product": PRODUCT, "version": release_version, "platform": platform_label(), "release_identity": release_identity_value, "active_release": release_version, "active_release_path": release_root.relative_to(home).as_posix(), "launcher_path": f".local/bin/{PRODUCT}", "uninstaller_path": f".local/share/{PRODUCT}/uninstall.sh", "toolchain_identity": toolchain_identity_value, "toolchain_path": toolchain_root.relative_to(home).as_posix(), "created_utc": utc_now(), "files": sorted(files, key=lambda item: item["path"]), "bundle_members": sorted((member["bundle_path"] for member in members), key=str)}
+        files.append(_installed_file_record(_home_path(home, relative), home))
+    return {"schema_version": INSTALL_SCHEMA, "product": PRODUCT, "version": release_version, "platform": BUNDLE_PLATFORM, "release_identity": release_identity_value, "active_release": release_version, "active_release_path": release_root.relative_to(home).as_posix(), "launcher_path": f".local/bin/{PRODUCT}", "uninstaller_path": f".local/share/{PRODUCT}/uninstall.sh", "created_utc": utc_now(), "files": sorted(files, key=lambda item: item["path"]), "bundle_members": sorted(member["bundle_path"] for member in members)}
 
 
-def _validate_installed_manifest(home: pathlib.Path, manifest: dict) -> None:
-    if manifest.get("schema_version") != INSTALL_SCHEMA or manifest.get("product") != PRODUCT:
+def _validate_installed_manifest(home: pathlib.Path, manifest: dict, allow_legacy: bool = False) -> None:
+    schema = manifest.get("schema_version")
+    if manifest.get("product") != PRODUCT or (schema != INSTALL_SCHEMA and not (allow_legacy and schema == LEGACY_INSTALL_SCHEMA)):
         raise LifecycleError("INSTALL_MANIFEST_INVALID")
-    manifest_platform = manifest.get("platform", "")
-    if manifest_platform and manifest_platform != platform_label():
-        raise LifecycleError("INSTALL_PLATFORM_MISMATCH", manifest_platform)
-    installed_version = str(manifest.get("version", ""))
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", installed_version):
+    version = str(manifest.get("version", ""))
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise LifecycleError("INSTALL_MANIFEST_INVALID")
-    if not manifest_platform and tuple(int(part) for part in installed_version.split(".")) >= (1, 0, 0):
-        raise LifecycleError("INSTALL_PLATFORM_MISSING")
     for record in manifest.get("files", []):
-        path = _home_path(home, record["path"])
+        relative = record.get("path", "")
+        path = _home_path(home, relative)
         if record.get("type") == "symlink":
-            valid = path.is_symlink() and os.readlink(path) == record.get("target") and mode_string(path) == record["mode"]
+            valid = path.is_symlink() and os.readlink(path) == record.get("target")
         else:
-            valid = path.is_file() and not path.is_symlink() and sha256_file(path) == record["sha256"] and mode_string(path) == record["mode"]
+            valid = path.is_file() and not path.is_symlink() and mode_string(path) == record.get("mode") and sha256_file(path) == record.get("sha256")
         if not valid:
-            raise LifecycleError("MANAGED_FILE_CHANGED", record["path"])
+            raise LifecycleError("MANAGED_FILE_CHANGED", relative)
+    if schema == INSTALL_SCHEMA and (manifest.get("platform") != BUNDLE_PLATFORM or not manifest.get("active_release_path")):
+        raise LifecycleError("INSTALL_MANIFEST_INVALID")
 
 
 def _reject_foreign_installed_files(home: pathlib.Path, manifest: dict) -> None:
@@ -855,61 +422,30 @@ def _reject_foreign_installed_files(home: pathlib.Path, manifest: dict) -> None:
         for path in _tree_files(product_root):
             if path == manifest_path:
                 continue
-            relative = path.relative_to(home).as_posix()
-            if relative not in owned:
-                raise LifecycleError("FOREIGN_INSTALLED_CONTENT", relative)
+            if path.relative_to(home).as_posix() not in owned:
+                raise LifecycleError("FOREIGN_INSTALLED_CONTENT", path.relative_to(home).as_posix())
     launcher = home / ".local" / "bin" / PRODUCT
     if launcher.exists() or launcher.is_symlink():
-        relative = launcher.relative_to(home).as_posix()
-        if relative not in owned:
-            raise LifecycleError("FOREIGN_INSTALLED_CONTENT", relative)
+        if launcher.relative_to(home).as_posix() not in owned:
+            raise LifecycleError("FOREIGN_INSTALLED_CONTENT", launcher.relative_to(home).as_posix())
 
 
 def _post_activation_probe(home: pathlib.Path, manifest: dict) -> None:
     wrapper = home / ".local" / "bin" / PRODUCT
     environment = os.environ.copy()
     environment["HOME"] = str(home)
-    version = subprocess.run([str(wrapper), "--version"], env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    result = subprocess.run([str(wrapper), "--version"], env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     expected = f"{PRODUCT} {manifest['version']} release_identity={manifest['release_identity']} active_release={manifest['active_release']}"
-    if version.returncode != 0 or version.stdout.strip() != expected:
+    if result.returncode != 0 or result.stdout.strip() != expected:
         raise LifecycleError("POST_ACTIVATION_VALIDATION_FAILED", "--version")
     help_result = subprocess.run([str(wrapper), "--help"], env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-    if help_result.returncode != 0 or "--upgrade --from /absolute/path/to/archive.tar.gz" not in help_result.stdout:
+    if help_result.returncode != 0 or "--maintain" not in help_result.stdout:
         raise LifecycleError("POST_ACTIVATION_VALIDATION_FAILED", "--help")
 
 
-def _wrapper_is_on_path(home: pathlib.Path) -> bool:
-    wrapper = home / ".local" / "bin" / PRODUCT
-    discovered = shutil.which(PRODUCT, path=os.environ.get("PATH", ""))
-    if not discovered:
-        return False
-    try:
-        return pathlib.Path(discovered).resolve() == wrapper.resolve()
-    except OSError:
-        return False
-
-
-def _path_setup_lines(home: pathlib.Path) -> list[str]:
-    wrapper = home / ".local" / "bin" / PRODUCT
-    return [
-        "PATH_SETUP_REQUIRED",
-        f"wrapper={wrapper}",
-        f'temporary_command=export PATH="{home}/.local/bin:$PATH"',
-        "macos_zsh_persistent_command=printf '%s\\n' 'export PATH=\"$HOME/.local/bin:$PATH\"' >> \"$HOME/.zprofile\"",
-        "activation=Reopen Terminal or run: exec /bin/zsh -l",
-    ]
-
-
-def _report_lifecycle_result(result: str, home: pathlib.Path) -> None:
-    print(result)
-    if platform_label() == "darwin-arm64" and not _wrapper_is_on_path(home):
-        for line in _path_setup_lines(home):
-            print(line)
-
-
-def _publish_control(source: pathlib.Path, target: pathlib.Path, replace_managed: bool = False) -> pathlib.Path | None:
+def _publish_control(source: pathlib.Path, target: pathlib.Path, replace_managed: bool) -> pathlib.Path | None:
     if target.exists() or target.is_symlink():
-        if not target.is_file() or target.is_symlink():
+        if target.is_symlink() or not target.is_file():
             raise LifecycleError("MANAGED_CONTROL_COLLISION", str(target))
         if sha256_file(source) == sha256_file(target):
             return None
@@ -923,30 +459,70 @@ def _publish_control(source: pathlib.Path, target: pathlib.Path, replace_managed
     return None
 
 
-def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool = False, provisioner=provision_toolchain,
-                   allow_same_version_identity_change: bool = False) -> str:
-    bundle_root = bundle_root.resolve()
-    home = home.resolve()
+def _unfinished_occurrences(home: pathlib.Path) -> list[pathlib.Path]:
+    root = home / "Lab_Project" / "Public_GEO_RNAseq_FASTQ"
+    if not root.is_dir() or root.is_symlink():
+        return []
+    found = []
+    for candidate in sorted(root.glob(".GSE[0-9]*.candidate.*")):
+        if not candidate.is_dir() or candidate.is_symlink():
+            continue
+        workflow = candidate / "09_manifest" / "workflow_manifest.tsv"
+        if not workflow.is_file() or workflow.is_symlink():
+            continue
+        try:
+            with workflow.open(encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle, delimiter="\t"))
+        except (OSError, csv.Error):
+            found.append(candidate)
+            continue
+        if len(rows) != 1 or rows[0].get("top_level_result") != "SUCCESS" or rows[0].get("checkpoint_stage") != "ACCEPTED_FORMAL_CLOSE":
+            found.append(candidate)
+    return found
+
+
+def _legacy_cleanup_paths(home: pathlib.Path, old_manifest: dict) -> list[pathlib.Path]:
+    paths = []
+    for key in ("active_release_path", "toolchain_path"):
+        value = old_manifest.get(key, "")
+        if value:
+            path = _home_path(home, value)
+            if path not in paths:
+                paths.append(path)
+    return paths
+
+
+def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool = False, allow_same_version_identity_change: bool = False) -> str:
+    bundle_root = pathlib.Path(bundle_root).resolve()
+    home = pathlib.Path(home).resolve()
+    if platform_label() not in SUPPORTED_PLATFORMS:
+        raise LifecycleError("PLATFORM_UNSUPPORTED", platform_label())
     manifest = validate_bundle(bundle_root)
     members = _bundle_members(bundle_root)
     release_version = str(manifest["version"])
     current_path = _manifest_path(home)
     old_manifest = None
+    legacy = False
     same_version_replacement = False
     if current_path.is_file():
-        old_manifest = json.loads(current_path.read_text(encoding="utf-8"))
-        _validate_installed_manifest(home, old_manifest)
+        try:
+            old_manifest = json.loads(current_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise LifecycleError("INSTALL_MANIFEST_INVALID") from error
+        legacy = old_manifest.get("schema_version") == LEGACY_INSTALL_SCHEMA
+        _validate_installed_manifest(home, old_manifest, allow_legacy=True)
         _reject_foreign_installed_files(home, old_manifest)
-        old_version = tuple(int(value) for value in str(old_manifest.get("version", "0.0.0")).split("."))
-        new_version = _version_tuple(release_version)
+        if _unfinished_occurrences(home):
+            raise LifecycleError("UNFINISHED_ACQUISITION_BLOCKS_UPGRADE")
+        old_version = tuple(int(value) for value in str(old_manifest.get("version")).split("."))
+        new_version = tuple(int(value) for value in release_version.split("."))
         if old_version == new_version and old_manifest.get("release_identity") == manifest["release_identity"]:
             return "NOOP"
+        if old_version == new_version and not (upgrade or legacy and allow_same_version_identity_change):
+            raise LifecycleError("SAME_VERSION_IDENTITY_CONFLICT")
         if old_version == new_version:
-            if not (upgrade and allow_same_version_identity_change
-                    and platform_label() in {"linux-x86_64", "darwin-arm64"}):
-                raise LifecycleError("SAME_VERSION_IDENTITY_CONFLICT")
             same_version_replacement = True
-        if not upgrade:
+        if not upgrade and not legacy:
             raise LifecycleError("ALREADY_INSTALLED_USE_UPGRADE")
         if new_version < old_version:
             raise LifecycleError("DOWNGRADE_REJECTED")
@@ -957,101 +533,76 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
     _validate_parent(home / ".local" / "bin")
     _validate_parent(product_root)
     _validate_parent(product_root / "releases")
-    _validate_parent(product_root / "toolchains")
     _validate_parent(product_root / "transactions")
     if old_manifest is None and _tree_files(product_root):
         raise LifecycleError("FOREIGN_INSTALLED_CONTENT", "fresh-install-product-root")
-    if old_manifest is None and ((home / ".local" / "bin" / PRODUCT).exists() or (home / ".local" / "bin" / PRODUCT).is_symlink()):
-        raise LifecycleError("MANAGED_CONTROL_COLLISION", str(home / ".local" / "bin" / PRODUCT))
+    launcher = home / ".local" / "bin" / PRODUCT
+    if old_manifest is None and (launcher.exists() or launcher.is_symlink()):
+        raise LifecycleError("MANAGED_CONTROL_COLLISION", str(launcher))
     transaction = product_root / "transactions" / f".tx-{epoch_millis()}-{uuid.uuid4().hex}"
     transaction.mkdir()
-    stage_release = transaction / "release" / release_version
-    stage_toolchain = transaction / "toolchain"
-    launcher_stage = transaction / "launcher"
-    uninstall_stage = transaction / "uninstall.sh"
-    control_backups = []
-    published_controls = []
-    new_toolchain = False
-    new_toolchain_path = None
     final_release = product_root / "releases" / release_version
+    stage_release = transaction / "release" / release_version
+    backups = []
+    published = []
     release_backup = None
     release_published = False
     manifest_tmp = None
     try:
-        _copy_installed_members(bundle_root, members, home, transaction)
-        # The installed paths are rooted below transaction/.local.  Flatten
-        # those staged paths into the operation-specific staging locations.
+        _copy_installed_members(bundle_root, members, transaction)
         staged_release = transaction / ".local" / "share" / PRODUCT / "releases" / release_version
         if not staged_release.is_dir():
             raise LifecycleError("STAGED_RELEASE_MISSING")
         stage_release.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(staged_release), str(stage_release))
         _copy_regular(bundle_root / "RELEASE_MANIFEST.json", stage_release / "RELEASE_MANIFEST.json")
-        launcher_stage = transaction / ".local" / "bin" / PRODUCT
-        uninstall_stage = transaction / ".local" / "share" / PRODUCT / "uninstall.sh"
-        dependencies = read_dependency_manifest(stage_release / "config" / "product_dependencies.tsv")
-        if provisioner is provision_toolchain:
-            planned_identity = planned_toolchain_identity(stage_release, dependencies)
-            final_toolchain = product_root / "toolchains" / planned_identity
-            if old_manifest and old_manifest.get("toolchain_identity") == planned_identity and final_toolchain.is_dir():
-                toolchain_identity_value = planned_identity
-            else:
-                if final_toolchain.exists():
-                    raise LifecycleError("INSTALL_TARGET_COLLISION")
-                new_toolchain = True
-                new_toolchain_path = final_toolchain
-                toolchain_identity_value, _ = provisioner(stage_toolchain, stage_release, dependencies, final_toolchain)
-        else:
-            toolchain_identity_value, _ = provisioner(stage_toolchain, stage_release, dependencies)
-            final_toolchain = product_root / "toolchains" / toolchain_identity_value
-            new_toolchain = True
-            new_toolchain_path = final_toolchain
-        if (final_release.exists() and not same_version_replacement) or (provisioner is not provision_toolchain and final_toolchain.exists()):
+        if final_release.exists() and not same_version_replacement:
             raise LifecycleError("INSTALL_TARGET_COLLISION")
         if same_version_replacement:
-            old_release = home / pathlib.Path(*old_manifest["active_release_path"].split("/"))
+            old_release = _home_path(home, old_manifest["active_release_path"])
             if old_release != final_release or not final_release.is_dir() or final_release.is_symlink():
                 raise LifecycleError("INSTALL_TARGET_COLLISION")
             release_backup = final_release.with_name(final_release.name + f".rollback-{uuid.uuid4().hex}")
             atomic_noreplace(final_release, release_backup)
         atomic_noreplace(stage_release, final_release)
         release_published = True
-        if provisioner is not provision_toolchain:
-            atomic_noreplace(stage_toolchain, final_toolchain)
-        control_operations = ((uninstall_stage, product_root / "uninstall.sh"), (transaction / ".local" / "share" / PRODUCT / "lifecycle.py", product_root / "lifecycle.py"), (launcher_stage, home / ".local" / "bin" / PRODUCT))
-        for source, target in control_operations:
+        launcher_stage = transaction / ".local" / "bin" / PRODUCT
+        lifecycle_stage = transaction / ".local" / "share" / PRODUCT / "lifecycle.py"
+        uninstall_stage = transaction / ".local" / "share" / PRODUCT / "uninstall.sh"
+        for source, target in ((uninstall_stage, product_root / "uninstall.sh"), (lifecycle_stage, product_root / "lifecycle.py"), (launcher_stage, launcher)):
             existed = target.exists() or target.is_symlink()
             backup = _publish_control(source, target, replace_managed=old_manifest is not None)
             if backup is not None:
-                control_backups.append(backup)
+                backups.append(backup)
             elif not existed:
-                published_controls.append(target)
-        new_manifest = _install_manifest(home, final_release, final_toolchain, manifest["release_identity"], toolchain_identity_value, members, release_version)
+                published.append(target)
+        new_manifest = _install_manifest(home, final_release, manifest["release_identity"], members, release_version)
         manifest_tmp = current_path.with_name(current_path.name + f".tmp-{uuid.uuid4().hex}")
         manifest_tmp.write_bytes(canonical_json(new_manifest))
-        if old_manifest is None and current_path.exists():
-            raise LifecycleError("INSTALL_ACTIVATION_COLLISION")
         os.replace(manifest_tmp, current_path)
         _validate_installed_manifest(home, new_manifest)
         _post_activation_probe(home, new_manifest)
         if old_manifest:
-            old_release = home / pathlib.Path(*old_manifest["active_release_path"].split("/"))
-            old_toolchain = home / pathlib.Path(*old_manifest["toolchain_path"].split("/"))
+            old_release = _home_path(home, old_manifest["active_release_path"])
             if old_release != final_release and old_release.exists():
                 shutil.rmtree(old_release)
-            if old_toolchain != final_toolchain and old_toolchain.exists():
-                shutil.rmtree(old_toolchain)
+            for path in _legacy_cleanup_paths(home, old_manifest):
+                if path != final_release and path.exists():
+                    if path.is_symlink():
+                        path.unlink()
+                    else:
+                        shutil.rmtree(path)
         if release_backup is not None and release_backup.exists():
             shutil.rmtree(release_backup)
-        for backup in control_backups:
+        for backup in backups:
             if backup.exists():
                 backup.unlink()
         return "UPGRADED" if old_manifest else "INSTALLED"
     except Exception:
-        for target in published_controls:
-            if target.exists() or target.is_symlink():
-                target.unlink()
-        for backup in control_backups:
+        for path in published:
+            if path.exists() or path.is_symlink():
+                path.unlink()
+        for backup in backups:
             target = backup.with_name(backup.name.split(".rollback-", 1)[0])
             if target.exists() or target.is_symlink():
                 target.unlink()
@@ -1060,16 +611,12 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
             manifest_tmp.unlink()
         if current_path.exists() and old_manifest is not None:
             current_path.write_bytes(canonical_json(old_manifest))
-        elif current_path.exists():
+        elif current_path.exists() and old_manifest is None:
             current_path.unlink()
         if release_published and final_release.exists():
             shutil.rmtree(final_release)
         if release_backup is not None and release_backup.exists():
             atomic_noreplace(release_backup, final_release)
-        if new_toolchain:
-            path = new_toolchain_path or (product_root / "toolchains" / toolchain_identity_value if 'toolchain_identity_value' in locals() else None)
-            if path and path.exists():
-                shutil.rmtree(path)
         raise
     finally:
         if transaction.exists():
@@ -1077,7 +624,7 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
 
 
 def uninstall(home: pathlib.Path) -> str:
-    home = home.resolve()
+    home = pathlib.Path(home).resolve()
     product_root = home / ".local" / "share" / PRODUCT
     manifest_path = product_root / "INSTALL_MANIFEST.json"
     launcher = home / ".local" / "bin" / PRODUCT
@@ -1085,115 +632,111 @@ def uninstall(home: pathlib.Path) -> str:
         if not product_root.exists() and not launcher.exists():
             return "ALREADY_UNINSTALLED"
         raise LifecycleError("INSTALL_MANIFEST_MISSING")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise LifecycleError("INSTALL_MANIFEST_INVALID") from error
     _validate_installed_manifest(home, manifest)
     _reject_foreign_installed_files(home, manifest)
-    owned = {path["path"] for path in manifest.get("files", [])}
-    for relative in sorted(owned, key=lambda value: len(value.split("/")), reverse=True):
+    for relative in sorted((record["path"] for record in manifest["files"]), key=lambda value: len(value.split("/")), reverse=True):
         path = _home_path(home, relative)
-        if path.is_symlink() or path.is_file():
+        if path.is_file() or path.is_symlink():
             path.unlink()
+    if launcher.exists() or launcher.is_symlink():
+        raise LifecycleError("UNINSTALL_CONTROL_REMAINS")
+    # The install manifest is the exact control record being retired.  It is
+    # intentionally not listed as a managed payload file because it is the
+    # authority used to validate and remove that payload.
     manifest_path.unlink()
-    managed_dirs = [path for path in product_root.rglob("*") if path.is_dir() and not path.is_symlink()]
-    managed_dirs += [product_root]
-    for root in sorted(managed_dirs, key=lambda value: len(value.parts), reverse=True):
-        if root.is_dir():
-            root.rmdir()
-    for root in (home / ".local" / "bin", home / ".local" / "share", home / ".local"):
-        if root.is_dir():
+    active_release = _home_path(home, manifest["active_release_path"])
+    if active_release.is_dir() and not active_release.is_symlink():
+        # Only collapse directories inside the manifest-declared active
+        # release, and only after every manifest-owned file was removed.
+        for directory in sorted((path for path in active_release.rglob("*") if path.is_dir() and not path.is_symlink()), key=lambda path: len(path.parts), reverse=True):
             try:
-                root.rmdir()
+                directory.rmdir()
             except OSError:
                 pass
+    directories = (active_release, product_root, product_root / "releases", product_root / "transactions")
+    for directory in sorted(set(directories), key=lambda path: len(path.parts), reverse=True):
+        if directory.is_dir():
+            try:
+                directory.rmdir()
+            except OSError as error:
+                raise LifecycleError("UNINSTALL_OWNED_CONTENT_REMAINS", str(directory)) from error
     return "UNINSTALLED"
 
 
 def _version_tuple(value: str) -> tuple[int, int, int]:
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
+        raise LifecycleError("INVALID_VERSION", value)
     return tuple(int(part) for part in value.split("."))
 
 
 def _archive_version(path: pathlib.Path) -> tuple[int, int, int] | None:
-    match = ARCHIVE_PATTERN.match(path.name)
+    match = ARCHIVE_PATTERN.fullmatch(path.name)
     return _version_tuple(match.group("version")) if match else None
 
 
 def _verify_archive_sidecar(archive: pathlib.Path) -> None:
     sidecar = archive.with_name(archive.name + ".sha256")
     if not sidecar.is_file():
-        raise LifecycleError("ARCHIVE_SIDECAR_MISSING", str(sidecar))
-    expected, _, name = sidecar.read_text(encoding="utf-8").strip().partition("  ")
-    if name != archive.name or expected != sha256_file(archive):
-        raise LifecycleError("ARCHIVE_CHECKSUM_MISMATCH", archive.name)
+        raise LifecycleError("ARCHIVE_CHECKSUM_MISSING", str(sidecar))
+    fields = sidecar.read_text(encoding="ascii").strip().split()
+    if fields != [sha256_file(archive), archive.name]:
+        raise LifecycleError("ARCHIVE_CHECKSUM_MISMATCH", str(archive))
 
 
 def extract_archive(archive: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    archive = pathlib.Path(archive).resolve()
+    if _archive_version(archive) is None:
+        raise LifecycleError("ARCHIVE_NAME_INVALID", archive.name)
     _verify_archive_sidecar(archive)
-    temporary = pathlib.Path(tempfile.mkdtemp(prefix="sop-geo-002-upgrade-"))
+    temporary = pathlib.Path(tempfile.mkdtemp(prefix="sop-geo-002-extract-"))
     try:
         with tarfile.open(archive, "r:gz") as tar:
             members = tar.getmembers()
-            seen_names = set()
-            for member in members:
-                ensure_relative(member.name)
-                if member.name in seen_names:
-                    raise LifecycleError("DUPLICATE_ARCHIVE_MEMBER", member.name)
-                seen_names.add(member.name)
-                if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
-                    raise LifecycleError("UNSAFE_ARCHIVE_MEMBER", member.name)
+            if not members:
+                raise LifecycleError("ARCHIVE_EMPTY")
+            roots = {pathlib.PurePosixPath(item.name).parts[0] for item in members}
+            if len(roots) != 1:
+                raise LifecycleError("ARCHIVE_ROOT_INVALID")
+            for item in members:
+                relative = pathlib.PurePosixPath(item.name)
+                if item.issym() or item.islnk() or not relative.parts or ".." in relative.parts or relative.is_absolute() or item.type not in {tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE}:
+                    raise LifecycleError("UNSAFE_ARCHIVE_MEMBER", item.name)
             tar.extractall(temporary)
-            # Python's tar extraction defaults can apply the process umask to
-            # member modes.  Restore only the already-validated archive modes
-            # before checking the release manifest.
-            for member in members:
-                if member.isfile():
-                    os.chmod(temporary / pathlib.Path(*ensure_relative(member.name).parts), stat.S_IMODE(member.mode))
-        roots = [path for path in temporary.iterdir()]
-        if len(roots) != 1 or not roots[0].is_dir():
-            raise LifecycleError("ARCHIVE_ROOT_INVALID")
-        validate_bundle(roots[0])
-        return temporary, roots[0]
+        bundle = next(temporary.iterdir())
+        validate_bundle(bundle)
+        return temporary, bundle
     except Exception:
         shutil.rmtree(temporary, ignore_errors=True)
         raise
 
 
 def choose_upgrade_archive(cwd: pathlib.Path, current_version: str, explicit: str | None = None, current_identity: str | None = None) -> pathlib.Path:
+    del current_identity
     if explicit is not None:
-        candidate = pathlib.Path(explicit)
-        if not candidate.is_absolute() or not candidate.is_file():
-            raise LifecycleError("UPGRADE_FROM_MUST_BE_ABSOLUTE_FILE", explicit)
-        return candidate.resolve()
+        archive = pathlib.Path(explicit).expanduser()
+        if not archive.is_absolute():
+            raise LifecycleError("UPGRADE_ARCHIVE_MUST_BE_ABSOLUTE", str(archive))
+        archive = archive.resolve()
+        if not archive.is_file() or _archive_version(archive) is None:
+            raise LifecycleError("UPGRADE_ARCHIVE_INVALID", str(archive))
+        _verify_archive_sidecar(archive)
+        return archive
+    candidates = sorted(path for path in pathlib.Path(cwd).iterdir() if path.is_file() and _archive_version(path) is not None)
     current = _version_tuple(current_version)
-    candidates = []
-    same_version = []
-    for path in sorted(cwd.iterdir()):
-        version = _archive_version(path)
-        if version and version >= current:
-            try:
-                _verify_archive_sidecar(path)
-                temporary, bundle = extract_archive(path)
-                archive_manifest = json.loads((bundle / "RELEASE_MANIFEST.json").read_text(encoding="utf-8"))
-                shutil.rmtree(temporary, ignore_errors=True)
-                if version > current:
-                    candidates.append(path)
-                elif current_identity and archive_manifest.get("release_identity") == current_identity:
-                    same_version.append(path)
-                elif version == current:
-                    same_version.append(None)
-            except (LifecycleError, OSError, tarfile.TarError):
-                continue
-    if len(candidates) == 1:
-        return candidates[0]
-    if not candidates and len(same_version) == 1 and same_version[0] is not None:
-        return same_version[0]
-    if not candidates and same_version:
-        raise LifecycleError("SAME_VERSION_IDENTITY_CONFLICT", ", ".join(path.name for path in sorted(cwd.iterdir()) if _archive_version(path) == current))
-    if not candidates:
-        raise LifecycleError("NO_VALID_UPGRADE_ARCHIVE", str(cwd))
-    raise LifecycleError("MULTIPLE_UPGRADE_ARCHIVES", ", ".join(path.name for path in candidates))
+    newer = [path for path in candidates if _archive_version(path) > current]
+    if len(newer) != 1:
+        if not newer:
+            raise LifecycleError("UPGRADE_ARCHIVE_NOT_FOUND")
+        raise LifecycleError("UPGRADE_ARCHIVE_AMBIGUOUS", ",".join(path.name for path in newer))
+    _verify_archive_sidecar(newer[0])
+    return newer[0]
 
 
-def upgrade_from_cwd(home: pathlib.Path, explicit: str | None = None, provisioner=provision_toolchain) -> str:
+def upgrade_from_cwd(home: pathlib.Path, explicit: str | None = None) -> str:
     manifest_path = _manifest_path(home)
     if not manifest_path.is_file():
         raise LifecycleError("NO_ACTIVE_INSTALLATION")
@@ -1201,12 +744,51 @@ def upgrade_from_cwd(home: pathlib.Path, explicit: str | None = None, provisione
     archive = choose_upgrade_archive(pathlib.Path.cwd(), current["version"], explicit, current.get("release_identity"))
     temporary, bundle = extract_archive(archive)
     try:
-        return install_bundle(
-            bundle, home, upgrade=True, provisioner=provisioner,
-            allow_same_version_identity_change=explicit is not None,
-        )
+        return install_bundle(bundle, home, upgrade=True, allow_same_version_identity_change=explicit is not None)
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
+
+
+def _report_lifecycle_result(result: str) -> None:
+    print(result)
+
+
+def _maintain(home: pathlib.Path) -> int:
+    """Run active-release maintenance without changing the active release."""
+    manifest_path = _manifest_path(home)
+    if not manifest_path.is_file():
+        raise LifecycleError("NO_ACTIVE_INSTALLATION")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    _validate_installed_manifest(home, manifest)
+    _reject_foreign_installed_files(home, manifest)
+    release = _home_path(home, manifest["active_release_path"])
+    cache = home / ".cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    report_root = pathlib.Path(tempfile.mkdtemp(prefix="sop-geo-002-maintain-", dir=str(cache)))
+    command = [shutil.which("Rscript") or "", str(release / f"SOP_GEO_002_v{manifest['version']}.R"), "--maintain"]
+    if not command[0] or not pathlib.Path(command[1]).is_file():
+        raise LifecycleError("MAINTAIN_RSCRIPT_REQUIRED", "Rscript")
+    environment = {**os.environ, "SOP_GEO_002_ROOT": str(release), "SOP_GEO_002_PRODUCT_ROOT": str(home / ".local" / "share" / PRODUCT), "SOP_GEO_002_MAINTENANCE_ROOT": str(report_root)}
+    result = subprocess.run(command, cwd=home, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    (report_root / "r_packages.log").write_text(result.stdout, encoding="utf-8")
+    if result.returncode:
+        raise LifecycleError("MAINTAIN_R_PACKAGE_FAILED", result.stdout[-1000:])
+    python = shutil.which("python3")
+    if not python:
+        raise LifecycleError("MAINTAIN_PYTHON_REQUIRED")
+    checked = subprocess.run([python, str(release / "python" / "runtime_preflight.py"), "--maintain", "--release-root", str(release), "--report-root", str(report_root)], cwd=home, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    (report_root / "runtime_preflight.log").write_text(checked.stdout, encoding="utf-8")
+    if checked.returncode:
+        raise LifecycleError("MAINTAIN_PREFLIGHT_FAILED", checked.stdout[-1000:])
+    maintenance = release / "python" / "maintenance.py"
+    if not maintenance.is_file():
+        raise LifecycleError("MAINTAIN_CANDIDATE_CHECK_MISSING")
+    candidate = subprocess.run([python, str(maintenance), "--release-root", str(release), "--report-root", str(report_root)], cwd=home, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    (report_root / "candidate_check.log").write_text(candidate.stdout, encoding="utf-8")
+    if candidate.returncode:
+        raise LifecycleError("MAINTAIN_CANDIDATE_CHECK_FAILED", candidate.stdout[-1000:])
+    print(report_root)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1216,38 +798,37 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--upgrade", action="store_true")
     parser.add_argument("--from", dest="from_path")
     parser.add_argument("--uninstall", action="store_true")
+    parser.add_argument("--maintain", action="store_true")
     parser.add_argument("--build-bundle", action="store_true")
     parser.add_argument("--source-root")
     parser.add_argument("--output")
-    parser.add_argument("--conda-lock")
-    parser.add_argument("--nextflow")
-    parser.add_argument("--nextflow-jar")
-    parser.add_argument("--fetchngs")
-    parser.add_argument("--r-library")
     args, extra = parser.parse_known_args(argv)
     if extra:
         raise LifecycleError("UNEXPECTED_LIFECYCLE_ARGUMENT", " ".join(extra))
     home = pathlib.Path(os.environ.get("HOME", str(pathlib.Path.home()))).resolve()
+    modes = sum(bool(value) for value in (args.install, args.upgrade, args.uninstall, args.maintain, args.build_bundle))
+    if modes != 1:
+        raise LifecycleError("LIFECYCLE_COMMAND_REQUIRED")
     if args.build_bundle:
         if not args.source_root or not args.output:
             raise LifecycleError("BUILD_ARGUMENTS_REQUIRED")
-        archive = build_bundle(pathlib.Path(args.source_root), pathlib.Path(args.output), pathlib.Path(args.conda_lock) if args.conda_lock else None, pathlib.Path(args.nextflow) if args.nextflow else None, pathlib.Path(args.nextflow_jar) if args.nextflow_jar else None, pathlib.Path(args.fetchngs) if args.fetchngs else None, pathlib.Path(args.r_library) if args.r_library else None)
+        archive = build_bundle(pathlib.Path(args.source_root), pathlib.Path(args.output))
         print(archive)
         return 0
+    if args.maintain:
+        return _maintain(home)
     if args.install:
-        if args.from_path is not None or args.upgrade or args.uninstall:
+        if args.from_path or args.upgrade or args.uninstall:
             raise LifecycleError("INVALID_INSTALL_ARGUMENTS")
-        result = install_bundle(pathlib.Path(args.bundle_root or "."), home)
-        _report_lifecycle_result(result, home)
-        return 0 if result in {"INSTALLED", "NOOP"} else 1
+        result = install_bundle(pathlib.Path(args.bundle_root or "."), home, allow_same_version_identity_change=True)
+        _report_lifecycle_result(result)
+        return 0
     if args.upgrade:
         result = upgrade_from_cwd(home, args.from_path)
-        _report_lifecycle_result(result, home)
-        return 0 if result in {"UPGRADED", "NOOP"} else 1
-    if args.uninstall:
-        print(uninstall(home))
+        _report_lifecycle_result(result)
         return 0
-    raise LifecycleError("LIFECYCLE_COMMAND_REQUIRED")
+    print(uninstall(home))
+    return 0
 
 
 if __name__ == "__main__":

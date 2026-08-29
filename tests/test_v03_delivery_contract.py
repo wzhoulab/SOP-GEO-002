@@ -197,7 +197,6 @@ with tempfile.TemporaryDirectory() as temporary:
             table(runtime_root / "logs/download.trace.txt", ["task_id", "hash", "native_id", "name", "status", "exit", "attempt"], [{"task_id": "1", "hash": "a", "native_id": "1", "name": "TASK (SRR1)", "status": "COMPLETED", "exit": "0", "attempt": "1"}, {"task_id": "2", "hash": "b", "native_id": "2", "name": "TASK (SRR2)", "status": "COMPLETED", "exit": "0", "attempt": "1"}])
             (runtime_root / "logs/download.command.json").write_text("[]\n"); (runtime_root / "reports/download.report.html").write_text("report\n")
             versions = outdir / "pipeline_info/nf_core_fetchngs_software_mqc_versions.yml"
-            versions.parent.mkdir(parents=True, exist_ok=True); versions.write_text(f"SRA_FASTQ_FTP:\n  wget: {deliver.EXPECTED['wget']}\n")
             for fact_row in partial_facts[:2]:
                 target = outdir / "fastq" / fact_row["basename"]; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(payloads[fact_row["basename"]])
             return {"exit_code": 0, "trace_path": runtime_root / "logs/download.trace.txt", "nextflow_log": runtime_root / ".nextflow.log", "provenance": {"override_config_sha256": "x", "workflow_path_sha256": "y"}}

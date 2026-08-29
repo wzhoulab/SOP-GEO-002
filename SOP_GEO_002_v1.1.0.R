@@ -5,11 +5,16 @@ script_path <- if (length(script_arg) == 1L) sub("^--file=", "", script_arg) els
 root_override <- Sys.getenv("SOP_GEO_002_ROOT", unset = "")
 project_root <- if (nzchar(root_override)) normalizePath(root_override, mustWork = TRUE) else normalizePath(dirname(script_path), mustWork = TRUE)
 
+source(file.path(project_root, "R", "runtime_compat.R"), local = FALSE)
 source(file.path(project_root, "R", "eligibility.R"), local = FALSE)
 source(file.path(project_root, "R", "geo_discovery.R"), local = FALSE)
 
 parse_cli <- function(args) {
   if (!is.character(args)) stop("Internal CLI error: args must be character values", call. = FALSE)
+  if ("--maintain" %in% args) {
+    if (sum(args == "--maintain") != 1L || length(args) != 1L) stop("--maintain does not accept a GSE or acquisition argument", call. = FALSE)
+    return(list(mode = "maintain", gse = ""))
+  }
   if ("--doctor" %in% args) {
     if (sum(args == "--doctor") != 1L) stop("--doctor may be provided only once", call. = FALSE)
     remaining <- args[args != "--doctor"]
@@ -256,6 +261,14 @@ main <- function() {
   args <- parse_cli(commandArgs(trailingOnly = TRUE))
   python <- Sys.which("python3")
   if (!nzchar(python)) stop("Missing required runtime: python3. Install it explicitly before running; this script does not install dependencies.", call. = FALSE)
+  if (args$mode == "maintain") {
+    maintenance_root <- Sys.getenv("SOP_GEO_002_MAINTENANCE_ROOT", unset = file.path(tempdir(), "sop-geo-002-maintain"))
+    report <- file.path(maintenance_root, "r_packages.tsv")
+    status <- sop_geo_002_ensure_packages(project_root, maintenance = TRUE, report_path = report)
+    cat("R_PACKAGE_MAINTENANCE=PASS\n")
+    utils::write.table(status, stdout(), sep = "\t", quote = FALSE, row.names = FALSE, eol = "\n")
+    return(0L)
+  }
   home <- check_home_directory()
   if (!home$allowed) stop("SOP-GEO-002 must be run from the canonical home directory; cd ~ and retry.", call. = FALSE)
   formal_root <- product_parent(home$home_directory)
@@ -280,7 +293,7 @@ main <- function() {
 
   emit_stage("Identity resolution")
   resolver <- file.path(project_root, "python", "resolve_identity.py")
-  resolver_env <- c("PYTHONDONTWRITEBYTECODE=1", "SOP_GEO_002_PRODUCT_VERSION=1.0.0", paste0("SOP_GEO_002_FORMAL_ROOT=", formal_root), paste0("SOP_GEO_002_PROJECT_ROOT=", project_root), paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())), paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))), paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase"))))
+  resolver_env <- c("PYTHONDONTWRITEBYTECODE=1", "SOP_GEO_002_PRODUCT_VERSION=1.1.0", paste0("SOP_GEO_002_FORMAL_ROOT=", formal_root), paste0("SOP_GEO_002_PROJECT_ROOT=", project_root), paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())), paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))), paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase"))))
   status <- as.integer(system2(python, args = c(shQuote(resolver), "--gse", gse, "--outdir", shQuote(identity_out)), env = resolver_env))
   if (identical(status, 3L)) {
     message("Run cancelled; no current-invocation evidence was retained.")
@@ -309,11 +322,9 @@ main <- function() {
   approved_path <- file.path(identity_out, "approved_srrs.txt")
   validation_root <- file.path(paths$work, "metadata-validation")
   if (file.exists(approved_path)) {
-    tool_root <- Sys.getenv("SOP_GEO_002_TOOL_ROOT", unset = "")
-    if (!nzchar(tool_root)) stop("SOP_GEO_002_TOOL_ROOT is required for an authorized delivery", call. = FALSE)
     emit_stage("Acquisition preflight")
     validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")
-    metadata_status <- as.integer(system2(python, args = c(shQuote(validator), "--maintainer-metadata-only", "--identity-dir", shQuote(identity_out), "--validation-root", shQuote(validation_root), "--tool-root", shQuote(tool_root)), env = resolver_env))
+    metadata_status <- as.integer(system2(python, args = c(shQuote(validator), "--maintainer-metadata-only", "--identity-dir", shQuote(identity_out), "--validation-root", shQuote(validation_root), "--tool-root", shQuote(project_root)), env = resolver_env))
     if (!identical(metadata_status, 0L)) {
       preauthorization_cleanup <- FALSE
       message("Acquisition preflight stopped before authorization; evidence retained at ", paths$candidate)
