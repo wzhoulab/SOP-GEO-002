@@ -463,15 +463,11 @@ def _copy_fetchngs_runtime(source: pathlib.Path, destination: pathlib.Path, depe
         }
 
     shutil.copytree(source_root, destination, symlinks=False, ignore=ignore)
-    if dependencies is None or platform_label() not in {"linux-x86_64", "darwin-arm64"}:
+    if dependencies is None or platform_label() != "darwin-arm64":
         return
     wget = _dependency_row(dependencies, "GNU-wget")
     lock = _wget_task_lock_relative(dependencies)
-    expected_version = "1.20.3" if platform_label() == "darwin-arm64" else "1.20.1"
-    expected_lock = ("conda_explicit_spec_osx_arm64_wget_1.20.3.txt"
-                     if platform_label() == "darwin-arm64"
-                     else "conda_explicit_spec_linux_x86_64_wget_1.20.1.txt")
-    if wget["version"] != expected_version or lock.name != expected_lock:
+    if wget["version"] != "1.20.3" or lock.name != "conda_explicit_spec_osx_arm64_wget_1.20.3.txt":
         raise LifecycleError("WGET_TASK_PROJECTION_INVALID", wget.get("version", ""))
     module = destination / "modules" / "local" / "sra_fastq_ftp" / "main.nf"
     original = module.read_text(encoding="utf-8")

@@ -319,8 +319,11 @@ with tempfile.TemporaryDirectory() as tmp:
         (wget_runtime/"conda-meta"/f"record-{index}.json").write_text(json.dumps(record)+"\n")
     projected_module=bundled_pipeline/"modules/local/sra_fastq_ftp/main.nf"
     projected_module.parent.mkdir(parents=True)
+    module_line = ('    conda "${projectDir}/../../../../task-runtimes/wget"'
+                   if TEST_PLATFORM == "darwin-arm64"
+                   else '    conda "conda-forge::wget=1.20.1"')
     projected_module.write_text(
-        'process SRA_FASTQ_FTP {\n    conda "${projectDir}/../../../../task-runtimes/wget"\n}\n'
+        f'process SRA_FASTQ_FTP {{\n{module_line}\n}}\n'
     )
     (bundled_pipeline/".sop_geo_002_fetchngs_commit").write_text("8ec2d934f9301c818d961b1e4fdf7fc79610bdc5\n")
     root=base/"validation"; root.mkdir(); fake=FakeCommandRunner(); runner=NextflowMetadataRunner(tool,fake)

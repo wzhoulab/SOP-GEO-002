@@ -607,6 +607,12 @@ class FetchngsRuntimeRunner:
             runtime_packages = {f'{record.get("url", "")}#{record.get("sha256", "")}' for record in runtime_records}
             runtime_wget = [record for record in runtime_records if record.get("name") == "wget"]
             wget_binary = source_runtime / "bin" / "wget"
+            if _product_platform() == "linux-x86_64":
+                upstream_line = '    conda "conda-forge::wget=1.20.1"'
+                if module_text.count(upstream_line) != 1 or module_text.count(projected_line) != 0:
+                    raise TechnicalFailure(["WGET_TASK_PROJECTION_INVALID"])
+                module_text = module_text.replace(upstream_line, projected_line)
+                module.write_text(module_text, encoding="utf-8")
             if not source_runtime.is_dir() or source_runtime.is_symlink() or not wget_binary.is_file() or wget_binary.is_symlink():
                 raise TechnicalFailure(["WGET_TASK_LOCK_INVALID"])
             code, raw = self.command_runner.probe([wget_binary, "--version"], env, root)
