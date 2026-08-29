@@ -979,6 +979,7 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
     new_toolchain_path = None
     final_release = product_root / "releases" / release_version
     release_backup = None
+    release_published = False
     manifest_tmp = None
     try:
         _copy_installed_members(bundle_root, members, home, transaction)
@@ -1018,6 +1019,7 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
             release_backup = final_release.with_name(final_release.name + f".rollback-{uuid.uuid4().hex}")
             atomic_noreplace(final_release, release_backup)
         atomic_noreplace(stage_release, final_release)
+        release_published = True
         if provisioner is not provision_toolchain:
             atomic_noreplace(stage_toolchain, final_toolchain)
         control_operations = ((uninstall_stage, product_root / "uninstall.sh"), (transaction / ".local" / "share" / PRODUCT / "lifecycle.py", product_root / "lifecycle.py"), (launcher_stage, home / ".local" / "bin" / PRODUCT))
@@ -1064,7 +1066,7 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
             current_path.write_bytes(canonical_json(old_manifest))
         elif current_path.exists():
             current_path.unlink()
-        if final_release.exists():
+        if release_published and final_release.exists():
             shutil.rmtree(final_release)
         if release_backup is not None and release_backup.exists():
             atomic_noreplace(release_backup, final_release)
