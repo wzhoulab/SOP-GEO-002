@@ -23,11 +23,12 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import time
 import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timezone
+
+from runtime_preflight import portable_epoch_millis
 
 
 PRODUCT = "SOP-GEO-002"
@@ -64,7 +65,7 @@ def utc_now() -> str:
 
 
 def epoch_millis() -> str:
-    return str(time.time_ns() // 1_000_000).zfill(13)
+    return portable_epoch_millis(pathlib.Path(sys.executable), pathlib.Path.cwd())
 
 
 def sha256_file(path: pathlib.Path) -> str:

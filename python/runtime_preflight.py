@@ -25,10 +25,10 @@ CAPABILITIES = {
     "Python": ("python3", ["--version"]),
     "Java": ("java", ["-version"]),
     "Nextflow": ("nextflow", ["-version"]),
-    "Date": ("date", ["+%s%3N"]),
     "GNU-wget": ("wget", ["--version"]),
 }
-REQUIRED_CAPABILITIES = {"Rscript", "Python", "Java", "Nextflow", "Date", "GNU-wget", "MD5"}
+REQUIRED_CAPABILITIES = {"Rscript", "Python", "Java", "Nextflow", "GNU-wget", "MD5"}
+PYTHON_EPOCH_MILLISECONDS_PROGRAM = "import time; print(time.time_ns() // 1_000_000)"
 
 
 class PreflightError(RuntimeError):
@@ -65,7 +65,6 @@ def _version(component: str, raw: str) -> str:
         "Python": r"Python ([0-9]+(?:\.[0-9]+)+)",
         "Java": r'version "([0-9]+(?:\.[0-9]+)+)',
         "Nextflow": r"version\s+([0-9]+(?:\.[0-9]+)+)",
-        "Date": r"^([0-9]{10,13})$",
         "GNU-wget": r"GNU Wget ([0-9]+(?:\.[0-9]+)+)",
     }
     match = re.search(patterns[component], raw, re.I)
@@ -93,9 +92,45 @@ def _probe_environment(work_root: pathlib.Path) -> dict[str, str]:
     return environment
 
 
+def _isolated_python_environment(environment: dict[str, str]) -> dict[str, str]:
+    isolated = dict(environment)
+    for key in ("PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE"):
+        isolated.pop(key, None)
+    isolated["PYTHONNOUSERSITE"] = "1"
+    isolated["PYTHONDONTWRITEBYTECODE"] = "1"
+    return isolated
+
+
 def _probe(command: list[str], cwd: pathlib.Path, environment: dict[str, str] | None = None) -> tuple[int, str]:
     result = subprocess.run(command, cwd=cwd, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     return result.returncode, result.stdout.strip()
+
+
+def portable_epoch_millis(python_executable: pathlib.Path, cwd: pathlib.Path, environment: dict[str, str] | None = None) -> str:
+    """Return epoch milliseconds from the resolved host Python capability."""
+    executable = pathlib.Path(python_executable).resolve()
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise PreflightError("PYTHON_EPOCH_MILLISECONDS_FAILED:executable unavailable:" + str(executable))
+    try:
+        result = subprocess.run(
+            [str(executable), "-E", "-S", "-c", PYTHON_EPOCH_MILLISECONDS_PROGRAM],
+            cwd=pathlib.Path(cwd),
+            env=_isolated_python_environment(environment or os.environ.copy()),
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+    except OSError as error:
+        raise PreflightError("PYTHON_EPOCH_MILLISECONDS_FAILED:" + str(error)) from error
+    output = result.stdout.splitlines()
+    if result.returncode != 0:
+        detail = result.stdout.strip().replace("\t", " ").replace("\n", " | ")[:500]
+        raise PreflightError(f"PYTHON_EPOCH_MILLISECONDS_FAILED:exit={result.returncode}:{detail}")
+    if len(output) != 1 or not re.fullmatch(r"[0-9]{13}", output[0]):
+        detail = result.stdout.strip().replace("\t", " ").replace("\n", " | ")[:500]
+        raise PreflightError("PYTHON_EPOCH_MILLISECONDS_INVALID:" + detail)
+    return output[0]
 
 
 def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability], list[dict[str, str]]]:
@@ -130,10 +165,18 @@ def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability]
     python = capabilities.get("Python")
     if python:
         imports = "import cgi, csv, hashlib, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree"
-        code, raw = _probe([str(python.executable), "-c", imports], work_root, environment)
+        python_environment = _isolated_python_environment(environment)
+        code, raw = _probe([str(python.executable), "-E", "-S", "-c", imports], work_root, python_environment)
         rows.append({"schema_version": SCHEMA, "component": "Python-stdlib", "status": "PASS" if code == 0 else "FAIL", "version": python.version, "executable_path": str(python.executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\n", " | ") or imports})
+        try:
+            epoch = portable_epoch_millis(python.executable, work_root, environment)
+        except PreflightError as error:
+            rows.append({"schema_version": SCHEMA, "component": "Python-epoch-milliseconds", "status": "FAIL", "version": python.version, "executable_path": str(python.executable), "probe_exit_code": "1", "sanitized_raw_evidence": str(error)[:500].replace("\n", " | ")})
+        else:
+            rows.append({"schema_version": SCHEMA, "component": "Python-epoch-milliseconds", "status": "PASS", "version": python.version, "executable_path": str(python.executable), "probe_exit_code": "0", "sanitized_raw_evidence": "strict 13-digit UTC epoch milliseconds=" + epoch})
     else:
         rows.append({"schema_version": SCHEMA, "component": "Python-stdlib", "status": "BLOCKED", "version": "", "executable_path": "", "probe_exit_code": "", "sanitized_raw_evidence": "Python capability is unavailable"})
+        rows.append({"schema_version": SCHEMA, "component": "Python-epoch-milliseconds", "status": "BLOCKED", "version": "", "executable_path": "", "probe_exit_code": "", "sanitized_raw_evidence": "Python capability is unavailable"})
     return capabilities, rows
 
 
@@ -186,7 +229,7 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
     # host capabilities. The formal command disables all Nextflow environment
     # backends; no Conda or container path is added here.
     directories = [str(pathlib.Path(path).resolve()) for path in additional_paths if pathlib.Path(path).is_dir()]
-    path_order = ("Python", "Rscript", "Java", "Nextflow", "Date", "GNU-wget", "MD5")
+    path_order = ("Python", "Rscript", "Java", "Nextflow", "GNU-wget", "MD5")
     for name in path_order:
         capability = capabilities.get(name)
         if capability is None:
@@ -275,6 +318,8 @@ def run_preflight(release_root: pathlib.Path, work_root: pathlib.Path, report_pa
         raise PreflightError("HOST_CAPABILITY_INCOMPATIBLE:" + ",".join(incompatible))
     if any(row["component"] == "Python-stdlib" and row["status"] != "PASS" for row in rows):
         raise PreflightError("PYTHON_STDLIB_PROBE_FAILED")
+    if any(row["component"] == "Python-epoch-milliseconds" and row["status"] != "PASS" for row in rows):
+        raise PreflightError("PYTHON_EPOCH_MILLISECONDS_PROBE_FAILED")
     if bad_r:
         raise PreflightError("R_PACKAGE_CAPABILITY_INVALID:" + ",".join(row["component"] for row in bad_r))
     vendor_bin = pathlib.Path(release_root) / "vendor" / f"fetchngs-{FETCHNGS_VERSION}" / "bin"

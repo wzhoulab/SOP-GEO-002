@@ -31,12 +31,13 @@ source, archive, projection policy, inventory, and SHA-256 are recorded in
 ## Host capabilities
 
 Before acquisition, GEO-002 probes the actual `Rscript`, Python 3, Java,
-Nextflow, compatible date, GNU wget, and MD5 capability paths required by the
-observed call chain. It records versions, executable paths/library paths,
-Python imports/API probes, and controlled PATH/environment facts. Missing or
-incompatible capabilities fail with an actionable message. GEO-002 never
-installs or upgrades these host runtimes and never creates a Conda or
-Nextflow environment/cache.
+Nextflow, GNU wget, and MD5 capability paths required by the observed call
+chain. Python's standard library supplies the portable UTC epoch-millisecond
+probe; GNU date/coreutils is not required. GEO-002 records versions,
+executable paths/library paths, Python imports/API probes, and controlled
+PATH/environment facts. Missing or incompatible capabilities fail with an
+actionable message. GEO-002 never installs or upgrades these host runtimes and
+never creates a Conda or Nextflow environment/cache.
 
 GEOquery and Biobase are declared in `config/r_dependencies.tsv`. Formal use
 installs only missing declared packages plus resolver-required dependencies,
