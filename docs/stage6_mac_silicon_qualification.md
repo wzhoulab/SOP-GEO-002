@@ -342,9 +342,10 @@ documentation commit. A subsequent
 build from the clean evidence HEAD was byte-identical to the qualified R2 archive: size
 `198614`, SHA-256
 `85b353f59592ffddd66fc5d9d4134ac661bf22acf053752e1edb7d0f1224bd5a`.
-Both commits were pushed normally to `origin/dev/v1.1.0`; the authoritative
-remote ref is `3ec8d5f8743aa0c9c45ea3fc3cbf6e859458aabb`. No main push, PR,
-merge, tag, GitHub Release, asset upload, or repository cleanup is performed.
+All R2 implementation/evidence commits were pushed normally to
+`origin/dev/v1.1.0`; the final authoritative remote readback matched the
+local evidence HEAD. No main push, PR, merge, tag, GitHub Release, asset
+upload, or repository cleanup is performed.
 
 ## Explicitly not executed
 
