@@ -1,6 +1,6 @@
 # GEO metadata discovery
 
-v0.3 uses one GEO family SOFT acquisition with `GSEMatrix = FALSE` and establishes the complete GSE → GSM roster before identity resolution or selection. The current launcher is:
+v1.1.0 uses one GEO family SOFT acquisition with `GSEMatrix = FALSE` and establishes the complete GSE → GSM roster before identity resolution or selection. The current launcher is:
 
 ```bash
 SOP-GEO-002 GSE148465
@@ -23,3 +23,6 @@ No candidate is opened, downloaded, assigned to a GSM/SRX/SRR by filename, split
 ## Outputs
 
 `sample_metadata.tsv` contains one row per complete-roster GSM and the original metadata evidence remains in `metadata_evidence.tsv`. SRA/ENA identity and technical facts are added later by `python/resolve_identity.py`; GEO does not define SRX scope or delivery availability.
+
+The selected GSM set remains the sole selection authority. Runtime and
+installation responsibilities are described in `installation_and_runtime.md`.

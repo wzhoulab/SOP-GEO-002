@@ -3,21 +3,25 @@
 This document records the implementation decisions for the frozen v1.1
 bundle/runtime migration. The v1.0 scientific, identity, expected-artifact,
 reconciliation, completeness, publication, and no-clobber contracts remain
-authoritative.
+authoritative. Formal v1.0.0 is the historical release baseline, and v1.1.0
+has completed technical qualification for WSL x86_64 and native macOS arm64
+(Apple Silicon).
 
 ## Product identity
 
 There is one platform-independent archive, named
 `SOP-GEO-002-v1.1.0.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
 portable bundle platform and a deterministic content identity. Build metadata
-does not contain wall-clock timestamps, so WSL x86_64 and Mac Silicon use the
+does not contain wall-clock timestamps, so WSL x86_64 and native macOS arm64
+(Apple Silicon) use the
 same bytes and SHA-256.
 
 ## Ownership
 
 The bundle owns GEO-002 source, launchers, lifecycle code, declared
 configuration, the controlled fetchngs projection, MIT license, provenance,
-inventory, checksums, and minimal fixtures. The host owns operating-system
+inventory, checksums, and release documents. Source-repository fixtures remain
+outside the release payload. The host owns operating-system
 tools, R, Python, Java, Nextflow, GNU wget, MD5, R libraries, and any existing
 host cache. A host package manager such as Conda is not a GEO-002 dependency:
 the formal workflow never invokes it or creates an environment. GEO-002 does

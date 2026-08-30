@@ -102,8 +102,8 @@ RELEASE_DOCUMENTS = (
     "docs/identity_resolution.md",
     "docs/download_delivery.md",
     "docs/architecture_decisions.md",
+    "docs/installation_and_runtime.md",
 )
-PAYLOAD_TEST_PATHS = ("tests/fixtures", "tests/probes")
 
 
 class LifecycleError(RuntimeError):
@@ -310,12 +310,6 @@ def _payload_files(source_root: pathlib.Path) -> list[tuple[pathlib.Path, pathli
         pairs.append((source, source.relative_to(source_root)))
     for relative in RELEASE_DOCUMENTS:
         pairs.append((source_root / relative, pathlib.PurePosixPath(relative)))
-    for directory in PAYLOAD_TEST_PATHS:
-        root = source_root / directory
-        if root.is_dir():
-            for source in sorted(root.rglob("*")):
-                if source.is_file() and not source.is_symlink():
-                    pairs.append((source, source.relative_to(source_root)))
     vendor = source_root / "vendor" / f"fetchngs-{FETCHNGS_VERSION}"
     if not vendor.is_dir():
         raise LifecycleError("FETCHNGS_PROJECTION_MISSING", str(vendor))

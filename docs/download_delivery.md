@@ -1,6 +1,6 @@
 # Download and delivery boundary
 
-The v1.1 delivery contract is the v1.0 contract. This document only records
+The v1.1.0 delivery contract is the v1.0.0 contract. This document only records
 the runtime implementation used to preserve it.
 
 ## Sources and route

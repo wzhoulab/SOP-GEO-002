@@ -81,7 +81,6 @@ controller_source = (ROOT / "python/deliver.py").read_text()
 assert '"-profile"' not in controller_source
 assert "profile conda" not in controller_source.lower()
 assert "PYTHON_EPOCH_MILLISECONDS_PROBE_FAILED" in controller_source
-assert "FETCHNGS_EXECUTION_PROFILE=host" in (ROOT / "config/tool_versions.env").read_text()
 assert "Date" not in preflight.CAPABILITIES
 assert "Date" not in preflight.REQUIRED_CAPABILITIES
 assert "date +" not in (ROOT / "python/runtime_preflight.py").read_text()

@@ -2,6 +2,8 @@
 
 `python/resolve_identity.py` consumes the complete GEO roster and preliminary GSM records after discovery. It performs bounded metadata-only SRA/ENA requests; it never opens FASTQ URLs and never acquires sequencing data.
 
+The formal v1.0.0 release is the historical product baseline.
+
 ## Resolution order
 
 ```text
