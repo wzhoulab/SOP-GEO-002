@@ -64,41 +64,52 @@ No repository-root or deeper `AGENTS.md` exists. The existing Mac checkout was
 used at `/Users/cuiyange/SOP_GEO_Development/SOP-GEO-002`; no second checkout
 was created.
 
-The run entered on `dev/v1.1.0` at `92cab6a0ad7f04b8e8442c7f5d458f01d23bc362`
-(`de88e65db0e7a65400e12b842c9a280baa05ef59`, parent
-`2a8d3e11c7e969689e5af0c6098342dcddc642c2`). The remote advanced by the
-authorized fast-forward to the Stage 5R5 checkpoint:
+The Stage 6R2 repair entered on `dev/v1.1.0` at the preserved Stage 6R1
+evidence commit `cb0f1243eb8c1426e9bec0ef77da0db730781de3` (parent
+`60555aa196f7c981735e7315f23f6c203cd34181`). The implementation was a
+fix-forward commit:
+
+```text
+91d0223de3515002f30aa7d3f94433d3620a29c6
+```
+
+with parent `cb0f1243eb8c1426e9bec0ef77da0db730781de3`. The implementation
+commit is intentionally not a rewrite of the withdrawn Stage 6R1 evidence.
+
+The preserved Stage 5R5 source checkpoint and the R2 implementation identity
+are:
 
 | Item | Value |
 |---|---|
 | branch | `dev/v1.1.0` |
-| source HEAD | `60555aa196f7c981735e7315f23f6c203cd34181` |
-| source tree | `a83c128c0c6c5eab5682a0a86016d0d374866902` |
-| source parent | `7771220442cdc75776720e9f67e69f9b5d2cf842` |
-| origin/dev/v1.1.0 | equal to source HEAD |
-| ahead/behind | `0/0` |
-| working tree | clean |
+| R2 implementation HEAD | `91d0223de3515002f30aa7d3f94433d3620a29c6` |
+| R2 implementation tree | `7fa716adedcc6c09cc2fbd8ace5ae272f057f424` |
+| R2 implementation parent | `cb0f1243eb8c1426e9bec0ef77da0db730781de3` |
+| preserved Stage 5R5 checkpoint | `60555aa196f7c981735e7315f23f6c203cd34181` |
+| remote before evidence push | `cb0f1243eb8c1426e9bec0ef77da0db730781de3` |
+| working tree after implementation commit | clean |
 
 No reset, rebase, merge commit, force operation, or source edit was used.
 
-## Handoff and exact bundle gate
+## R2 canonical bundle and exact gate
 
-The untouched handoff is
-`/Users/cuiyange/Downloads/SOP-GEO-002-v1.1.0-nextflow-parser-compatibility`.
-It contains the archive and its matching sidecar; the superseded handoff and
-archive were not used or modified.
+The R2 canonical candidate was built outside the repository from the clean
+implementation commit in
+`/Users/cuiyange/Downloads/SOP-GEO-002-v1.1.0-python-command-compatibility`.
+The prior parser-only candidate and its handoff were not overwritten or used
+as R2 qualification evidence.
 
 | Gate | Result |
 |---|---|
 | archive | `SOP-GEO-002-v1.1.0.tar.gz` |
-| size | `197382` bytes |
-| SHA-256 | `ec01d5b8d6e4389635cdfc0329d51ef451fb778c5e1d26b47000c66ad70561e3` |
+| size | `198614` bytes |
+| SHA-256 | `85b353f59592ffddd66fc5d9d4134ac661bf22acf053752e1edb7d0f1224bd5a` |
 | sidecar | basename-relative; independent check `OK` |
 | archive members | `107` |
 | manifest/inventory members | `104` / `104` |
 | `SHA256SUMS` rows | `105` |
 | bundle inventory SHA-256 | `9d5014eae60b7f770dfac4d974383e6f73178dc21a7b6708a9e8f11d7f09553b` |
-| portable release identity | `355bfeefc62f8d8bd7ac62a373984c802c4db61f530b2b7d9095d7643ab794a4` |
+| portable release identity | `eeea45ed649d5c51b04f54e179145ef4633cada64ae8ca9203cbabef803189ae` |
 | unsafe/path-traversal members | `0` |
 | symlinks / hardlinks | `0 / 0` |
 | `.DS_Store` members | `0` |
@@ -109,6 +120,11 @@ The archive contains no Conda environment, runtime binary, coreutils,
 platform toolchain, Nextflow cache, or fetchngs Git checkout. The repository
 formal verifier (`product_lifecycle.validate_bundle`) and the bundled
 projection verifier were used; no second bundle authority was introduced.
+Two independent invocations of `scripts/build_release_bundle.sh` produced
+byte-identical archives (`cmp` exit 0), each with 107 archive members, 104
+manifest members, and 105 `SHA256SUMS` rows. The R2 archive contains no
+product-generated Python launcher; that launcher is deliberately
+occurrence-owned runtime state.
 
 ## Mac platform and controlled execution
 
@@ -133,8 +149,8 @@ coreutils install, shell-profile edit, sudo, or Conda operation occurred.
 
 ## Hermetic documented install
 
-The exact archive was freshly extracted in the task-owned root
-`/private/tmp/sopgeo-v11-stage6r1.SEqgAt`, outside the repository, with a
+The exact R2 archive was freshly extracted in the task-owned root
+`/private/tmp/sopgeo-r2-qualification.iwvIXC`, outside the repository, with a
 test-owned HOME and controlled `env -i` environment. The documented command
 was executed verbatim from the fresh extraction:
 
@@ -147,7 +163,7 @@ verification, and no-partial-state checks passed. The installed
 `runtime_preflight` was resolved from the exact installed payload:
 
 ```text
-/private/tmp/sopgeo-v11-stage6r1.SEqgAt/hermetic-home/.local/share/SOP-GEO-002/releases/1.1.0/python/runtime_preflight.py
+/private/tmp/sopgeo-r2-qualification.iwvIXC/home/.local/share/SOP-GEO-002/releases/1.1.0/python/runtime_preflight.py
 ```
 
 The module origin was the installed file and the repository was absent from
@@ -170,12 +186,13 @@ parser=v1; authority=product; reason=fetchngs 1.12.0 compatibility
 
 `SOP-GEO-002 --doctor` was read-only and exited successfully in the isolated
 root; `--maintain` passed current installation health and current projection
-qualification, loaded GEOquery 2.80.0 and Biobase 2.72.0 in the isolated R
-library, and reported the current stable release active. It did not create a
-formal result or modify the installed bundle. The initial capability preflight
-was run before R packages were materialized and contains an informational
-aggregate R-package probe failure; the formal maintenance package inventory
-and load/API checks passed after installation in the isolated library.
+qualification, loaded GEOquery 2.80.0 and Biobase 2.72.0 in a task-owned
+isolated R library, and kept the current bundle unchanged. The first
+`--maintain` invocation with an intentionally empty R library failed closed
+because BiocManager was absent; it was rerun after copying the prior task-owned
+library into the new isolated root. No user R library was modified. The
+upstream candidate check was separately reported `UNAVAILABLE` because the
+network name lookup was unavailable, without affecting current-health PASS.
 
 The prior Mac strict-parser-v2 failure recorded by Stage 5R5 is preserved as
 historical evidence. The Stage 5R5 source/member comparison showed that this
@@ -212,10 +229,10 @@ The task-owned real run used the exact installed projection, exact approved
 input `SRR9984183`, parent `NXF_SYNTAX_PARSER=v2`, and the product-created
 child environment. The input was represented as the same-content `.csv` fixture
 because Nextflow 26.04 rejects a `.txt` input extension; this was a fixture
-execution correction and did not alter the bundle or approved scope. A
-test-owned command-name shim named `python` invoked only the approved
-`/usr/bin/python3` because the upstream process calls `python`; no Conda,
-Homebrew Python, or product runtime was used.
+execution correction and did not alter the bundle or approved scope. No
+qualification-owned command shim was present: the product created
+`<occurrence>/bin/python` and placed it first on the child PATH, targeting the
+preflight-resolved `/usr/bin/python3`.
 
 The first attempt was blocked by the sandbox’s network DNS for the Nextflow
 plugin; an escalated retry completed normally. This is retained as execution
@@ -224,6 +241,7 @@ evidence, not a product failure.
 | Evidence | Result |
 |---|---|
 | parser/config | PASS; product authority `v1` |
+| Python command | PASS; product launcher only; host/test-owned `python` rejected |
 | workflow tasks | `5/5` completed; trace validator PASS |
 | retries | `0`; product retry validator PASS |
 | route | ENA direct FASTQ FTP only |
@@ -257,6 +275,47 @@ UNMODIFIED FETCHNGS PROJECTION ON MAC: PASS
 CROSS-PLATFORM PATCH DECISION: NO PATCH REQUIRED
 ```
 
+## R2 launcher evidence
+
+The occurrence-owned launcher was independently observed in preflight, hostile
+PATH, maintenance, and real-route workspaces. Its exact content was:
+
+```text
+#!/bin/sh
+exec /usr/bin/python3 "$@"
+```
+
+It was a regular file with mode `755`, link count `1`, size `37`, and SHA-256
+`3942958c12d10efa2973222d68cf851ebf7db1f48c9e331ca8000ef7cd29e235`.
+The controlled PATH had the product bin directory first. With a hostile
+parent `python` that would create a sentinel and exit 99, the sentinel was
+not created. Argument forwarding and non-zero exit propagation passed; a
+foreign launcher and a missing Python target were rejected fail-closed. The
+installed route run used the same launcher mechanism and produced the real
+FTP artifact without a qualification shim.
+
+## Test evidence
+
+The direct R2 focused and regression commands all passed:
+
+```text
+python3 tests/test_stage6r2_python_command.py
+python3 tests/test_r5_nextflow_parser.py
+python3 tests/test_phase_ii_task_runtime_smoke.py
+python3 tests/test_phase_ii_metadata_controller.py
+python3 tests/test_phase_ii_multi_srr_offline.py
+python3 tests/test_delivery_controller.py
+python3 tests/test_delivery_offline.py
+Rscript tests/test_geo_discovery_offline.R
+Rscript tests/test_v07_launcher.R
+```
+
+The real route trace had five completed tasks and zero retries. The output
+`SRX6725035_SRR9984183.fastq.gz` was 605358 bytes, MD5
+`0b512d2dc31685983456bd56fd836544`, gzip-valid, and SINGLE. Reconciliation,
+completeness, publication ordering, and no-clobber checks passed in the
+isolated route workspace.
+
 ## Repository change boundary and checkpoint
 
 Before evidence creation the working tree was clean. This report is the only
@@ -275,15 +334,16 @@ installations remain outside Git. No fetchngs projection, bundle member,
 manifest schema, scientific rule, route, retry, user contract, shell profile,
 Conda installation, or Homebrew installation was changed.
 
-The report will be committed as an ordinary Stage 6 evidence commit on
-`dev/v1.1.0` and pushed normally after final diff and remote checks. No main
-push, PR, merge, tag, GitHub Release, asset upload, or repository cleanup is
-performed.
+The implementation commit is `91d0223de3515002f30aa7d3f94433d3620a29c6`.
+After this report is finalized it will be committed as an ordinary Stage 6
+evidence commit on `dev/v1.1.0` and pushed normally after final diff and
+remote checks. No main push, PR, merge, tag, GitHub Release, asset upload, or
+repository cleanup is performed.
 
 ## Explicitly not executed
 
 ```text
-full lifecycle/date/R matrices (carried forward by unchanged identity)
+full lifecycle/date/R matrices (carried forward by unchanged source/member identity)
 Homebrew install/upgrade/cleanup
 Conda operation or v1.0 toolchain use
 formal GSE result creation
