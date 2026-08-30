@@ -190,9 +190,9 @@ qualification, loaded GEOquery 2.80.0 and Biobase 2.72.0 in a task-owned
 isolated R library, and kept the current bundle unchanged. The first
 `--maintain` invocation with an intentionally empty R library failed closed
 because BiocManager was absent; it was rerun after copying the prior task-owned
-library into the new isolated root. No user R library was modified. The
-upstream candidate check was separately reported `UNAVAILABLE` because the
-network name lookup was unavailable, without affecting current-health PASS.
+library into the new isolated root. No user R library was modified. A retry
+under the same controlled environment reported `upstream_candidate_check=PASS`
+(`no newer stable release`) and `candidate_qualification=NOT_NEEDED`.
 
 The prior Mac strict-parser-v2 failure recorded by Stage 5R5 is preserved as
 historical evidence. The Stage 5R5 source/member comparison showed that this
