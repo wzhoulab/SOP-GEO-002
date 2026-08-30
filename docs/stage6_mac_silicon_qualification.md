@@ -335,15 +335,16 @@ manifest schema, scientific rule, route, retry, user contract, shell profile,
 Conda installation, or Homebrew installation was changed.
 
 The implementation commit is `91d0223de3515002f30aa7d3f94433d3620a29c6`.
-This report was committed as ordinary Stage 6 evidence in
+The evidence report was committed in
 `17266cea2e7fb4a888adc419425bfb318885df0d` (parent
-`91d0223de3515002f30aa7d3f94433d3620a29c6`). A subsequent build from that
-clean evidence HEAD was byte-identical to the qualified R2 archive: size
+`91d0223de3515002f30aa7d3f94433d3620a29c6`) and finalized in a subsequent
+documentation commit. A subsequent
+build from the clean evidence HEAD was byte-identical to the qualified R2 archive: size
 `198614`, SHA-256
 `85b353f59592ffddd66fc5d9d4134ac661bf22acf053752e1edb7d0f1224bd5a`.
-The evidence commit will be pushed normally after final remote checks. No
-main push, PR, merge, tag, GitHub Release, asset upload, or repository
-cleanup is performed.
+Both commits were pushed normally to `origin/dev/v1.1.0`; the authoritative
+remote ref is `3ec8d5f8743aa0c9c45ea3fc3cbf6e859458aabb`. No main push, PR,
+merge, tag, GitHub Release, asset upload, or repository cleanup is performed.
 
 ## Explicitly not executed
 
