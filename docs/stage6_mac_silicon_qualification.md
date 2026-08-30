@@ -1,5 +1,12 @@
 # SOP-GEO-002 v1.1.0 Stage 6R1 Mac Silicon qualification
 
+> **STAGE 6R1 PASS CLAIM WITHDRAWN**
+>
+> The Stage 6R1 real FTP run used a qualification-owned temporary `python`
+> shim that was not supplied by the qualified product. The original PASS
+> claim is therefore invalid and is retained only as historical failure
+> evidence. Stage 6R2 below records the product repair and requalification.
+
 ## Final status
 
 ```text
@@ -29,6 +36,26 @@ This report records the Mac focused restart from the Stage 5R5 parser handoff.
 It does not authorize repository cleanup, PR, merge, tag, release, or asset
 upload. Platform preparation was completed previously; this run revalidated
 the installed capabilities without installing or upgrading them.
+
+## Stage 6R2 product repair
+
+Stage 6R1 identified a real product defect: fetchngs task scripts invoke the
+`python` command, while Mac preflight resolved only the host `python3`
+executable. The repair is limited to the existing product-owned controlled
+environment. After preflight resolves and validates the exact Python 3
+capability, it creates or verifies one occurrence-owned regular executable at
+`<occurrence>/bin/python` whose only action is `exec <resolved-python3> "$@"`.
+The product-owned bin directory is first on the Nextflow child PATH. Existing
+or foreign launchers are never silently executed or overwritten; missing or
+mismatched targets fail closed. No interpreter is copied or bundled, and no
+system PATH, shell profile, Conda installation, Homebrew installation, or
+fetchngs projection was changed.
+
+The implementation commit also adds focused launcher tests covering absent
+host `python`, hostile PATH precedence, argument forwarding, exit-status
+preservation, missing Python targets, and foreign-launcher rejection. The
+existing parser authority remains `NXF_SYNTAX_PARSER=v1` with authority
+`product`.
 
 ## Instructions and source checkpoint
 
@@ -233,10 +260,20 @@ CROSS-PLATFORM PATCH DECISION: NO PATCH REQUIRED
 ## Repository change boundary and checkpoint
 
 Before evidence creation the working tree was clean. This report is the only
-tracked change authorized by this contract; archives, sidecars, FASTQ, logs,
-temporary HOME/R library, and test installations remain outside Git. No
-runtime source, launcher, projection, manifest source, test, schema, route,
-or user contract was changed.
+source-impact repair plus evidence is authorized by Stage 6R2. The direct
+changed paths are:
+
+| Path | Reason | Boundary |
+|---|---|---|
+| `python/runtime_preflight.py` | create/verify the occurrence-owned `bin/python` launcher from the resolved Python 3 capability and put it first on child PATH | Python command compatibility only; no schema, route, parser, or projection change |
+| `python/deliver.py` | record and validate the product-owned launcher/target in runner provenance | direct runner provenance and fail-closed validation only |
+| `tests/test_stage6r2_python_command.py` | focused no-host, hostile, forwarding, missing-target, and foreign-launcher tests | direct repair evidence |
+| `docs/stage6_mac_silicon_qualification.md` | withdraw R1 claim and record R2 qualification | evidence only |
+
+Archives, sidecars, FASTQ, logs, temporary HOME/R library, and test
+installations remain outside Git. No fetchngs projection, bundle member,
+manifest schema, scientific rule, route, retry, user contract, shell profile,
+Conda installation, or Homebrew installation was changed.
 
 The report will be committed as an ordinary Stage 6 evidence commit on
 `dev/v1.1.0` and pushed normally after final diff and remote checks. No main
@@ -247,11 +284,8 @@ performed.
 
 ```text
 full lifecycle/date/R matrices (carried forward by unchanged identity)
-source or bundle rebuild
-fetchngs patch or projection change
 Homebrew install/upgrade/cleanup
 Conda operation or v1.0 toolchain use
 formal GSE result creation
 PR, merge, force push, main push, tag, release, asset upload, repository cleanup
 ```
-

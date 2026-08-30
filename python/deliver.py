@@ -375,7 +375,15 @@ def probe_runtime(ctx, runner, env):
     executables = {name.lower(): capability.executable for name, capability in capabilities.items()}
     executables["nextflow"] = capabilities["Nextflow"].executable
     executables["java"] = capabilities["Java"].executable
-    executables["python"] = capabilities["Python"].executable
+    # Nextflow processes invoke the conventional ``python`` command. Keep the
+    # preflight-resolved interpreter as the target while exposing only the
+    # occurrence-owned launcher to the workflow PATH.
+    python_target = capabilities["Python"].executable
+    python_launcher = pathlib.Path(controlled["PATH"].split(os.pathsep)[0]) / "python"
+    if not python_launcher.is_file() or python_launcher.is_symlink():
+        raise TechnicalFailure(["PYTHON_LAUNCHER_NOT_PRODUCT_OWNED"])
+    executables["python_target"] = python_target
+    executables["python"] = python_launcher
     executables["rscript"] = capabilities["Rscript"].executable
     return rows, executables, controlled
 
@@ -547,6 +555,10 @@ class FetchngsRuntimeRunner:
             "nextflow_syntax_parser": controlled.get("NXF_SYNTAX_PARSER", ""),
             "nextflow_syntax_parser_authority": "product",
             "nextflow_syntax_parser_reason": "fetchngs 1.12.0 compatibility",
+            "product_python_launcher": str(executables["python"]),
+            "product_python_target": str(executables["python_target"]),
+            "product_python_launcher_sha256": file_hash(executables["python"]),
+            "product_python_launcher_mode": format(executables["python"].stat().st_mode & 0o777, "o"),
         }
         self.prepared = (observations, executables, controlled, provenance)
         return observations

@@ -10,7 +10,9 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
+import stat
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -218,9 +220,70 @@ def probe_r_packages(release_root: pathlib.Path, capabilities: dict[str, Capabil
     return rows
 
 
+def _python_launcher_content(python_executable: pathlib.Path) -> bytes:
+    """Return the minimal occurrence-owned command-name launcher."""
+    return ("#!/bin/sh\nexec " + shlex.quote(str(pathlib.Path(python_executable).resolve())) + ' "$@"\n').encode("utf-8")
+
+
+def _inspect_python_launcher(launcher: pathlib.Path, expected: bytes) -> tuple[pathlib.Path, str]:
+    """Validate an existing product launcher without trusting or replacing it."""
+    try:
+        info = launcher.lstat()
+    except FileNotFoundError as error:
+        raise PreflightError("PYTHON_LAUNCHER_MISSING:" + str(launcher)) from error
+    if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o755 or info.st_nlink != 1:
+        raise PreflightError("PYTHON_LAUNCHER_FOREIGN:" + str(launcher))
+    try:
+        content = launcher.read_bytes()
+    except OSError as error:
+        raise PreflightError("PYTHON_LAUNCHER_UNREADABLE:" + str(launcher)) from error
+    if content != expected:
+        raise PreflightError("PYTHON_LAUNCHER_IDENTITY_MISMATCH:" + str(launcher))
+    return launcher, hashlib.sha256(content).hexdigest()
+
+
+def _ensure_python_launcher(work_root: pathlib.Path, python_executable: pathlib.Path) -> tuple[pathlib.Path, str]:
+    """Create or verify the product-owned ``bin/python`` for one occurrence."""
+    root = pathlib.Path(work_root).resolve()
+    executable = pathlib.Path(python_executable).resolve()
+    try:
+        target_info = executable.stat()
+    except OSError as error:
+        raise PreflightError("PYTHON_COMMAND_TARGET_UNAVAILABLE:" + str(executable)) from error
+    if not stat.S_ISREG(target_info.st_mode) or not os.access(executable, os.X_OK):
+        raise PreflightError("PYTHON_COMMAND_TARGET_INVALID:" + str(executable))
+    launcher_dir = root / "bin"
+    if launcher_dir.is_symlink() or (launcher_dir.exists() and not launcher_dir.is_dir()):
+        raise PreflightError("PYTHON_LAUNCHER_DIRECTORY_FOREIGN:" + str(launcher_dir))
+    launcher_dir.mkdir(parents=True, exist_ok=True)
+    launcher = launcher_dir / "python"
+    expected = _python_launcher_content(executable)
+    if os.path.lexists(launcher):
+        return _inspect_python_launcher(launcher, expected)
+    try:
+        descriptor = os.open(str(launcher), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o755)
+        try:
+            view = memoryview(expected)
+            while view:
+                written = os.write(descriptor, view)
+                view = view[written:]
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except FileExistsError:
+        return _inspect_python_launcher(launcher, expected)
+    except OSError as error:
+        raise PreflightError("PYTHON_LAUNCHER_CREATE_FAILED:" + str(launcher)) from error
+    return _inspect_python_launcher(launcher, expected)
+
+
 def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capability], additional_paths: tuple[pathlib.Path, ...] = ()) -> tuple[dict[str, str], dict[str, str]]:
     root = pathlib.Path(work_root).resolve()
     root.mkdir(parents=True, exist_ok=True)
+    python = capabilities.get("Python")
+    if python is None:
+        raise PreflightError("PYTHON_COMMAND_TARGET_UNAVAILABLE:Python capability is missing")
+    python_launcher, python_launcher_sha256 = _ensure_python_launcher(root, python.executable)
     environment = os.environ.copy()
     removed = {}
     for key in sorted(list(environment)):
@@ -230,7 +293,11 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
     # runs its original Python helpers and the GEO-002 engine directly on
     # host capabilities. The formal command disables all Nextflow environment
     # backends; no Conda or container path is added here.
-    directories = [str(pathlib.Path(path).resolve()) for path in additional_paths if pathlib.Path(path).is_dir()]
+    # The occurrence-owned command name must win over every inherited or host
+    # ``python`` command. The target itself remains the exact preflight-
+    # resolved Python 3 executable; no interpreter is copied into the product.
+    directories = [str(python_launcher.parent)]
+    directories.extend(str(pathlib.Path(path).resolve()) for path in additional_paths if pathlib.Path(path).is_dir() and str(pathlib.Path(path).resolve()) not in directories)
     path_order = ("Python", "Rscript", "Java", "Nextflow", "GNU-wget", "MD5")
     for name in path_order:
         capability = capabilities.get(name)
@@ -259,6 +326,10 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
         "controlled_path": environment["PATH"],
         "controlled_path_sha256": hashlib.sha256(environment["PATH"].encode()).hexdigest(),
         "controlled_resolved_executables": json.dumps(resolved, sort_keys=True),
+        "product_python_launcher": str(python_launcher),
+        "product_python_target": str(python.executable),
+        "product_python_launcher_mode": format(python_launcher.stat().st_mode & 0o777, "o"),
+        "product_python_launcher_sha256": python_launcher_sha256,
         "removed_environment": json.dumps(removed, sort_keys=True),
         "nextflow_syntax_parser": NEXTFLOW_SYNTAX_PARSER,
         "nextflow_syntax_parser_authority": "product",
