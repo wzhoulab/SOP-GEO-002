@@ -1,8 +1,8 @@
 # Download and delivery boundary
 
-The v1.2.0 candidate preserves the v1.0.0 scientific and delivery contract.
-This document records the runtime implementation and Stage 1 compatibility
-changes used to preserve it.
+The v1.2.0 release preserves the v1.0.0 scientific and delivery contract.
+This document records the runtime implementation and the published v1.2.0
+scale/Python compatibility changes used to preserve it.
 
 ## Sources and route
 
@@ -25,7 +25,7 @@ user profile or public argument to replace the fixed route, and rejects input
 without direct FTP facts. Static route checks and negative tests verify that
 the alternate branches are unreachable at the GEO-002 boundary.
 
-The current v1.2.0 candidate does not impose a fixed total
+The current v1.2.0 release does not impose a fixed total
 approved-SRR count, expected-FASTQ count, or expected-byte ceiling. The complete
 logical approved set remains the execution authority; additive runs submit only
 the existing exact delta, and recovery retains the existing checkpoint,

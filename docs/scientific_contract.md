@@ -1,9 +1,13 @@
-# SOP-GEO-002 v1.1.0 Scientific Contract
+# SOP-GEO-002 v1.2.0 Scientific Contract
 
 This document carries forward the frozen scientific and data-product contract
-for v1.1.0. Formal v1.0.0 is the historical release baseline. The v0.2 population/identity, v0.3
+from the historical v1.1.0 product into v1.2.0. Formal v1.0.0 is the
+historical release baseline. The v0.2 population/identity, v0.3
 acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot, v0.6
 recovery, v0.7 routine interaction, and v1.0 product contracts remain frozen.
+The v1.2.0 scale, runtime, and dependency-declaration changes do not redefine
+eligibility, identity, expected artifacts, completeness, or publication
+semantics.
 
 ## Population and eligibility
 
@@ -50,7 +54,7 @@ Candidates are never downloaded, used as fallback, used for eligibility, added t
 
 The optional acquisition path supports only public direct archive `.fastq.gz` through the pinned fetchngs FTP route. `expected_artifacts.tsv/.sha256` freezes one `SINGLE` object or `R1`+`R2` per approved SRR before acquisition. `artifact_reconciliation.tsv` retains every expected, missing, extra, and ambiguous object; `delivery_completeness.tsv` independently aggregates SRR, GSM, and GSE conclusions. Approved, fetchngs execution-resolved, preflight, and full-run SRR sets remain exact. A selected GSM with zero approved SRR remains recorded and can publish metadata-only `NONE` only with conclusive absence; it never fabricates execution input.
 
-SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, registries, generalized state/snapshot frameworks, batch orchestration, downstream analysis, and CI remain outside this product contract. v1.1 adds only the platform-independent product bundle, archive-driven upgrade, transactional rollback, manifest-controlled uninstall, host capability preflight, dynamic R package compatibility, maintenance checks, and static wrapper behavior; it does not alter the scientific or data-product contract.
+SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback, filename identity inference, lane/replicate inference, multi-SRR merging, sequence/content QC, BRS, registries, generalized state/snapshot frameworks, batch orchestration, downstream analysis, and CI remain outside this product contract. v1.1 introduced the platform-independent product bundle, archive-driven upgrade, transactional rollback, manifest-controlled uninstall, host capability preflight, dynamic R package compatibility, maintenance checks, and static wrapper behavior; those historical changes did not alter the scientific or data-product contract.
 
 ## Bounded occurrence recovery
 

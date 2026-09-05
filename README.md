@@ -1,4 +1,4 @@
-# SOP-GEO-002 v1.2.0 candidate
+# SOP-GEO-002 v1.2.0
 
 ## 1. What SOP-GEO-002 does
 
@@ -13,9 +13,12 @@ alignment, quantification, or other downstream analysis.
 
 ## 2. Supported scope
 
-The v1.2.0 candidate preserves the v1.1.0 scientific scope. Stage 2
-qualification status is recorded in the stage report; this source tree is not
-a formal release. The scope is one GSE per run,
+The v1.2.0 release preserves the v1.1.0 scientific scope. It is formally
+released as one platform-independent archive for WSL x86_64 and native macOS
+arm64 (Apple Silicon), on the direct and inherited qualification evidence
+recorded in the formal release identity. The final archive received focused
+dependency, installation, and package-identity checks; it is not represented
+as a second full two-platform FASTQ delivery. The scope is one GSE per run,
 with the frozen GEO -> GSM -> SRX -> SRR -> FASTQ identity chain and supported
 `SINGLE` or `PAIRED` delivery objects. GSM selection is the selection
 authority, and the approved SRR file is an exact sorted set: fetchngs cannot
@@ -31,29 +34,31 @@ bundle does not contain or install those runtimes. Python 3.9 and 3.10 are
 outside this revision's support range, and the product does not change the
 host's global interpreter.
 
-This candidate removes the former fixed total limits on
+This release removes the former fixed total limits on
 approved SRRs, expected FASTQ objects, and expected download bytes. It retains
 the exact approved set, expected-artifact, direct-FTP, checksum, completeness,
 no-clobber, and real free-space gates. The prior v1.1.0 assets and historical
 records retain their original identity.
 
-The candidate assets are:
+The formal release assets are downloaded from the same GitHub Release:
 
 ```text
 SOP-GEO-002-v1.2.0.tar.gz
 SOP-GEO-002-v1.2.0.tar.gz.sha256
 ```
 
-The candidate archive is a local validation artifact until the separately
-authorized Stage 3 release. Do not use GitHub's automatic Source archive as
-the product bundle. Use `sha256sum` on WSL and `shasum -a 256` on native macOS.
+Release page: <https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.2.0>
+
+Download the archive and its matching sidecar from that release. Do not use
+GitHub's automatically generated Source archive as the product bundle. Use
+`sha256sum` on WSL and `shasum -a 256` on native macOS.
 
 ## 3. Quick Start
 
-For a candidate validation install, place the two local assets in
+For a formal release install, place the two downloaded assets in
 `~/Downloads/SOP-GEO-002-v1.2.0/` and run the following from the canonical
-home directory. Do not use an unauthenticated download command for a private
-repository.
+home directory. For this private repository, obtain the assets through an
+authenticated GitHub download.
 
 ```bash
 cd ~
@@ -191,7 +196,14 @@ Validation records are repository-only evidence and are not included in the
 release archive.
 
 `SOP-GEO-002 v1.0.0` is the formal historical release baseline. v1.1.0 is
-the prior product baseline; v1.2.0 carries the frozen scientific, identity,
-artifact, reconciliation, publication, and no-clobber contracts plus the
-Stage 1 scale/Python compatibility changes. Formal publication records, when
-created, are separate from this candidate documentation surface.
+the prior product baseline. The v1.2.0 release carries the frozen scientific,
+identity, artifact, reconciliation, publication, and no-clobber contracts plus
+three published revisions: removal of fixed acquisition-total gates, Python
+`>=3.11` support with the related compatibility fixes, and the BENEDICT
+four-column host dependency checklist. The formal publication identity is
+recorded in [validation/v1.2.0_formal_release_identity.md](validation/v1.2.0_formal_release_identity.md).
+
+This repository documentation was corrected after publication. The original
+tagged archive and sidecar were not replaced; users who inspect the installed
+package may still see the earlier development-stage wording described by that
+erratum.
