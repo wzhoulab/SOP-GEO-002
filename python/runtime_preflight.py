@@ -342,7 +342,12 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
     # resolved Python 3 executable; no interpreter is copied into the product.
     directories = [str(python_launcher.parent)]
     directories.extend(str(pathlib.Path(path).resolve()) for path in additional_paths if pathlib.Path(path).is_dir() and str(pathlib.Path(path).resolve()) not in directories)
-    path_order = ("Python", "Rscript", "Java", "Nextflow", "GNU-wget", "MD5")
+    # The frozen Nextflow task wrapper uses the shell date millisecond format
+    # for its trace clock. Keep the product-resolved MD5/toolchain bin ahead
+    # of the system bin because its companion date implementation returns
+    # millisecond precision for that format; GNU date treats ``%3N`` as a
+    # minimum-width nanosecond field and emits a non-13-digit value.
+    path_order = ("Python", "Rscript", "Java", "Nextflow", "MD5", "GNU-wget")
     for name in path_order:
         capability = capabilities.get(name)
         if capability is None:
@@ -364,10 +369,6 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
     # choice is applied after inherited NXF_* variables have been removed and
     # after the explicitly allowed host cache/version values are restored.
     environment["NXF_SYNTAX_PARSER"] = NEXTFLOW_SYNTAX_PARSER
-    # Nextflow 25.10.7 emits task wrappers that read NXF_DEBUG while running
-    # with ``set -u``. Keep the product-owned default explicit after clearing
-    # inherited NXF_* state so those wrappers remain executable.
-    environment["NXF_DEBUG"] = "0"
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     resolved = {name: str(capability.executable) for name, capability in capabilities.items()}
     return environment, {

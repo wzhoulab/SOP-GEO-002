@@ -48,7 +48,6 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r2-python-") as temporary:
     assert launcher.stat().st_nlink == 1
     assert environment["PATH"].split(os.pathsep)[0] == str(root / "bin")
     assert environment["NXF_SYNTAX_PARSER"] == "v1"
-    assert environment["NXF_DEBUG"] == "0"
     assert "NXF_INHERITED_TEST" not in environment
     assert metadata["product_python_launcher"] == str(launcher)
     assert metadata["product_python_target"] == str(target)

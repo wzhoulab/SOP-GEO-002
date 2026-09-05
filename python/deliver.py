@@ -458,8 +458,6 @@ shifter.enabled = false
 charliecloud.enabled = false
 
 process {
-    env.NXF_DEBUG = '0'
-    beforeScript = 'export NXF_DEBUG=0'
     maxRetries = 0
     withLabel: 'error_retry' {
         errorStrategy = 'finish'

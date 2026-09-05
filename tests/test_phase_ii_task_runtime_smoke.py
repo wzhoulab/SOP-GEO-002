@@ -50,7 +50,6 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-preflight-") as temporary:
     assert "NXF_CONDA_CACHEDIR" not in environment
     assert metadata["removed_environment"]
     assert environment["NXF_SYNTAX_PARSER"] == "v1"
-    assert environment["NXF_DEBUG"] == "0"
     assert metadata["nextflow_syntax_parser"] == "v1"
     assert metadata["nextflow_syntax_parser_authority"] == "product"
     assert metadata["nextflow_syntax_parser_reason"] == "fetchngs 1.12.0 compatibility"
@@ -90,8 +89,6 @@ assert "params.download_method = 'ftp'" in override
 assert "conda.enabled = false" in override
 assert "docker.enabled = false" in override
 assert "maxRetries = 0" in override
-assert "env.NXF_DEBUG = '0'" in override
-assert "beforeScript = 'export NXF_DEBUG=0'" in override
 controller_source = (ROOT / "python/deliver.py").read_text()
 assert '"-profile"' not in controller_source
 assert "profile conda" not in controller_source.lower()
