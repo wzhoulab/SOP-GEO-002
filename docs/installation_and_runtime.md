@@ -1,22 +1,25 @@
 # Installation and runtime
 
-SOP-GEO-002 v1.2.0 is prepared as one platform-independent candidate archive
-and sidecar:
+SOP-GEO-002 v1.2.0 is formally released as one platform-independent archive
+and matching sidecar:
 
 ```text
 SOP-GEO-002-v1.2.0.tar.gz
 SOP-GEO-002-v1.2.0.tar.gz.sha256
 ```
 
-The two files must come from the same candidate build. Stage 3 must authorize
-formal publication separately. Do not use GitHub's automatically generated
-Source archive. Verify the archive from its containing directory with
+The two files must come from the same formal GitHub Release:
+<https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.2.0>. Do not use
+GitHub's automatically generated Source archive. Verify the archive from its
+containing directory with
 `sha256sum` on WSL and
 `shasum -a 256` on native macOS. WSL x86_64 and native macOS arm64 (Apple
-Silicon) are the Stage 2 qualification targets; current candidate progress and
-any missing platform evidence are recorded in the validation report. This
-candidate is not technically qualified on both platforms merely because the
-archive is platform-independent.
+Silicon) are the supported platforms. Qualification uses the recorded direct
+and inherited evidence in the validation report: the prior candidate supplied
+the WSL nine-SRR and native macOS selected-GSM deliveries, while the formally
+published archive received focused dependency, installation, and package-
+identity checks. The final archive is not represented as a second full
+two-platform FASTQ delivery merely because it is platform-independent.
 
 ## Host responsibilities
 
@@ -57,8 +60,8 @@ Users do not need to export this variable.
 
 ## Install
 
-For candidate validation, use the matching archive and sidecar. From the
-extracted top-level bundle directory, run:
+For a formal release installation, use the matching archive and sidecar. From
+the extracted top-level bundle directory, run:
 
 ```bash
 ./SOP-GEO-002 --install
@@ -97,7 +100,7 @@ uninstall remain manifest-controlled operations: they do not remove formal
 results under `~/Lab_Project`, shared R libraries, host runtimes, or host
 caches.
 
-The v1.2.0 candidate removes fixed total-count and 10 GiB acquisition gates.
+The v1.2.0 release removes fixed total-count and 10 GiB acquisition gates.
 It still admits a run only when its exact metadata,
 direct-FTP expected artifacts, checksums, no-clobber rules, and conservative
 free-space estimate pass. The estimate is a conservative admission condition,
@@ -105,7 +108,7 @@ not a peak-use or full-run capacity guarantee.
 
 ## Runtime checklist and BENEDICT template
 
-The candidate carries the authoritative runtime checklist in
+The release carries the authoritative runtime checklist in
 `config/product_dependencies.tsv`. The reusable BENEDICT structure has four
 columns: `component`, `command`, `min_version`, and `notes`. `component` is a
 unique stable dependency key; `command` is the bare command entry point,
@@ -122,7 +125,9 @@ does not record bundle identities or fixed workflow parameters. Those remain in
 `config/fetchngs_provenance.tsv`, the existing route override, and the current
 controller expectations; the fixed `host` profile and `ftp` download method
 remain unchanged. SOPHIA may later extract this format for checking or
-installation; this candidate does not create or modify SOPHIA.
+installation; this release does not create or modify SOPHIA. SOPHIA may later
+use these records, but no runtime package-management interface or automatic
+runtime upgrade is implemented here.
 
 The Python lower bound is `3.11`. Its notes retain the required standard-
 library epoch-millisecond probe; the Nextflow notes also record the frozen

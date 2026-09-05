@@ -1,14 +1,15 @@
-# SOP-GEO-002 v1.2.0 candidate architecture decisions
+# SOP-GEO-002 v1.2.0 architecture decisions
 
-This document records the implementation decisions for the v1.2.0 candidate
-and its inherited v1.1 bundle/runtime migration. The v1.0 scientific, identity, expected-artifact,
-reconciliation, completeness, publication, and no-clobber contracts remain
+This document records the implementation decisions for the formally released
+v1.2.0 product and its inherited v1.1 bundle/runtime migration. The v1.0
+scientific, identity, expected-artifact, reconciliation, completeness,
+publication, and no-clobber contracts remain
 authoritative. Formal v1.0.0 is the historical release baseline, and v1.1.0
 is the prior product baseline.
 
 ## Product identity
 
-There is one platform-independent candidate archive, named
+There is one platform-independent formal release archive, named
 `SOP-GEO-002-v1.2.0.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
 portable bundle platform and a deterministic content identity. Build metadata
 does not contain wall-clock timestamps, so WSL x86_64 and native macOS arm64
@@ -36,16 +37,20 @@ User data and shared libraries are never lifecycle targets.
 
 ## Fetchngs projection
 
-The runtime projection is upstream nf-core/fetchngs 1.12.0 at commit
+The runtime projection is based on upstream nf-core/fetchngs 1.12.0 at commit
 `8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`, with the upstream MIT license and
 source/archive checksum recorded in `config/fetchngs_provenance.tsv`. The
-projection includes only files required to load the original workflow and
-excludes the upstream Git repository, CI, development tests, documentation,
-and visual assets. The stage-one development revision makes one bounded local
-compatibility change in bin/sra_ids_to_runinfo.py: it uses
-email.message header parameters instead of the removed cgi parser for
-response charset selection. The upstream release, commit, archive checksum,
-license, route, and workflow graph remain unchanged.
+controlled local projection includes only files required to load the workflow
+and excludes the upstream Git repository, CI, development tests, documentation,
+and visual assets. It also contains one bounded v1.2.0 compatibility change in
+`bin/sra_ids_to_runinfo.py`: it uses `email.message` header parameters instead
+of the removed `cgi` parser for response charset selection. The resulting
+local projection is identified by the recorded inventory and projection hash
+`537ac1ffe9c692cb28d079e1a0835b7cbf2dbc9e20b8515c70f93f3a59332bed`.
+The upstream release identity and license remain recorded, while the fixed
+workflow graph, direct-FTP route boundary, and validated behavior remain
+unchanged; this is not a claim that every local projection byte equals the
+upstream archive.
 
 GEO-002 supplies its own `config/nextflow_override.config` and fixed command
 arguments. Formal acquisition passes `--download_method ftp`, uses the local
@@ -56,7 +61,8 @@ before and after execution. Missing FTP facts are withheld before execution;
 they are never sent to sra-tools.
 
 The upstream graph still contains alternate Aspera and sra-tools definitions
-because the original projection is retained unchanged. They are unreachable
+because the controlled projection retains the upstream graph, including these
+alternate definitions. They are unreachable
 from the GEO-002 formal command boundary: no user route/profile is accepted,
 the route is fixed to FTP, the input gate requires direct FTP facts, and the
 output gate rejects any non-FTP or unexpected object. This reachability is
@@ -67,7 +73,7 @@ tested statically, negatively, and with a real approved-route probe.
 Preflight is capability-based. It resolves the actual executable or R library
 path, runs the smallest version/import/API probe for that capability, records
 the observation, and reports a specific remediation when unavailable. The
-qualification host versions are evidence only; they are not v1.1 permanent
+qualification host versions are evidence only; they are not permanent product
 pins. User `CONDA_*`, route-changing `NXF_*`, and library-selection state are
 removed before execution. An explicitly supplied existing host `NXF_HOME` may
 be retained. A host launcher may receive an explicit

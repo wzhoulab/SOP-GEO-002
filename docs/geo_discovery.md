@@ -1,6 +1,6 @@
 # GEO metadata discovery
 
-The v1.2.0 candidate uses one GEO family SOFT acquisition with `GSEMatrix = FALSE` and establishes the complete GSE → GSM roster before identity resolution or selection. The current launcher is:
+The v1.2.0 release uses one GEO family SOFT acquisition with `GSEMatrix = FALSE` and establishes the complete GSE → GSM roster before identity resolution or selection. The current launcher is:
 
 ```bash
 SOP-GEO-002 GSE148465
