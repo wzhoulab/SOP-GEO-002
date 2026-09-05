@@ -49,7 +49,9 @@ enter the expected or published set.
 ## Runtime boundaries
 
 R, Python, Java, Nextflow, GNU wget, and an MD5 utility are resolved from the
-host and probed before the fetchngs command. A supplied `NXF_HOME` must be an
+host and probed before the fetchngs command. The frozen Nextflow task wrapper
+also requires a host `date` command whose `date +%s%3N` output is a 13-digit
+millisecond value. A supplied `NXF_HOME` must be an
 existing host cache; the product does not select or create one. In the final
 workflow child environment, inherited `NXF_*` variables are removed and
 GEO-002 sets `NXF_SYNTAX_PARSER=v1` for fetchngs 1.12.0. The product-owned

@@ -96,7 +96,6 @@ assert "PYTHON_EPOCH_MILLISECONDS_PROBE_FAILED" in controller_source
 assert "Date" not in preflight.CAPABILITIES
 assert "Date" not in preflight.REQUIRED_CAPABILITIES
 assert "date +" not in (ROOT / "python/runtime_preflight.py").read_text()
-assert "date +" not in (ROOT / "config/product_dependencies.tsv").read_text()
 assert "GNU-wget" in preflight.REQUIRED_CAPABILITIES
 assert "Java" in preflight.REQUIRED_CAPABILITIES
 assert 'shutil.which("md5sum") or shutil.which("md5")' not in (ROOT / "python/runtime_preflight.py").read_text()
@@ -109,6 +108,12 @@ assert list(csv.DictReader((ROOT / "config/product_dependencies.tsv").open(encod
 dependency_by_component = {row["component"]: row for row in dependency_rows}
 assert dependency_by_component["Python"]["min_version"] == "3.11"
 assert dependency_by_component["Python-epoch-milliseconds"]["min_version"] == "3.11"
+assert dependency_by_component["date"]["min_version"] == ""
+assert dependency_by_component["date"]["capability"] == "date"
+assert "date +%s%3N" in dependency_by_component["date"]["probe"]
+installation_runtime = (ROOT / "docs/installation_and_runtime.md").read_text()
+assert "date +%s%3N" in installation_runtime
+assert "GNU `date` and coreutils are not required" not in installation_runtime
 assert dependency_by_component["R"]["min_version"] == "4.1"
 assert dependency_by_component["Java"]["min_version"] == "17"
 assert dependency_by_component["Nextflow"]["min_version"] == "25.10.7"

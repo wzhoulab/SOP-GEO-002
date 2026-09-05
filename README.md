@@ -24,7 +24,9 @@ add, remove, or reinterpret those SRRs.
 The only download route is ENA direct `.fastq.gz` over FTP through the bundled
 fetchngs 1.12.0 projection. SRA conversion, Aspera, supplementary-file
 fallback, and other routes are not available. The host provides R, Python
-`>=3.11`, Java, Nextflow, GNU wget, MD5, and the required R packages; the
+`>=3.11`, Java, Nextflow, GNU wget, MD5, a `date` command compatible with the
+frozen Nextflow task wrapper's `date +%s%3N` output, and the required R
+packages; the
 bundle does not contain or install those runtimes. Python 3.9 and 3.10 are
 outside this revision's support range, and the product does not change the
 host's global interpreter.

@@ -21,8 +21,9 @@ The bundle owns GEO-002 source, launchers, lifecycle code, declared
 configuration, the controlled fetchngs projection, MIT license, provenance,
 inventory, checksums, and release documents. Source-repository fixtures remain
 outside the release payload. The host owns operating-system
-tools, R, Python, Java, Nextflow, GNU wget, MD5, R libraries, and any existing
-host cache. A host package manager such as Conda is not a GEO-002 dependency:
+tools, R, Python, Java, Nextflow, GNU wget, MD5, a `date` command compatible
+with the frozen Nextflow task wrapper's `date +%s%3N` output, R libraries, and
+any existing host cache. A host package manager such as Conda is not a GEO-002 dependency:
 the formal workflow never invokes it or creates an environment. GEO-002 does
 not install, upgrade, or remove host capabilities or caches.
 

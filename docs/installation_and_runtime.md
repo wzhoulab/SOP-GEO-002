@@ -21,15 +21,22 @@ archive is platform-independent.
 ## Host responsibilities
 
 The host provides and owns the operating system, Python `>=3.11`, R/Rscript,
-Java, Nextflow, GNU wget, a `md5sum` executable supporting `md5sum -c`, host R libraries, and any existing host
+Java, Nextflow, GNU wget, a `md5sum` executable supporting `md5sum -c`, a
+`date` command compatible with the frozen Nextflow task wrapper's
+`date +%s%3N` millisecond output, host R libraries, and any existing host
 caches. GEO-002 does not install, upgrade, or remove host runtimes, host
 package managers, caches, or shared R libraries. It does not ship a runtime
 binary, Conda environment, Nextflow cache, or GNU coreutils.
 
 Preflight resolves the actual executable or R library path, runs a minimal
 capability probe, records the observed version, and gives an actionable error
-when a required capability is missing. Python's standard library supplies UTC
-epoch milliseconds; GNU `date` and coreutils are not required.
+when a required capability is missing. Python's standard library supplies
+GEO-002's UTC epoch milliseconds. The frozen Nextflow task wrapper separately
+requires a host `date` implementation whose `date +%s%3N` result is a
+13-digit millisecond value. GNU coreutils 9.11 is the implementation observed
+on the WSL and native macOS qualification hosts; this does not claim that
+other compatible implementations have been qualified, and GEO-002 does not
+install `date` or coreutils.
 The supported Python policy is a numeric minimum of `3.11` with no maximum
 version gate or tested-minor whitelist. Python 3.9 and 3.10 users must choose a
 supported host interpreter themselves; GEO-002 does not install or switch one.
