@@ -634,7 +634,7 @@ def validate_metadata_authorization(ctx):
     facts=expected_file_facts(pre/"samplesheet/samplesheet.csv")
     # The metadata gate is also the route gate: every approved artifact must
     # carry an ENA FTP fact before it can authorize the full acquisition.
-    if any(not str(row.get("remote_path", row.get("url", ""))).startswith("ftp://")
+    if any(not str(row.get("remote_path", row.get("url", ""))).lower().startswith(("ftp://", "ftp."))
            or str(row.get("acquisition_route", "DIRECT_FASTQ_FTP")) != "DIRECT_FASTQ_FTP"
            for row in facts):
         raise ReviewStop(["APPROVED_ROUTE_NOT_DIRECT_FTP"])

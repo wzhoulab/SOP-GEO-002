@@ -360,13 +360,13 @@ with tempfile.TemporaryDirectory() as temporary:
         approved={"srrs": approved_srrs, "sha256": approved_hash, "bytes": approved_bytes},
     )
     facts = [
-        {"srr": srr, "basename": f"{srr}.fastq.gz", "remote_path": f"ftp://host/{srr}.fastq.gz",
-         "url": f"ftp://host/{srr}.fastq.gz", "acquisition_route": "DIRECT_FASTQ_FTP",
+        {"srr": srr, "basename": f"{srr}.fastq.gz", "remote_path": f"ftp.sra.ebi.ac.uk/vol1/{srr}.fastq.gz",
+         "url": f"ftp.sra.ebi.ac.uk/vol1/{srr}.fastq.gz", "acquisition_route": "DIRECT_FASTQ_FTP",
          "expected_bytes": 1, "library_layout": "SINGLE", "mate": "SINGLE"}
         for srr in approved_srrs
     ] + [
-        {"srr": srr, "basename": f"{srr}_2.fastq.gz", "remote_path": f"ftp://host/{srr}_2.fastq.gz",
-         "url": f"ftp://host/{srr}_2.fastq.gz", "acquisition_route": "DIRECT_FASTQ_FTP",
+        {"srr": srr, "basename": f"{srr}_2.fastq.gz", "remote_path": f"ftp.sra.ebi.ac.uk/vol1/{srr}_2.fastq.gz",
+         "url": f"ftp.sra.ebi.ac.uk/vol1/{srr}_2.fastq.gz", "acquisition_route": "DIRECT_FASTQ_FTP",
          "expected_bytes": 1, "library_layout": "SINGLE", "mate": "SINGLE"}
         for srr in approved_srrs
     ]
