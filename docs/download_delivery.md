@@ -1,7 +1,8 @@
 # Download and delivery boundary
 
-The v1.1.0 delivery contract is the v1.0.0 contract. This document only records
-the runtime implementation used to preserve it.
+The v1.2.0 candidate preserves the v1.0.0 scientific and delivery contract.
+This document records the runtime implementation and Stage 1 compatibility
+changes used to preserve it.
 
 ## Sources and route
 
@@ -24,6 +25,12 @@ user profile or public argument to replace the fixed route, and rejects input
 without direct FTP facts. Static route checks and negative tests verify that
 the alternate branches are unreachable at the GEO-002 boundary.
 
+The current v1.2.0 candidate does not impose a fixed total
+approved-SRR count, expected-FASTQ count, or expected-byte ceiling. The complete
+logical approved set remains the execution authority; additive runs submit only
+the existing exact delta, and recovery retains the existing checkpoint,
+identity, retry, and resource gates.
+
 ## Attempts and records
 
 The controller retains its existing bounded three-attempt contract. Nextflow
@@ -42,7 +49,9 @@ enter the expected or published set.
 ## Runtime boundaries
 
 R, Python, Java, Nextflow, GNU wget, and an MD5 utility are resolved from the
-host and probed before the fetchngs command. A supplied `NXF_HOME` must be an
+host and probed before the fetchngs command. The frozen Nextflow task wrapper
+also requires a host `date` command whose `date +%s%3N` output is a 13-digit
+millisecond value. A supplied `NXF_HOME` must be an
 existing host cache; the product does not select or create one. In the final
 workflow child environment, inherited `NXF_*` variables are removed and
 GEO-002 sets `NXF_SYNTAX_PARSER=v1` for fetchngs 1.12.0. The product-owned
@@ -51,3 +60,8 @@ Nextflow work, logs, and reports are occurrence-local execution evidence; they
 are not bundle contents or formal result paths. The product does not create
 Conda environments, install/remove host runtimes, change shared R packages
 outside the explicit maintenance operation, or touch user data.
+
+For a first acquisition, the retained conservative free-space admission
+condition is `3 × expected_fastq_bytes + metadata_runtime_footprint`; recovery
+uses `3 × expected_fastq_bytes`. Missing or invalid expected bytes fail closed
+and are not treated as zero or unlimited capacity.

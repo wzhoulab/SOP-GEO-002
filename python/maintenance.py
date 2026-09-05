@@ -15,7 +15,9 @@ import tarfile
 import urllib.error
 import urllib.request
 
-from runtime_preflight import FETCHNGS_COMMIT, FETCHNGS_VERSION, sha256_file, validate_projection
+from runtime_preflight import FETCHNGS_COMMIT, FETCHNGS_VERSION, require_supported_python, sha256_file, validate_projection
+
+require_supported_python()
 
 
 REPOSITORY = "nf-core/fetchngs"

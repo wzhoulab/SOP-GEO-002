@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 
-PRODUCT_VERSION="1.1.0"
+PRODUCT_VERSION="1.2.0"
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 
 usage() {
@@ -18,19 +18,19 @@ Routine usage:
   SOP-GEO-002 GSE<number> --doctor
 
 Lifecycle:
-  SOP-GEO-002 --install
-  SOP-GEO-002 --upgrade
-  SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
-  SOP-GEO-002 --maintain
-  SOP-GEO-002 --uninstall
+  ./SOP-GEO-002 --install
+  $HOME/.local/bin/SOP-GEO-002 --upgrade
+  $HOME/.local/bin/SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
+  $HOME/.local/bin/SOP-GEO-002 --maintain
+  $HOME/.local/bin/SOP-GEO-002 --uninstall
 
-Upgrade archives are read only from the current directory by default.
---from requires one absolute archive path. R, Python, Java, Nextflow, GNU
-wget, and checksum tools are host capabilities; Python supplies portable epoch
-milliseconds and this product does not
-install or upgrade them. --maintain performs the explicitly authorized
-package, projection, and capability checks. User data remain under
-~/Lab_Project and are never removed by uninstall.
+The extracted bundle root supports installation only. After installation,
+use the managed command under $HOME/.local/bin for upgrade, maintenance, and
+uninstall. Upgrade archives are read only from the current directory by
+default; --from requires one absolute archive path. R, Python, Java,
+Nextflow, GNU wget, and checksum tools are host capabilities; Python supplies
+portable epoch milliseconds and this product does not install or upgrade
+them. User data remain under ~/Lab_Project and are never removed by uninstall.
 EOF
 }
 
@@ -49,20 +49,29 @@ if [ -z "$python3" ] || [ ! -x "$python3" ]; then
   exit 2
 fi
 
+# The bundle lifecycle imports its payload before validating the manifest.
+# Keep a clean extraction clean when the caller did not set a bytecode policy.
+export PYTHONDONTWRITEBYTECODE=1
+
 case "${1-}" in
   --install)
     shift
     [ "$#" -eq 0 ] || { echo "SOP-GEO-002: --install accepts no extra arguments" >&2; exit 2; }
+    if [ -f "$SCRIPT_DIR/lifecycle.py" ]; then
+      exec "$python3" "$SCRIPT_DIR/lifecycle.py" --bundle-root "$SCRIPT_DIR" --install
+    fi
     exec "$python3" "$SCRIPT_DIR/python/product_lifecycle.py" --bundle-root "$SCRIPT_DIR" --install
     ;;
   --upgrade)
     shift
-    exec "$python3" "$SCRIPT_DIR/python/product_lifecycle.py" --upgrade "$@"
+    echo "SOP-GEO-002: bundle root supports --install only; use the installed command at \$HOME/.local/bin/SOP-GEO-002 --upgrade" >&2
+    exit 2
     ;;
   --maintain)
     shift
     [ "$#" -eq 0 ] || { echo "SOP-GEO-002: --maintain accepts no extra arguments" >&2; exit 2; }
-    exec "$python3" "$SCRIPT_DIR/python/product_lifecycle.py" --maintain
+    echo "SOP-GEO-002: bundle root supports --install only; use the installed command at \$HOME/.local/bin/SOP-GEO-002 --maintain" >&2
+    exit 2
     ;;
   *)
     echo "SOP-GEO-002: this bundle is an installer; run --install, or use the installed command" >&2

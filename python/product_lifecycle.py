@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable, transactional lifecycle for SOP-GEO-002 v1.1.
+"""Portable, transactional lifecycle for SOP-GEO-002 v1.2.
 
 The product bundle owns product code, the controlled fetchngs projection, and
 its records. R, Python, Java, Nextflow, wget, and checksum utilities are host
@@ -29,7 +29,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def _bootstrap_runtime_preflight() -> None:
@@ -82,7 +82,9 @@ def _bootstrap_runtime_preflight() -> None:
 
 
 _bootstrap_runtime_preflight()
-from runtime_preflight import portable_epoch_millis
+from runtime_preflight import portable_epoch_millis, require_supported_python
+
+require_supported_python()
 
 
 PRODUCT = "SOP-GEO-002"
@@ -296,7 +298,7 @@ def validate_bundle(bundle_root: pathlib.Path) -> dict:
 def _payload_files(source_root: pathlib.Path) -> list[tuple[pathlib.Path, pathlib.PurePosixPath]]:
     version = (source_root / "VERSION").read_text(encoding="utf-8").strip()
     pairs = []
-    for relative in ("VERSION", "README.md", "SOP-GEO-002", f"SOP_GEO_002_v{version}.R", "scripts/build_release_bundle.sh"):
+    for relative in ("VERSION", "README.md", f"SOP_GEO_002_v{version}.R", "scripts/build_release_bundle.sh"):
         pairs.append((source_root / relative, pathlib.PurePosixPath(relative)))
     for source in sorted((source_root / "R").glob("*.R")):
         pairs.append((source, source.relative_to(source_root)))
@@ -324,6 +326,7 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str) 
     release.mkdir(parents=True)
     for source, relative in _payload_files(source_root):
         _copy_regular(source, release / relative)
+    _copy_regular(source_root / "SOP-GEO-002", stage / "SOP-GEO-002")
     _copy_regular(source_root / "bin" / "SOP-GEO-002", stage / "bin" / "SOP-GEO-002")
     _copy_regular(source_root / "python" / "product_lifecycle.py", stage / "lifecycle.py")
     _copy_regular(source_root / "uninstall.sh", stage / "uninstall.sh")
@@ -341,7 +344,7 @@ def _inventory_lines(members: list[dict]) -> str:
 
 
 def build_bundle(source_root: pathlib.Path, output: pathlib.Path, **_ignored) -> pathlib.Path:
-    """Build the one deterministic, platform-independent v1.1 archive."""
+    """Build the one deterministic, platform-independent v1.2 archive."""
     source_root = pathlib.Path(source_root).resolve()
     output = pathlib.Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)

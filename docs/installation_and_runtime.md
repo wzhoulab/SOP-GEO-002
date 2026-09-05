@@ -1,31 +1,45 @@
 # Installation and runtime
 
-SOP-GEO-002 v1.1.0 is distributed as one platform-independent archive and
-sidecar:
+SOP-GEO-002 v1.2.0 is prepared as one platform-independent candidate archive
+and sidecar:
 
 ```text
-SOP-GEO-002-v1.1.0.tar.gz
-SOP-GEO-002-v1.1.0.tar.gz.sha256
+SOP-GEO-002-v1.2.0.tar.gz
+SOP-GEO-002-v1.2.0.tar.gz.sha256
 ```
 
-The two files must come from the same official GitHub Release. Do not use
-GitHub's automatically generated Source archive. Verify the archive from its
-containing directory with `sha256sum` on WSL and
-`shasum -a 256` on native macOS. The supported and technically qualified
-platforms are `WSL x86_64` and `native macOS arm64 (Apple Silicon)`.
+The two files must come from the same candidate build. Stage 3 must authorize
+formal publication separately. Do not use GitHub's automatically generated
+Source archive. Verify the archive from its containing directory with
+`sha256sum` on WSL and
+`shasum -a 256` on native macOS. WSL x86_64 and native macOS arm64 (Apple
+Silicon) are the Stage 2 qualification targets; current candidate progress and
+any missing platform evidence are recorded in the validation report. This
+candidate is not technically qualified on both platforms merely because the
+archive is platform-independent.
 
 ## Host responsibilities
 
-The host provides and owns the operating system, Python 3, R/Rscript, Java,
-Nextflow, GNU wget, an MD5 utility, host R libraries, and any existing host
+The host provides and owns the operating system, Python `>=3.11`, R/Rscript,
+Java, Nextflow, GNU wget, a `md5sum` executable supporting `md5sum -c`, a
+`date` command compatible with the frozen Nextflow task wrapper's
+`date +%s%3N` millisecond output, host R libraries, and any existing host
 caches. GEO-002 does not install, upgrade, or remove host runtimes, host
 package managers, caches, or shared R libraries. It does not ship a runtime
 binary, Conda environment, Nextflow cache, or GNU coreutils.
 
 Preflight resolves the actual executable or R library path, runs a minimal
 capability probe, records the observed version, and gives an actionable error
-when a required capability is missing. Python's standard library supplies UTC
-epoch milliseconds; GNU `date` and coreutils are not required.
+when a required capability is missing. Python's standard library supplies
+GEO-002's UTC epoch milliseconds. The frozen Nextflow task wrapper separately
+requires a host `date` implementation whose `date +%s%3N` result is a
+13-digit millisecond value. GNU coreutils 9.11 is the implementation observed
+on the WSL and native macOS qualification hosts; this does not claim that
+other compatible implementations have been qualified, and GEO-002 does not
+install `date` or coreutils.
+The supported Python policy is a numeric minimum of `3.11` with no maximum
+version gate or tested-minor whitelist. Python 3.9 and 3.10 users must choose a
+supported host interpreter themselves; GEO-002 does not install or switch one.
 
 The declared R packages are managed in the active host R library under the
 existing compatibility policy. Formal execution may install missing declared
@@ -43,8 +57,8 @@ Users do not need to export this variable.
 
 ## Install
 
-Download both canonical assets manually from the same official release. From
-the extracted `release/1.1.0` directory, run:
+For candidate validation, use the matching archive and sidecar. From the
+extracted top-level bundle directory, run:
 
 ```bash
 ./SOP-GEO-002 --install
@@ -82,3 +96,45 @@ current directory according to the existing lifecycle contract. Upgrade and
 uninstall remain manifest-controlled operations: they do not remove formal
 results under `~/Lab_Project`, shared R libraries, host runtimes, or host
 caches.
+
+The v1.2.0 candidate removes fixed total-count and 10 GiB acquisition gates.
+It still admits a run only when its exact metadata,
+direct-FTP expected artifacts, checksums, no-clobber rules, and conservative
+free-space estimate pass. The estimate is a conservative admission condition,
+not a peak-use or full-run capacity guarantee.
+
+## Runtime checklist and BENEDICT template
+
+The candidate carries the authoritative runtime checklist in
+`config/product_dependencies.tsv`. The reusable BENEDICT structure has four
+columns: `component`, `command`, `min_version`, and `notes`. `component` is a
+unique stable dependency key; `command` is the bare command entry point,
+without arguments or shell expressions; `min_version` is the SOP's numeric
+minimum support policy; and `notes` records additional functional requirements
+or usage context for people and future tooling. Notes are not executable rule
+language.
+
+All rows in this table are required host-provided capabilities. An empty
+`min_version` means that the capability remains required but no numeric lower
+bound is declared; it does not mean that the dependency is optional. Values do
+not express a maximum, version range, or tested-version whitelist. The table
+does not record bundle identities or fixed workflow parameters. Those remain in
+`config/fetchngs_provenance.tsv`, the existing route override, and the current
+controller expectations; the fixed `host` profile and `ftp` download method
+remain unchanged. SOPHIA may later extract this format for checking or
+installation; this candidate does not create or modify SOPHIA.
+
+The Python lower bound is `3.11`. Its notes retain the required standard-
+library epoch-millisecond probe; the Nextflow notes also record the frozen
+task wrapper's host `date +%s%3N` requirement, whose output must be a 13-digit
+millisecond value. The current recorded support lines are R `>=4.1` for the
+direct GEOquery dependency, Java `>=17`, Nextflow `>=25.10.7`, and GNU Wget
+`>=1.20.1`. The Nextflow product line is a conservative GEO-002 support
+policy; the vendor configuration declares an upstream syntax floor of
+`>=23.04.0`, which is not a promise that every intermediate release is
+qualified. Python `3.11` is the product policy and is not claimed as a floor
+introduced by the epoch API. The current test versions are recorded in the
+Stage 2 validation report. MD5 has no numeric lower bound, but the actual
+`md5sum -c` capability is required. R package requirements remain in
+`config/r_dependencies.tsv`; they are not duplicated in the top-level
+checklist.

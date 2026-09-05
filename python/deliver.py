@@ -8,6 +8,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+from runtime_preflight import (REQUIRED_CAPABILITIES, PreflightError, _probe_environment,
+                               controlled_environment, probe_r_packages, resolve_capabilities,
+                               probe_fetchngs_config, require_supported_python, validate_projection)
+
+require_supported_python()
+
 from delivery_core import (RECONCILIATION_FIELDS, SCHEMA, GateError, artifact_reconciliation_rows,
                            canonical_project_files, complete_delivered_srrs, expected_file_facts, expansion_gate,
                            parse_resolved_sets, read_expected_artifacts, reconcile_files,
@@ -21,13 +27,11 @@ from snapshot_lifecycle import (SNAPSHOT_COMPARISON_FIELDS, SNAPSHOT_IDENTITY_FI
                                 requalify_inherited_artifacts, select_prior_head, snapshot_identity_row,
                                 utc_now as lifecycle_utc, write_snapshot_comparison, write_snapshot_identity,
                                 validate_recovery_manifest, select_resumable_candidate)
-from runtime_preflight import (REQUIRED_CAPABILITIES, PreflightError, _probe_environment,
-                               controlled_environment, probe_r_packages, resolve_capabilities,
-                               probe_fetchngs_config, validate_projection)
 
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
 WORKFLOW_SCHEMA = "0.6.0-dev"
+DEPENDENCY_FIELDS = ("component", "command", "min_version", "notes")
 
 
 def _dependency_manifest_path(root=None):
@@ -64,21 +68,28 @@ def _wget_version_is_compatible(version, constraint):
 
 
 def load_dependency_records(root=None):
-    """Load the portable bundle's capability and provenance declarations."""
+    """Load the four-column host runtime checklist."""
     path = _dependency_manifest_path(root)
     if not path.is_file():
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_MISSING")
     with path.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle, delimiter="\t"))
+        reader = csv.DictReader(handle, delimiter="\t")
+        if tuple(reader.fieldnames or ()) != DEPENDENCY_FIELDS:
+            raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_SCHEMA_INVALID")
+        rows = list(reader)
+    for row in rows:
+        if any(row.get(field) is None for field in DEPENDENCY_FIELDS):
+            raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_ROW_INVALID")
+        if not row.get("component") or not row.get("command") or any(character.isspace() for character in row["command"]):
+            raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_ROW_INVALID")
     if len({row.get("component", "") for row in rows}) != len(rows):
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_DUPLICATE_COMPONENT")
     return rows
 
 
 def load_dependency_expectations(root=None):
-    """Return only frozen product parameters; host runtime versions are dynamic."""
-    rows = load_dependency_records(root)
-    values = {row.get("component", ""): row.get("capability", "") for row in rows}
+    """Return frozen route/projection parameters; host runtime versions are dynamic."""
+    load_dependency_records(root)
     provenance_path = pathlib.Path(root or pathlib.Path(__file__).resolve().parents[1]) / "config" / "fetchngs_provenance.tsv"
     if not provenance_path.is_file() and pathlib.Path(root or "").joinpath("config").is_dir():
         provenance_path = pathlib.Path(root) / "config" / "fetchngs_provenance.tsv"
@@ -90,8 +101,8 @@ def load_dependency_expectations(root=None):
     expected = {
         "fetchngs": provenance.get("upstream_release", ""),
         "fetchngs_commit": provenance.get("upstream_commit", ""),
-        "profile": values.get("workflow-profile", ""),
-        "download_method": values.get("download-method", ""),
+        "profile": "host",
+        "download_method": "ftp",
     }
     if expected != {"fetchngs": "1.12.0", "fetchngs_commit": "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5", "profile": "host", "download_method": "ftp"}:
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_INCOMPLETE")
@@ -99,9 +110,6 @@ def load_dependency_expectations(root=None):
 
 
 EXPECTED = load_dependency_expectations()
-PHASE_II_MAX_SRRS = 8
-PHASE_II_MAX_FASTQS = 16
-PHASE_II_MAX_BYTES = 10 * 1024**3
 PROCEED_HANDOFF_NAME = ".proceed_handoff"
 INVOCATION_OWNERSHIP_MARKER_NAME = ".sop_geo_002_invocation_owner"
 
@@ -188,6 +196,17 @@ def tree_file_bytes(root):
     if not root.is_dir() or root.is_symlink():
         return 0
     return sum(path.stat().st_size for path in root.rglob("*") if path.is_file() and not path.is_symlink())
+
+
+def expected_bytes_value(value):
+    text = "" if value is None else str(value).strip()
+    if not re.fullmatch(r"[0-9]+", text):
+        raise TechnicalFailure(["EXPECTED_ARTIFACT_BYTES_INVALID"])
+    return int(text)
+
+
+def expected_bytes_total(rows):
+    return sum(expected_bytes_value(row.get("expected_bytes")) for row in rows)
 
 
 def write_execution_checksum(path):
@@ -288,7 +307,7 @@ def _workflow_record(ctx, top, reasons=()):
         "acquisition_attempts_json": json.dumps(ctx.attempts, sort_keys=True, separators=(",", ":")),
         "attempt_history_json": json.dumps(ctx.attempts, sort_keys=True, separators=(",", ":")),
         "expected_file_count": len(ctx.expected_rows), "delivered_file_count": sum(row.get("state") == "DELIVERED" for row in ctx.audit_file_rows),
-        "expected_bytes": sum(int(item.get("expected_bytes", 0) or 0) for item in ctx.expected_rows),
+        "expected_bytes": expected_bytes_total(ctx.expected_rows),
         "delivered_bytes": sum(int(item.get("actual_bytes", 0) or 0) for item in ctx.audit_file_rows if item.get("state") == "DELIVERED"),
         "preflight_exit_code": ctx.preflight_exit, "download_exit_code": ctx.download_exit,
         "top_level_result": top, "failure_stage": next((name for name, value in ctx.stages.items() if value in {FAILURE, STOPPED}), ""),
@@ -620,14 +639,11 @@ def validate_metadata_authorization(ctx):
     facts=expected_file_facts(pre/"samplesheet/samplesheet.csv")
     # The metadata gate is also the route gate: every approved artifact must
     # carry an ENA FTP fact before it can authorize the full acquisition.
-    if any(not str(row.get("remote_path", row.get("url", ""))).startswith("ftp://")
+    if any(not str(row.get("remote_path", row.get("url", ""))).lower().startswith(("ftp://", "ftp."))
            or str(row.get("acquisition_route", "DIRECT_FASTQ_FTP")) != "DIRECT_FASTQ_FTP"
            for row in facts):
         raise ReviewStop(["APPROVED_ROUTE_NOT_DIRECT_FTP"])
     expected_bytes=sum(row["expected_bytes"] for row in facts)
-    if (len(ctx.approved["srrs"])>PHASE_II_MAX_SRRS or len(facts)>PHASE_II_MAX_FASTQS
-            or expected_bytes>PHASE_II_MAX_BYTES):
-        raise TechnicalFailure(["PHASE_II_DOWNLOAD_BOUNDS_EXCEEDED"])
     try:
         expected_rows, expected_hash = read_expected_artifacts(root, ctx.approved["srrs"])
     except (OSError, GateError) as error:
@@ -741,7 +757,7 @@ def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     workflow.update({"delivery_completeness": complete_row.get("completeness", "NOT_EVALUATED"),
                      "delivered_srr_count": len(complete_srrs), "publication_approved_srr_count": len(publication_srrs),
                      "expected_file_count": len(expected_rows), "delivered_file_count": len(delivered_expected_rows),
-                     "expected_bytes": sum(int(item.get("expected_bytes", 0) or 0) for item in expected_rows),
+                     "expected_bytes": expected_bytes_total(expected_rows),
                      "delivered_bytes": sum(int(item.get("actual_bytes", 0) or 0) for item in delivered_expected_rows),
                      "terminal_record_state": "COMPLETE" if top == SUCCESS else workflow.get("terminal_record_state", "IN_PROGRESS")})
     write_tsv(manifests/"workflow_manifest.tsv",sorted(workflow),[workflow])
@@ -919,7 +935,7 @@ class DeliveryController:
             "expected_artifact_hash": ctx.lifecycle_current.get("expected_artifacts_sha256", ""), "delivery_completeness": prior_completeness,
             "acquisition_attempt_count": 0, "acquisition_attempts_json": "[]", "expected_file_count": len(ctx.lifecycle_current.get("expected_rows", [])),
             "delivered_file_count": len(ctx.lifecycle_current.get("expected_rows", [])) if prior_completeness == "COMPLETE" else 0,
-            "expected_bytes": sum(int(row.get("expected_bytes", 0) or 0) for row in ctx.lifecycle_current.get("expected_rows", [])),
+            "expected_bytes": expected_bytes_total(ctx.lifecycle_current.get("expected_rows", [])),
             "delivered_bytes": 0, "preflight_exit_code": "NOT_RUN", "download_exit_code": "NOT_RUN",
             "top_level_result": SUCCESS, "failure_stage": "", "reason_codes": "MATERIAL_SCOPE_UNCHANGED",
             "candidate_relative_path": ctx.candidate.name, "work_relative_path": ctx.work.name, "formal_relative_path": ctx.formal.name,
@@ -1022,9 +1038,9 @@ class DeliveryController:
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
             runtime_estimate_bytes=tree_file_bytes(ctx.metadata)
             required_free_bytes=3*expected_bytes+runtime_estimate_bytes
-            for component,value in (("safety_limit_bytes",PHASE_II_MAX_BYTES),("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_runtime_footprint_bytes",runtime_estimate_bytes),("preflight_free_bytes",free),("required_free_bytes",required_free_bytes)):
+            for component,value in (("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_runtime_footprint_bytes",runtime_estimate_bytes),("preflight_free_bytes",free),("required_free_bytes",required_free_bytes)):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":str(value),"observed":str(value),"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":str(value)})
-            if expected_bytes>PHASE_II_MAX_BYTES or free<required_free_bytes: raise TechnicalFailure(["DISK_GATE_FAILED"])
+            if free<required_free_bytes: raise TechnicalFailure(["DISK_GATE_FAILED"])
             write_workflow_checkpoint(ctx, "ACQUISITION_PREFLIGHT_PASSED", top=STOPPED)
             result = None; code = 1; run_root = None
             # The production runner writes occurrence-local probe controls
@@ -1284,7 +1300,7 @@ class DeliveryController:
             ctx.last_attempt = row.get("last_attempt", "")
             ctx.lifecycle_rows = read_tsv(manifests / "snapshot_comparison.tsv") if (manifests / "snapshot_comparison.tsv").is_file() else []
             facts = [{"srr": item.get("srr_accession", ""), "basename": item.get("expected_local_basename", ""),
-                      "remote_md5": item.get("source_md5", ""), "expected_bytes": int(item.get("expected_bytes", 0) or 0),
+                      "remote_md5": item.get("source_md5", ""), "expected_bytes": expected_bytes_value(item.get("expected_bytes")),
                       "url": item.get("source_url", ""), "remote_path": item.get("fetchngs_remote_path", "") or item.get("source_url", ""),
                       "remote_basename": item.get("source_basename", ""), "local_basename": item.get("expected_local_basename", ""),
                       "library_layout": item.get("library_layout", ""), "mate": item.get("artifact_role", "")}
@@ -1300,8 +1316,8 @@ class DeliveryController:
                     return FAILURE
                 runner = self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
                 ctx.stages.update({"preflight_state": SUCCESS, "authorization_state": SUCCESS})
-                expected_bytes = sum(int(item.get("expected_bytes", 0) or 0) for item in facts)
-                if expected_bytes > PHASE_II_MAX_BYTES or shutil.disk_usage(paths["work"]).free < 3 * expected_bytes:
+                expected_bytes = expected_bytes_total(facts)
+                if shutil.disk_usage(paths["work"]).free < 3 * expected_bytes:
                     raise TechnicalFailure(["DISK_GATE_FAILED"])
                 if ctx.runtime_root is None: raise TechnicalFailure(["RECOVERY_RUNTIME_ROOT_INVALID"])
                 ctx.runtime_root.mkdir(parents=True, exist_ok=True)

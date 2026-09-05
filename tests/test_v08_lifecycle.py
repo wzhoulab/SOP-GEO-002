@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1.1 portable-bundle lifecycle tests.
+"""v1.2 portable-bundle lifecycle tests.
 
 The filename is retained only to keep the existing offline test entry point;
 the v1.0 platform-toolchain contract is no longer tested.
@@ -41,7 +41,7 @@ class PortableLifecycleTests(unittest.TestCase):
         second_dist = self.temp / "dist-second"
         second = lifecycle.build_bundle(ROOT, second_dist)
         self.assertEqual(lifecycle.sha256_file(self.bundle), lifecycle.sha256_file(second))
-        self.assertEqual(self.bundle.name, "SOP-GEO-002-v1.1.0.tar.gz")
+        self.assertEqual(self.bundle.name, "SOP-GEO-002-v1.2.0.tar.gz")
         self.assertFalse(list(self.dist.glob("*-linux-*.tar.gz")))
         self.assertFalse(list(self.dist.glob("*-darwin-*.tar.gz")))
         with tarfile.open(self.bundle, "r:gz") as archive:
@@ -67,11 +67,49 @@ class PortableLifecycleTests(unittest.TestCase):
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("SOP-GEO-002 1.1.0", result.stdout)
+        self.assertIn("SOP-GEO-002 1.2.0", result.stdout)
         self.assertEqual(lifecycle.uninstall(home), "UNINSTALLED")
         self.assertTrue((shared / "sentinel").is_file())
         self.assertTrue((data / "sentinel").is_file())
         self.assertFalse((home / ".local/share/SOP-GEO-002").exists())
+
+    def test_documented_bundle_root_installer(self):
+        home = self.home("documented-installer")
+        temporary, bundle = lifecycle.extract_archive(self.bundle)
+        self.addCleanup(lambda: shutil.rmtree(temporary, ignore_errors=True))
+        environment = dict(os.environ)
+        for key in ("PYTHONDONTWRITEBYTECODE", "PYTHONPATH", "PYTHONHOME"):
+            environment.pop(key, None)
+        environment["HOME"] = str(home)
+        result = subprocess.run(
+            [str(bundle / "SOP-GEO-002"), "--install"], cwd=bundle,
+            env=environment,
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("INSTALLED", result.stdout)
+        self.assertTrue((home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").is_file())
+        self.assertFalse(list(bundle.rglob("*.pyc")))
+        self.assertFalse(list(bundle.rglob("__pycache__")))
+
+    def test_bundle_root_lifecycle_routes_to_installed_command(self):
+        home = self.home("bundle-root-routes")
+        temporary, bundle = lifecycle.extract_archive(self.bundle)
+        self.addCleanup(lambda: shutil.rmtree(temporary, ignore_errors=True))
+        environment = dict(os.environ)
+        for key in ("PYTHONDONTWRITEBYTECODE", "PYTHONPATH", "PYTHONHOME"):
+            environment.pop(key, None)
+        environment["HOME"] = str(home)
+        for command, detail in (
+            ("--maintain", "installed command at $HOME/.local/bin/SOP-GEO-002 --maintain"),
+            ("--upgrade", "installed command at $HOME/.local/bin/SOP-GEO-002 --upgrade"),
+        ):
+            result = subprocess.run(
+                [str(bundle / "SOP-GEO-002"), command], cwd=bundle, env=environment,
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertIn(detail, result.stdout)
 
     def test_legacy_v10_install_migrates_and_cleans_only_owned_paths(self):
         home = self.home("migration")
@@ -106,7 +144,7 @@ class PortableLifecycleTests(unittest.TestCase):
         self.assertFalse(old_release.exists())
         self.assertFalse(old_toolchain.exists())
         self.assertTrue((home / "Lab_Project/user-data").is_file())
-        self.assertEqual(json.loads(lifecycle._manifest_path(home).read_text())["version"], "1.1.0")
+        self.assertEqual(json.loads(lifecycle._manifest_path(home).read_text())["version"], "1.2.0")
 
     def test_failed_upgrade_restores_current_release(self):
         home = self.home("rollback")
@@ -127,7 +165,7 @@ class PortableLifecycleTests(unittest.TestCase):
             shutil.rmtree(changed_temporary, ignore_errors=True)
         after = json.loads(lifecycle._manifest_path(home).read_text())
         self.assertEqual(after, before)
-        self.assertTrue((home / ".local/share/SOP-GEO-002/releases/1.1.0").is_dir())
+        self.assertTrue((home / ".local/share/SOP-GEO-002/releases/1.2.0").is_dir())
         self.assertFalse(list((home / ".local/share/SOP-GEO-002/releases").glob("*.rollback-*")))
 
     def test_fresh_install_rejects_foreign_product_content(self):

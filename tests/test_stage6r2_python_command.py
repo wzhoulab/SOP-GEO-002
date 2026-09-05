@@ -17,9 +17,10 @@ import runtime_preflight as preflight
 
 
 def capabilities(python: pathlib.Path) -> dict[str, preflight.Capability]:
+    version = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
     return {
         "Rscript": preflight.Capability("Rscript", python, "test", "test"),
-        "Python": preflight.Capability("Python", python, "3.9.6", "Python 3.9.6"),
+        "Python": preflight.Capability("Python", python, version, "Python " + version),
         "Java": preflight.Capability("Java", python, "test", "test"),
         "Nextflow": preflight.Capability("Nextflow", python, "test", "test"),
         "GNU-wget": preflight.Capability("GNU-wget", python, "test", "test"),

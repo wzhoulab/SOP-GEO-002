@@ -22,6 +22,10 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import datetime, timezone
 
+from runtime_preflight import require_supported_python
+
+require_supported_python()
+
 from identity_core import (
     GSM_RE,
     SRR_RE,
