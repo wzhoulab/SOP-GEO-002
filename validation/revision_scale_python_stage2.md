@@ -2,12 +2,13 @@
 
 ## Status
 
-**The WSL/Python 3.11 continuation evidence for Stage 2 is complete, but this
-is not a v1.2.0 formal release.** The final local candidate was installed and
-maintained in an isolated HOME, upgraded from the formal v1.1.0 archive, and
-used through the normal installed command for a real 9-SRR GSE221623 delivery.
-Native macOS arm64 was not available, so no dual-platform qualification is
-claimed. No Stage 3 publication, push, tag, release, or PR was performed.
+**Stage 2 COMPLETE; ready for Stage 3.** WSL/Python 3.11 and native macOS
+arm64 evidence are recorded for the same runtime code and prior candidate.
+The final closure candidate below contains only the directly related runtime
+checklist/documentation correction and was installed and checked in WSL; the
+Mac real-delivery evidence was not mechanically rerun for that static-only
+delta. This is not a v1.2.0 formal release. No Stage 3 publication, push,
+tag, release, or PR was performed.
 
 This report preserves `validation/revision_scale_python_stage1.md` and does
 not rewrite its historical evidence.
@@ -18,12 +19,17 @@ not rewrite its historical evidence.
 - v1.1.0 baseline: `f2da474` (`v1.1.0`)
 - Stage 2 implementation commit: `77eb215423e6a1dc12bbeaef2896b9bc32249d54`
 - Candidate-layout correction commit: `99548bd0c831d134706ac50d95654a1b31ad9f62`
-- Candidate source commit: `99548bd0c831d134706ac50d95654a1b31ad9f62`
+- Historical candidate source commit: `99548bd0c831d134706ac50d95654a1b31ad9f62`
 - Runtime/date-wrapper fix commit: `4fc2492` (controlled PATH puts the
   product-resolved toolchain `date` ahead of `/usr/bin` for Nextflow's frozen
   millisecond trace wrapper)
 - Final ENA FTP route-gate fix commit: `af1b262`
-- Final candidate source HEAD: `af1b262`
+- Checklist/date documentation closure commit:
+  `880ccd940d362a5664dc2de0cb18d523285a602b`
+- Final closure candidate source commit:
+  `880ccd940d362a5664dc2de0cb18d523285a602b`
+- The final report/evidence merge is repository-only and follows that
+  candidate source commit; the final Git HEAD is recorded at handoff.
 - Working tree after the report commit: expected clean; no remote, tag,
   release, or Stage 3 publication was performed.
 
@@ -77,6 +83,71 @@ rebuild was used.
   screening when their real metadata/acquisition prerequisites did not pass;
   they were not used as delivery evidence. No candidate/result was patched.
 
+## Mac handback and WSL closure (2026-09-05)
+
+The native Mac handback was received as
+`validation/macos_stage2_execution_report.md`, copied byte-identically from
+`/home/yangeforever/SOP_GEO_Development/macos_stage2_execution_report.md`.
+The separately named `macos-validation-evidence/` directory described by that
+report was not present in the WSL workspace at closure; no raw record or FASTQ
+was reconstructed from expected values. The following Mac facts are therefore
+the report-level handback record, with that evidence-location limitation kept
+explicit.
+
+- The Mac-tested archive was the prior candidate
+  `ae68b21c55c6921a7e561d652cd5fa7f8ead04f2c43f6b9f04b936799acf15ae`,
+  199,206 bytes, portable identity
+  `8a544e3431c550738e89b20cf85942b291ef06cbab4a1163d49cb511bc9455e1`,
+  source `af1b262`.
+- Native host evidence: macOS 15.7.7, Darwin 24.6.0, arm64, Python 3.14.7,
+  R 4.6.1, GEOquery 2.80.0, Biobase 2.72.0, Java 26.0.2.1, Nextflow
+  26.04.6, GNU Wget 1.25.0, functional `md5sum -c`, and GNU coreutils
+  `date` 9.11. Preflight, clean install, local maintenance health and
+  projection checks passed; the optional upstream maintenance lookup remained
+  `UNAVAILABLE`.
+- The normal installed command delivered the selected scope
+  `GSM6891915 -> SRX18828946 -> SRR22870355`: one `SINGLE` FASTQ,
+  435,383,080 expected/delivered bytes, matching MD5, gzip and reconciliation
+  checks, `SUCCESS`/`COMPLETE`, and five Nextflow tasks with attempt 1.
+  This is limited to that selected GSM and does not claim a nine-SRR or
+  >10 GiB Mac delivery.
+- The Mac route negatives stopped both HTTPS and fasp facts with
+  `APPROVED_ROUTE_NOT_DIRECT_FTP`; the positive bare `ftp.sra.ebi.ac.uk/...`
+  fact passed `DIRECT_FASTQ_FTP`. No Aspera, SRA conversion, supplementary
+  fallback or extra SRR was used.
+
+The WSL 3.11 evidence remains the direct nine-SRR GSE221623 result recorded in
+the continuation section above: nine approved SINGLE SRRs, nine FASTQs,
+4,949,458,084 bytes, all MD5 checks `OK`, `SUCCESS`/`COMPLETE`, and zero
+Nextflow retries.
+
+### Source checks
+
+- `4fc24928a6b94a0dad8811a3f55dc42facc542b8` changes only the controlled PATH
+  order and removes temporary `NXF_DEBUG` settings. It does not edit a task
+  wrapper, trace, or post-run evidence; the actual date is selected from a
+  real host/toolchain directory rather than a hard-coded WSL path or shim.
+- `af1b262808820fee2fe37ceb773eb93d7a11dd41` changes the metadata route gate
+  from only `ftp://` to the canonical `ftp://` or bare `ftp.` prefixes while
+  retaining `DIRECT_FASTQ_FTP`. The surrounding approved exact-set,
+  expected-artifact, source bytes/checksum, layout and completeness gates are
+  unchanged; no alternate acquisition route was introduced.
+- `git diff af1b262..880ccd940d362a5664dc2de0cb18d523285a602b -- python vendor`
+  is empty. The closure commit changes the checklist, documentation and the
+  directly related static smoke assertions only. The new checklist row is
+  `date` with probe `date +%s%3N (13-digit millisecond output)` and an empty
+  `min_version`; it does not claim GNU coreutils as the only possible
+  implementation or invent a numeric floor.
+
+The final closure archive was rebuilt because the checklist/documentation
+payload changed. Its direct WSL checks were: sidecar `OK`, 100 tar members and
+97 release-manifest members, clean isolated `./SOP-GEO-002 --install`,
+installed `--version` identity match, checklist/documentation presence, and
+zero extracted/installed `.pyc` or `.pyo` files. The final archive is not
+claimed to have undergone a second Mac delivery; the Mac runtime and FTP
+results are inherited for the unchanged Python/vendor execution code and are
+explicitly tied above to the prior archive.
+
 ## Implemented Stage 2 changes
 
 - Product-facing version identity is `1.2.0`, including the R entry point,
@@ -86,7 +157,9 @@ rebuild was used.
   appends the sixth `min_version` column. Numeric lower bounds are recorded for
   Python, R, Java, Nextflow, and GNU Wget; MD5 has an intentionally empty
   numeric bound because it is required but has no numeric version floor in this
-  contract. R package requirements remain in `config/r_dependencies.tsv`.
+  contract. The frozen Nextflow task wrapper's `date +%s%3N` capability is
+  recorded with no numeric lower bound. R package requirements remain in
+  `config/r_dependencies.tsv`.
 - `docs/installation_and_runtime.md` documents the checklist and the short
   BENEDICT template: the checklist is a per-SOP runtime input, with host versus
   bundle ownership and no second schema or framework.
@@ -102,6 +175,10 @@ rebuild was used.
   `R (>= 4.1.0)`.
 - Java `>=17` and Nextflow `>=25.10.7` retain the existing workflow/tool
   decisions. GNU Wget `>=1.20.1` is the recorded conservative host-tool floor.
+- The Nextflow task wrapper additionally requires a host `date` command whose
+  `date +%s%3N` output is a 13-digit millisecond value. No numeric minimum is
+  claimed; GNU coreutils 9.11 is only the implementation observed in the WSL
+  and native Mac evidence.
 
 ## Interpreter and platform evidence
 
@@ -115,7 +192,7 @@ rebuild was used.
 | GNU Wget | 1.25.0 | PASS |
 | MD5 | `/usr/bin/md5sum`, functional `md5sum -c` probe | PASS |
 | Platform | Linux 6.18.33.2-microsoft-standard-WSL2, x86_64 | WSL DETECTED |
-| Native Mac arm64 | Not available in this session | NOT_RUN |
+| Native Mac arm64 | macOS 15.7.7, arm64, Python 3.14.7; report-level handback | PASS (limited selected-GSM scope) |
 
 The continuation uses the task-exclusive Python 3.11.16 interpreter and does
 not infer it from the Python 3.14 host evidence.
@@ -127,16 +204,25 @@ validator: release `1.12.0`, commit
 
 ## Candidate package
 
-The historical checkpoint below is retained for continuity; it is superseded
-by the final continuation candidate recorded above. The final candidate was
-built from local tracked commit `af1b262` with the existing builder:
+The prior continuation candidate remains the direct WSL/Mac runtime-tested
+archive and is retained for evidence continuity:
 
-- Final archive: `dist/stage2-candidate-continuation/SOP-GEO-002-v1.2.0.tar.gz`
-- Final size: 199,206 bytes
-- Final archive SHA-256: `ae68b21c55c6921a7e561d652cd5fa7f8ead04f2c43f6b9f04b936799acf15ae`
-- Final sidecar: `dist/stage2-candidate-continuation/SOP-GEO-002-v1.2.0.tar.gz.sha256`
-- Final portable release identity: `8a544e3431c550738e89b20cf85942b291ef06cbab4a1163d49cb511bc9455e1`
-- Final manifest member count: 100
+- Runtime-tested archive: `dist/stage2-candidate-continuation/SOP-GEO-002-v1.2.0.tar.gz`
+- Runtime-tested size/SHA-256: 199,206 bytes /
+  `ae68b21c55c6921a7e561d652cd5fa7f8ead04f2c43f6b9f04b936799acf15ae`
+- Runtime-tested portable release identity:
+  `8a544e3431c550738e89b20cf85942b291ef06cbab4a1163d49cb511bc9455e1`
+
+The final closure candidate was rebuilt from local tracked commit
+`880ccd940d362a5664dc2de0cb18d523285a602b` because the runtime checklist and
+documentation changed:
+
+- Final archive: `dist/stage2-candidate-wsl-closure/SOP-GEO-002-v1.2.0.tar.gz`
+- Final size: 199,451 bytes
+- Final archive SHA-256: `6e796c4fdf01684ceef62a901df87d63c2fae8c856cdb738b42cbe5af6f12217`
+- Final sidecar: `dist/stage2-candidate-wsl-closure/SOP-GEO-002-v1.2.0.tar.gz.sha256`
+- Final portable release identity: `469832b8cc7edd4c00601e1966ecba2c3db8f1afd1c19e826388ece09541a140`
+- Final tar member count: 100; release-manifest member count: 97
 
 The archive has a single top-level bundle root, a top-level installer, and no
 tests, validation reports, Python bytecode/cache, toolchain, or Conda runtime.
@@ -145,7 +231,7 @@ The checklist and installation/runtime documentation are present in
 
 ## Installation and lifecycle evidence
 
-Using the final archive extracted to an isolated temporary directory and an
+Using the runtime-tested continuation candidate extracted to an isolated temporary directory and an
 isolated `HOME`:
 
 - `./SOP-GEO-002 --install`: `INSTALLED`
@@ -156,21 +242,32 @@ isolated `HOME`:
 - Installed `--maintain`: `PASS`, with the task-exclusive existing Nextflow
   cache and runtime preflight status `PASS`.
 
+For the closure candidate, a fresh extraction with caller bytecode/Python path
+variables unset returned `INSTALLED`; installed `--version` matched version
+`1.2.0`, active release and portable identity. The installed checklist
+contained the `date` row and the installed runtime documentation described the
+wrapper's `date +%s%3N` requirement. The extraction and installed release had
+zero `.pyc`/`.pyo` files after the check.
+
 ## Verification run
 
-The following focused checks passed after the final source change:
+The following closure checks passed after commit `880ccd9`:
 
 - runtime checklist/capability smoke
-- portable lifecycle and bundle-root installer tests (7 tests)
-- R3 lifecycle import/layout/no-fallback gates
+- product-owned Nextflow parser authority/isolation test
 - delivery controller fault-injection and publication-order tests
-- Stage 6R2 product-owned Python launcher tests
-- offline delivery contracts (19 cases)
-- Phase II multi-SRR offline identity/topology/layout matrix
-- v0.6 recovery and publication-recovery tests
-- v0.7 launcher and interaction tests
-- GEO discovery offline tests
-- v0.3 delivery contract tests
+- v0.3 expected-artifact/reconciliation contract tests
+- closure candidate sidecar, manifest/member-count, install, version and
+  checklist/documentation assertions
+
+The broader continuation suite had already passed on the unchanged runtime
+code: portable lifecycle and bundle-root installer tests (7 tests), R3
+lifecycle import/layout/no-fallback gates, Stage 6R2 Python launcher tests,
+offline delivery contracts (19 cases), Phase II multi-SRR identity/topology/
+layout matrix, v0.6 recovery/publication-recovery tests, v0.7 launcher and
+interaction tests, and GEO discovery offline tests. The source comparison above
+shows no `python/` or `vendor/` change between the runtime-tested candidate and
+the closure candidate.
 
 Expected warnings from the v0.7 fault-injection cases were observed; the test
 process exited successfully.
@@ -201,9 +298,13 @@ the required old formal bundle, so the isolated old-to-new upgrade is
 Not run because the current session is Linux WSL2 x86_64. No Mac result is
 inferred from the WSL result.
 
-## Remaining Stage 2 limitation
+## Stage 2 closure status
 
-Native macOS arm64 was not available in this session, so the continuation
-provides WSL/Python3.11 evidence only. The candidate remains a local Stage 2
-artifact and must not be treated as a formal release until the separately
-authorized release decision is made.
+Stage 2 is complete and ready for the separately authorized Stage 3 release
+decision. The final closure candidate is a local v1.2.0 artifact, not a formal
+release. The final package's only post-Mac runtime-tested changes are the
+static checklist/documentation correction and its direct assertions; the
+Mac report-level evidence remains explicitly tied to the prior archive above.
+The missing `macos-validation-evidence/` directory is recorded as an evidence
+delivery limitation, not silently treated as received raw evidence. No push,
+PR, merge, tag, GitHub Release, or v1.1.0 asset modification was performed.
