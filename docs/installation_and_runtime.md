@@ -12,13 +12,16 @@ The two files must come from the same candidate build. Stage 3 must authorize
 formal publication separately. Do not use GitHub's automatically generated
 Source archive. Verify the archive from its containing directory with
 `sha256sum` on WSL and
-`shasum -a 256` on native macOS. The supported and technically qualified
-platforms are `WSL x86_64` and `native macOS arm64 (Apple Silicon)`.
+`shasum -a 256` on native macOS. WSL x86_64 and native macOS arm64 (Apple
+Silicon) are the Stage 2 qualification targets; current candidate progress and
+any missing platform evidence are recorded in the validation report. This
+candidate is not technically qualified on both platforms merely because the
+archive is platform-independent.
 
 ## Host responsibilities
 
 The host provides and owns the operating system, Python `>=3.11`, R/Rscript,
-Nextflow, GNU wget, an MD5 utility, host R libraries, and any existing host
+Java, Nextflow, GNU wget, a `md5sum` executable supporting `md5sum -c`, host R libraries, and any existing host
 caches. GEO-002 does not install, upgrade, or remove host runtimes, host
 package managers, caches, or shared R libraries. It does not ship a runtime
 binary, Conda environment, Nextflow cache, or GNU coreutils.
@@ -110,6 +113,14 @@ determine its own lower bounds for its published version. SOPHIA may later
 extract this format for checking or installation; this candidate does not
 create or modify SOPHIA.
 
-The Python lower bound is `3.11`. R package requirements remain in
+The Python lower bound is `3.11`. The current recorded support lines are R
+`>=4.1` for the direct GEOquery dependency, Java `>=17`, Nextflow `>=25.10.7`,
+and GNU Wget `>=1.20.1`. The Nextflow product line is a conservative GEO-002
+support policy; the vendor configuration declares an upstream syntax floor of
+`>=23.04.0`, which is not a promise that every intermediate release is
+qualified. Python `3.11` is the product policy and is not claimed as a floor
+introduced by the epoch API. The current test versions are recorded in the
+Stage 2 validation report. MD5 has no numeric lower bound, but the actual
+`md5sum -c` capability is required. R package requirements remain in
 `config/r_dependencies.tsv`; they are not duplicated in the top-level
 checklist.

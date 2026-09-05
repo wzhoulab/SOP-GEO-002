@@ -99,6 +99,7 @@ assert "date +" not in (ROOT / "python/runtime_preflight.py").read_text()
 assert "date +" not in (ROOT / "config/product_dependencies.tsv").read_text()
 assert "GNU-wget" in preflight.REQUIRED_CAPABILITIES
 assert "Java" in preflight.REQUIRED_CAPABILITIES
+assert 'shutil.which("md5sum") or shutil.which("md5")' not in (ROOT / "python/runtime_preflight.py").read_text()
 assert "cgi" not in (ROOT / "python/runtime_preflight.py").read_text()
 
 dependency_rows = load_dependency_records(ROOT)
@@ -113,6 +114,14 @@ assert dependency_by_component["Java"]["min_version"] == "17"
 assert dependency_by_component["Nextflow"]["min_version"] == "25.10.7"
 assert dependency_by_component["GNU-wget"]["min_version"] == "1.20.1"
 assert dependency_by_component["MD5"]["min_version"] == ""
+assert dependency_by_component["MD5"]["capability"] == "md5sum"
+assert "md5sum -c" in dependency_by_component["MD5"]["probe"]
+
+with tempfile.TemporaryDirectory(prefix="sop-geo-002-md5sum-") as temporary:
+    md5sum = preflight.shutil.which("md5sum")
+    if md5sum:
+        code, evidence = preflight._probe_md5sum(pathlib.Path(md5sum), pathlib.Path(temporary), os.environ.copy())
+        assert code == 0 and "OK" in evidence
 
 # Execute the actual fetchngs helper Response.text() implementation through
 # its real source file, including declared, default, explicit, and failure

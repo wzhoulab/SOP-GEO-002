@@ -5,7 +5,7 @@ schema_version	component	capability	probe	ownership	min_version
 1.2.0	Nextflow	nextflow	nextflow -version	host	25.10.7
 1.2.0	Python-epoch-milliseconds	python3	standard-library time.time_ns() // 1_000_000 probe	host	3.11
 1.2.0	GNU-wget	wget	wget --version	host	1.20.1
-1.2.0	MD5	md5sum-or-md5	md5sum --version or md5 -h	host
+1.2.0	MD5	md5sum	md5sum --version plus functional md5sum -c probe	host
 1.2.0	fetchngs	1.12.0	local vendor/fetchngs-1.12.0	bundle
 1.2.0	fetchngs_commit	8ec2d934f9301c818d961b1e4fdf7fc79610bdc5	projection provenance	bundle
 1.2.0	workflow-profile	host	GEO-002 override	product

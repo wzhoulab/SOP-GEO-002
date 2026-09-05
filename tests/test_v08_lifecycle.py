@@ -77,14 +77,39 @@ class PortableLifecycleTests(unittest.TestCase):
         home = self.home("documented-installer")
         temporary, bundle = lifecycle.extract_archive(self.bundle)
         self.addCleanup(lambda: shutil.rmtree(temporary, ignore_errors=True))
+        environment = dict(os.environ)
+        for key in ("PYTHONDONTWRITEBYTECODE", "PYTHONPATH", "PYTHONHOME"):
+            environment.pop(key, None)
+        environment["HOME"] = str(home)
         result = subprocess.run(
             [str(bundle / "SOP-GEO-002"), "--install"], cwd=bundle,
-            env={**os.environ, "HOME": str(home), "PYTHONDONTWRITEBYTECODE": "1"},
+            env=environment,
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("INSTALLED", result.stdout)
         self.assertTrue((home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").is_file())
+        self.assertFalse(list(bundle.rglob("*.pyc")))
+        self.assertFalse(list(bundle.rglob("__pycache__")))
+
+    def test_bundle_root_lifecycle_routes_to_installed_command(self):
+        home = self.home("bundle-root-routes")
+        temporary, bundle = lifecycle.extract_archive(self.bundle)
+        self.addCleanup(lambda: shutil.rmtree(temporary, ignore_errors=True))
+        environment = dict(os.environ)
+        for key in ("PYTHONDONTWRITEBYTECODE", "PYTHONPATH", "PYTHONHOME"):
+            environment.pop(key, None)
+        environment["HOME"] = str(home)
+        for command, detail in (
+            ("--maintain", "installed command at $HOME/.local/bin/SOP-GEO-002 --maintain"),
+            ("--upgrade", "installed command at $HOME/.local/bin/SOP-GEO-002 --upgrade"),
+        ):
+            result = subprocess.run(
+                [str(bundle / "SOP-GEO-002"), command], cwd=bundle, env=environment,
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertIn(detail, result.stdout)
 
     def test_legacy_v10_install_migrates_and_cleans_only_owned_paths(self):
         home = self.home("migration")

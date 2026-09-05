@@ -133,6 +133,22 @@ def _probe(command: list[str], cwd: pathlib.Path, environment: dict[str, str] | 
     return result.returncode, result.stdout.strip()
 
 
+def _probe_md5sum(executable: pathlib.Path, work_root: pathlib.Path, environment: dict[str, str] | None = None) -> tuple[int, str]:
+    """Verify the exact ``md5sum -c`` operation used by the FTP process."""
+    work_root = pathlib.Path(work_root).resolve()
+    probe_input = work_root / ".sop-geo-002-md5sum-probe.input"
+    probe_checks = work_root / ".sop-geo-002-md5sum-probe.md5"
+    payload = b"SOP-GEO-002 md5sum capability probe\n"
+    probe_input.write_bytes(payload)
+    probe_checks.write_text(hashlib.md5(payload).hexdigest() + "  " + probe_input.name + "\n", encoding="ascii")
+    try:
+        code, raw = _probe([str(executable), "-c", str(probe_checks)], work_root, environment)
+    finally:
+        probe_input.unlink(missing_ok=True)
+        probe_checks.unlink(missing_ok=True)
+    return code, raw
+
+
 def portable_epoch_millis(python_executable: pathlib.Path, cwd: pathlib.Path, environment: dict[str, str] | None = None) -> str:
     """Return epoch milliseconds from the resolved host Python capability."""
     executable = pathlib.Path(python_executable).resolve()
@@ -181,15 +197,18 @@ def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability]
         if status == "PASS":
             capabilities[component] = Capability(component, executable, version, raw)
 
-    md5_program = shutil.which("md5sum") or shutil.which("md5")
+    md5_program = shutil.which("md5sum")
     if md5_program:
         executable = pathlib.Path(md5_program).resolve()
-        code, raw = _probe([str(executable), "--version"] if executable.name == "md5sum" else [str(executable), "-h"], work_root, environment)
-        rows.append({"schema_version": SCHEMA, "component": "MD5", "status": "PASS" if code == 0 else "FAIL", "version": _version("GNU-wget", raw) if executable.name == "md5sum" else "host-md5", "executable_path": str(executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\t", " ").replace("\n", " | ")})
-        if code == 0:
-            capabilities["MD5"] = Capability("MD5", executable, "host-md5", raw)
+        version_code, version_raw = _probe([str(executable), "--version"], work_root, environment)
+        check_code, check_raw = _probe_md5sum(executable, work_root, environment)
+        code = version_code if version_code else check_code
+        raw = f"version: {version_raw}; md5sum -c functional probe: {check_raw}"
+        rows.append({"schema_version": SCHEMA, "component": "MD5", "status": "PASS" if version_code == 0 and check_code == 0 else "FAIL", "version": "host-md5sum", "executable_path": str(executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\t", " ").replace("\n", " | ")})
+        if version_code == 0 and check_code == 0:
+            capabilities["MD5"] = Capability("MD5", executable, "host-md5sum", raw)
     else:
-        rows.append({"schema_version": SCHEMA, "component": "MD5", "status": "MISSING", "version": "", "executable_path": "", "probe_exit_code": "127", "sanitized_raw_evidence": "md5sum and md5 not found on PATH"})
+        rows.append({"schema_version": SCHEMA, "component": "MD5", "status": "MISSING", "version": "", "executable_path": "", "probe_exit_code": "127", "sanitized_raw_evidence": "md5sum not found on PATH; md5 is not accepted for the fixed md5sum -c process"})
 
     python = capabilities.get("Python")
     if python:
