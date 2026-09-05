@@ -90,6 +90,7 @@ assert "params.download_method = 'ftp'" in override
 assert "conda.enabled = false" in override
 assert "docker.enabled = false" in override
 assert "maxRetries = 0" in override
+assert "env.NXF_DEBUG = '0'" in override
 controller_source = (ROOT / "python/deliver.py").read_text()
 assert '"-profile"' not in controller_source
 assert "profile conda" not in controller_source.lower()
