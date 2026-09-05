@@ -4,10 +4,11 @@
 
 **Stage 2 COMPLETE; ready for Stage 3.** WSL/Python 3.11 and native macOS
 arm64 evidence are recorded for the same runtime code and prior candidate.
-The final closure candidate below contains only the directly related runtime
-checklist/documentation correction and was installed and checked in WSL; the
-Mac real-delivery evidence was not mechanically rerun for that static-only
-delta. This is not a v1.2.0 formal release. No Stage 3 publication, push,
+The current BENEDICT candidate below contains only the directly related
+runtime-checklist schema, declaration-reader, and documentation correction and
+was installed and checked in WSL; the Mac real-delivery evidence was not
+mechanically rerun for this contract-level delta. This is not a v1.2.0 formal
+release. No Stage 3 publication, push,
 tag, release, or PR was performed.
 
 This report preserves `validation/revision_scale_python_stage1.md` and does
@@ -26,8 +27,10 @@ not rewrite its historical evidence.
 - Final ENA FTP route-gate fix commit: `af1b262`
 - Checklist/date documentation closure commit:
   `880ccd940d362a5664dc2de0cb18d523285a602b`
-- Final closure candidate source commit:
-  `880ccd940d362a5664dc2de0cb18d523285a602b`
+- BENEDICT checklist schema integration commit:
+  `3fd797c656f1303c34c2fd89d1ff65dc75d13263`
+- Final candidate source commit:
+  `3fd797c656f1303c34c2fd89d1ff65dc75d13263`
 - The final report/evidence merge is repository-only and follows that
   candidate source commit; the final Git HEAD is recorded at handoff.
 - Working tree after the report commit: expected clean; no remote, tag,
@@ -132,33 +135,62 @@ Nextflow retries.
   retaining `DIRECT_FASTQ_FTP`. The surrounding approved exact-set,
   expected-artifact, source bytes/checksum, layout and completeness gates are
   unchanged; no alternate acquisition route was introduced.
-- `git diff af1b262..880ccd940d362a5664dc2de0cb18d523285a602b -- python vendor`
-  is empty. The closure commit changes the checklist, documentation and the
-  directly related static smoke assertions only. The new checklist row is
-  `date` with probe `date +%s%3N (13-digit millisecond output)` and an empty
-  `min_version`; it does not claim GNU coreutils as the only possible
-  implementation or invent a numeric floor.
+- `git diff af1b262..3fd797c656f1303c34c2fd89d1ff65dc75d13263 -- python/runtime_preflight.py vendor`
+  is empty. The only runtime-code change in the BENEDICT integration is the
+  existing `python/deliver.py` loader/expectation adaptation; its consumer
+  keys and fixed `host`/`ftp` values are unchanged. The `date +%s%3N`
+  requirement moved from a separate row into the Nextflow notes and does not
+  claim GNU coreutils as the only possible implementation or invent a numeric
+  floor.
 
-The final closure archive was rebuilt because the checklist/documentation
+The prior closure archive was rebuilt because the checklist/documentation
 payload changed. Its direct WSL checks were: sidecar `OK`, 100 tar members and
 97 release-manifest members, clean isolated `./SOP-GEO-002 --install`,
 installed `--version` identity match, checklist/documentation presence, and
-zero extracted/installed `.pyc` or `.pyo` files. The final archive is not
-claimed to have undergone a second Mac delivery; the Mac runtime and FTP
-results are inherited for the unchanged Python/vendor execution code and are
-explicitly tied above to the prior archive.
+zero extracted/installed `.pyc` or `.pyo` files. The current BENEDICT schema
+candidate adds the four-column loader and fixed-expectation adaptation; its
+direct checks are recorded below. Neither post-closure candidate is claimed to
+have undergone a second Mac delivery; the Mac runtime and FTP results remain
+explicitly tied to the prior archive.
+
+## BENEDICT runtime checklist integration (2026-09-05)
+
+The current `config/product_dependencies.tsv` now follows the supplied
+BENEDICT README: four columns (`component`, `command`, `min_version`,
+`notes`), six required host capabilities, and no bundle identity or fixed
+route rows. The existing numeric policies are unchanged: R `4.1`, Python
+`3.11`, Java `17`, Nextflow `25.10.7`, and GNU Wget `1.20.1`; MD5 remains
+required with an empty numeric minimum. Python epoch milliseconds are retained
+in the Python notes, and the confirmed Nextflow task-wrapper
+`date +%s%3N` requirement is retained in the Nextflow notes without inventing
+a numeric date floor.
+
+`python/deliver.py:load_dependency_records()` now requires exactly the four
+columns, rejects missing required cells/commands and duplicate components, and
+does not provide an old-format compatibility layer. `load_dependency_expectations()`
+still validates the table and returns the same consumer-facing keys; `profile`
+remains `host` and `download_method` remains `ftp` as fixed product values.
+fetchngs release, commit and projection identity continue to come from
+`config/fetchngs_provenance.tsv` and existing projection validation. The
+runtime preflight's functional Python epoch, R package, MD5, route and
+projection observations remain unchanged, including the historical
+`Python-epoch-milliseconds` observation key.
+
+The related delivery dependency map now points epoch-millisecond responsibility
+to `Python` and GEO discovery to `R`; no R dependency or fetchngs provenance
+file was merged or rewritten.
 
 ## Implemented Stage 2 changes
 
 - Product-facing version identity is `1.2.0`, including the R entry point,
   launcher, lifecycle constants, build path, and current tests/docs. Historical
   scientific/result schema versions were not globally replaced.
-- `config/product_dependencies.tsv` retains its original five columns and
-  appends the sixth `min_version` column. Numeric lower bounds are recorded for
-  Python, R, Java, Nextflow, and GNU Wget; MD5 has an intentionally empty
-  numeric bound because it is required but has no numeric version floor in this
-  contract. The frozen Nextflow task wrapper's `date +%s%3N` capability is
-  recorded with no numeric lower bound. R package requirements remain in
+- `config/product_dependencies.tsv` now uses the four-column BENEDICT
+  structure. Numeric lower bounds are recorded for Python, R, Java, Nextflow,
+  and GNU Wget; MD5 has an intentionally empty numeric bound because it is
+  required but has no numeric version floor in this contract. The frozen
+  Nextflow task wrapper's `date +%s%3N` capability is recorded in `notes` with
+  no numeric lower bound. R package requirements remain in
   `config/r_dependencies.tsv`.
 - `docs/installation_and_runtime.md` documents the checklist and the short
   BENEDICT template: the checklist is a per-SOP runtime input, with host versus
@@ -213,7 +245,7 @@ archive and is retained for evidence continuity:
 - Runtime-tested portable release identity:
   `8a544e3431c550738e89b20cf85942b291ef06cbab4a1163d49cb511bc9455e1`
 
-The final closure candidate was rebuilt from local tracked commit
+The prior closure candidate was rebuilt from local tracked commit
 `880ccd940d362a5664dc2de0cb18d523285a602b` because the runtime checklist and
 documentation changed:
 
@@ -223,6 +255,16 @@ documentation changed:
 - Final sidecar: `dist/stage2-candidate-wsl-closure/SOP-GEO-002-v1.2.0.tar.gz.sha256`
 - Final portable release identity: `469832b8cc7edd4c00601e1966ecba2c3db8f1afd1c19e826388ece09541a140`
 - Final tar member count: 100; release-manifest member count: 97
+
+The current BENEDICT-schema candidate was rebuilt from tracked commit
+`3fd797c656f1303c34c2fd89d1ff65dc75d13263`:
+
+- Current archive: `dist/stage2-candidate-benedict/SOP-GEO-002-v1.2.0.tar.gz`
+- Current size: 199,736 bytes
+- Current archive SHA-256: `6fdfb5a1ff0ebdae3596ee9631f48b111da7e1060317380a2d5aaa7b42f93046`
+- Current sidecar: `dist/stage2-candidate-benedict/SOP-GEO-002-v1.2.0.tar.gz.sha256`
+- Current portable release identity: `d0419410368d04cc6335ff447a8eb0e1b3fd5c95b97ebd3cc141e2a302b67311`
+- Current tar member count: 100; release-manifest member count: 97
 
 The archive has a single top-level bundle root, a top-level installer, and no
 tests, validation reports, Python bytecode/cache, toolchain, or Conda runtime.
@@ -242,23 +284,26 @@ isolated `HOME`:
 - Installed `--maintain`: `PASS`, with the task-exclusive existing Nextflow
   cache and runtime preflight status `PASS`.
 
-For the closure candidate, a fresh extraction with caller bytecode/Python path
-variables unset returned `INSTALLED`; installed `--version` matched version
-`1.2.0`, active release and portable identity. The installed checklist
-contained the `date` row and the installed runtime documentation described the
-wrapper's `date +%s%3N` requirement. The extraction and installed release had
-zero `.pyc`/`.pyo` files after the check.
+For the prior closure candidate, a fresh extraction with caller bytecode/Python
+path variables unset returned `INSTALLED`; installed `--version` matched
+version `1.2.0`, active release and portable identity. The current BENEDICT
+candidate received the same clean-install check, then bytecode-disabled direct
+loader reads returned six four-column rows and the unchanged `host`/`ftp`
+expectations. Its extraction and installed release had zero `.pyc`/`.pyo`
+files.
 
 ## Verification run
 
-The following closure checks passed after commit `880ccd9`:
+The following closure checks passed after commit `3fd797c`:
 
 - runtime checklist/capability smoke
 - product-owned Nextflow parser authority/isolation test
 - delivery controller fault-injection and publication-order tests
 - v0.3 expected-artifact/reconciliation contract tests
-- closure candidate sidecar, manifest/member-count, install, version and
+- prior closure candidate sidecar, manifest/member-count, install, version and
   checklist/documentation assertions
+- BENEDICT four-column checklist parsing, fixed expectations, current package
+  sidecar/manifest, clean installation, and bytecode-disabled declaration reads
 
 The broader continuation suite had already passed on the unchanged runtime
 code: portable lifecycle and bundle-root installer tests (7 tests), R3
@@ -266,8 +311,9 @@ lifecycle import/layout/no-fallback gates, Stage 6R2 Python launcher tests,
 offline delivery contracts (19 cases), Phase II multi-SRR identity/topology/
 layout matrix, v0.6 recovery/publication-recovery tests, v0.7 launcher and
 interaction tests, and GEO discovery offline tests. The source comparison above
-shows no `python/` or `vendor/` change between the runtime-tested candidate and
-the closure candidate.
+shows no `python/runtime_preflight.py` or `vendor/` change between the
+runtime-tested candidate and the current BENEDICT candidate; `python/deliver.py`
+contains only the declaration-reader adaptation described above.
 
 Expected warnings from the v0.7 fault-injection cases were observed; the test
 process exited successfully.
@@ -301,10 +347,11 @@ inferred from the WSL result.
 ## Stage 2 closure status
 
 Stage 2 is complete and ready for the separately authorized Stage 3 release
-decision. The final closure candidate is a local v1.2.0 artifact, not a formal
-release. The final package's only post-Mac runtime-tested changes are the
-static checklist/documentation correction and its direct assertions; the
-Mac report-level evidence remains explicitly tied to the prior archive above.
+decision. The current BENEDICT candidate is a local v1.2.0 artifact, not a
+formal release. Its post-Mac changes are limited to the checklist schema,
+declaration-reader/expectation adaptation, documentation, and direct
+assertions; the Mac report-level evidence remains explicitly tied to the prior
+archive above.
 The missing `macos-validation-evidence/` directory is recorded as an evidence
 delivery limitation, not silently treated as received raw evidence. No push,
 PR, merge, tag, GitHub Release, or v1.1.0 asset modification was performed.
