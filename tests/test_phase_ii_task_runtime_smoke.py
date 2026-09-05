@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
 import runtime_preflight as preflight
-from deliver import load_dependency_records
+from deliver import load_dependency_expectations, load_dependency_records
 
 assert preflight.require_supported_python(version="3.11.0", python_executable=pathlib.Path("/test/python3")) == (3, 11, 0)
 assert preflight.require_supported_python(version="3.14.4", python_executable=pathlib.Path("/test/python3")) == (3, 14, 4)
@@ -103,14 +103,14 @@ assert "cgi" not in (ROOT / "python/runtime_preflight.py").read_text()
 
 dependency_rows = load_dependency_records(ROOT)
 assert list(csv.DictReader((ROOT / "config/product_dependencies.tsv").open(encoding="utf-8"), delimiter="\t").fieldnames) == [
-    "schema_version", "component", "capability", "probe", "ownership", "min_version"
+    "component", "command", "min_version", "notes"
 ]
 dependency_by_component = {row["component"]: row for row in dependency_rows}
+assert set(dependency_by_component) == {"R", "Python", "Java", "Nextflow", "GNU-wget", "MD5"}
+assert all(row["command"] for row in dependency_rows)
 assert dependency_by_component["Python"]["min_version"] == "3.11"
-assert dependency_by_component["Python-epoch-milliseconds"]["min_version"] == "3.11"
-assert dependency_by_component["date"]["min_version"] == ""
-assert dependency_by_component["date"]["capability"] == "date"
-assert "date +%s%3N" in dependency_by_component["date"]["probe"]
+assert "time.time_ns() // 1_000_000" in dependency_by_component["Python"]["notes"]
+assert "date +%s%3N" in dependency_by_component["Nextflow"]["notes"]
 installation_runtime = (ROOT / "docs/installation_and_runtime.md").read_text()
 assert "date +%s%3N" in installation_runtime
 assert "GNU `date` and coreutils are not required" not in installation_runtime
@@ -119,8 +119,14 @@ assert dependency_by_component["Java"]["min_version"] == "17"
 assert dependency_by_component["Nextflow"]["min_version"] == "25.10.7"
 assert dependency_by_component["GNU-wget"]["min_version"] == "1.20.1"
 assert dependency_by_component["MD5"]["min_version"] == ""
-assert dependency_by_component["MD5"]["capability"] == "md5sum"
-assert "md5sum -c" in dependency_by_component["MD5"]["probe"]
+assert dependency_by_component["MD5"]["command"] == "md5sum"
+assert "md5sum -c" in dependency_by_component["MD5"]["notes"]
+assert load_dependency_expectations(ROOT) == {
+    "fetchngs": "1.12.0",
+    "fetchngs_commit": "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5",
+    "profile": "host",
+    "download_method": "ftp",
+}
 
 with tempfile.TemporaryDirectory(prefix="sop-geo-002-md5sum-") as temporary:
     md5sum = preflight.shutil.which("md5sum")

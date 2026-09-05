@@ -1,13 +1,7 @@
-schema_version	component	capability	probe	ownership	min_version
-1.2.0	R	Rscript	Rscript --version	host	4.1
-1.2.0	Python	python3	python3 --version	host	3.11
-1.2.0	Java	java	java -version	host	17
-1.2.0	Nextflow	nextflow	nextflow -version	host	25.10.7
-1.2.0	Python-epoch-milliseconds	python3	standard-library time.time_ns() // 1_000_000 probe	host	3.11
-1.2.0	date	date	date +%s%3N (13-digit millisecond output) probe	host
-1.2.0	GNU-wget	wget	wget --version	host	1.20.1
-1.2.0	MD5	md5sum	md5sum --version plus functional md5sum -c probe	host
-1.2.0	fetchngs	1.12.0	local vendor/fetchngs-1.12.0	bundle
-1.2.0	fetchngs_commit	8ec2d934f9301c818d961b1e4fdf7fc79610bdc5	projection provenance	bundle
-1.2.0	workflow-profile	host	GEO-002 override	product
-1.2.0	download-method	ftp	GEO-002 override	product
+component	command	min_version	notes
+R	Rscript	4.1	R package requirements are declared separately in config/r_dependencies.tsv.
+Python	python3	3.11	Python standard-library epoch milliseconds via time.time_ns() // 1_000_000 are required.
+Java	java	17	Required by the workflow runtime; this is the existing GEO-002 product support floor.
+Nextflow	nextflow	25.10.7	Existing GEO-002 product support floor; the frozen task wrapper also requires a host date command whose date +%s%3N output is a 13-digit millisecond value; not a claim about the earliest upstream-compatible version.
+GNU-wget	wget	1.20.1	GNU wget is required for file transfer; this preserves the existing GEO-002 product support floor.
+MD5	md5sum		A functional md5sum -c check is required; no numeric minimum version is declared.

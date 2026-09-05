@@ -106,24 +106,31 @@ not a peak-use or full-run capacity guarantee.
 ## Runtime checklist and BENEDICT template
 
 The candidate carries the authoritative runtime checklist in
-`config/product_dependencies.tsv`. It retains the existing five columns and
-adds the final `min_version` column. Values are numeric lower bounds only:
-they do not express a maximum, version range, or tested-version whitelist.
-An empty value means that the capability is required but no numeric lower
-bound is declared; it does not make the capability optional.
+`config/product_dependencies.tsv`. The reusable BENEDICT structure has four
+columns: `component`, `command`, `min_version`, and `notes`. `component` is a
+unique stable dependency key; `command` is the bare command entry point,
+without arguments or shell expressions; `min_version` is the SOP's numeric
+minimum support policy; and `notes` records additional functional requirements
+or usage context for people and future tooling. Notes are not executable rule
+language.
 
-`ownership=host` means GEO-002 resolves and checks an existing host capability
-without installing it. `ownership=bundle` means the exact fetchngs projection
-is distributed in the product and remains governed by
-`config/fetchngs_provenance.tsv`. Each SOP may add or omit actual rows and must
-determine its own lower bounds for its published version. SOPHIA may later
-extract this format for checking or installation; this candidate does not
-create or modify SOPHIA.
+All rows in this table are required host-provided capabilities. An empty
+`min_version` means that the capability remains required but no numeric lower
+bound is declared; it does not mean that the dependency is optional. Values do
+not express a maximum, version range, or tested-version whitelist. The table
+does not record bundle identities or fixed workflow parameters. Those remain in
+`config/fetchngs_provenance.tsv`, the existing route override, and the current
+controller expectations; the fixed `host` profile and `ftp` download method
+remain unchanged. SOPHIA may later extract this format for checking or
+installation; this candidate does not create or modify SOPHIA.
 
-The Python lower bound is `3.11`. The current recorded support lines are R
-`>=4.1` for the direct GEOquery dependency, Java `>=17`, Nextflow `>=25.10.7`,
-and GNU Wget `>=1.20.1`. The Nextflow product line is a conservative GEO-002
-support policy; the vendor configuration declares an upstream syntax floor of
+The Python lower bound is `3.11`. Its notes retain the required standard-
+library epoch-millisecond probe; the Nextflow notes also record the frozen
+task wrapper's host `date +%s%3N` requirement, whose output must be a 13-digit
+millisecond value. The current recorded support lines are R `>=4.1` for the
+direct GEOquery dependency, Java `>=17`, Nextflow `>=25.10.7`, and GNU Wget
+`>=1.20.1`. The Nextflow product line is a conservative GEO-002 support
+policy; the vendor configuration declares an upstream syntax floor of
 `>=23.04.0`, which is not a promise that every intermediate release is
 qualified. Python `3.11` is the product policy and is not claimed as a floor
 introduced by the epoch API. The current test versions are recorded in the

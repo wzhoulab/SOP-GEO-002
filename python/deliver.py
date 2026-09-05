@@ -31,6 +31,7 @@ from snapshot_lifecycle import (SNAPSHOT_COMPARISON_FIELDS, SNAPSHOT_IDENTITY_FI
 SUCCESS, STOPPED, FAILURE = "SUCCESS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {SUCCESS: 0, STOPPED: 2, FAILURE: 1}
 WORKFLOW_SCHEMA = "0.6.0-dev"
+DEPENDENCY_FIELDS = ("component", "command", "min_version", "notes")
 
 
 def _dependency_manifest_path(root=None):
@@ -67,24 +68,28 @@ def _wget_version_is_compatible(version, constraint):
 
 
 def load_dependency_records(root=None):
-    """Load the portable bundle's capability and provenance declarations."""
+    """Load the four-column host runtime checklist."""
     path = _dependency_manifest_path(root)
     if not path.is_file():
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_MISSING")
     with path.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle, delimiter="\t"))
+        reader = csv.DictReader(handle, delimiter="\t")
+        if tuple(reader.fieldnames or ()) != DEPENDENCY_FIELDS:
+            raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_SCHEMA_INVALID")
+        rows = list(reader)
     for row in rows:
-        if row.get("min_version") is None:
-            row["min_version"] = ""
+        if any(row.get(field) is None for field in DEPENDENCY_FIELDS):
+            raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_ROW_INVALID")
+        if not row.get("component") or not row.get("command") or any(character.isspace() for character in row["command"]):
+            raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_ROW_INVALID")
     if len({row.get("component", "") for row in rows}) != len(rows):
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_DUPLICATE_COMPONENT")
     return rows
 
 
 def load_dependency_expectations(root=None):
-    """Return only frozen product parameters; host runtime versions are dynamic."""
-    rows = load_dependency_records(root)
-    values = {row.get("component", ""): row.get("capability", "") for row in rows}
+    """Return frozen route/projection parameters; host runtime versions are dynamic."""
+    load_dependency_records(root)
     provenance_path = pathlib.Path(root or pathlib.Path(__file__).resolve().parents[1]) / "config" / "fetchngs_provenance.tsv"
     if not provenance_path.is_file() and pathlib.Path(root or "").joinpath("config").is_dir():
         provenance_path = pathlib.Path(root) / "config" / "fetchngs_provenance.tsv"
@@ -96,8 +101,8 @@ def load_dependency_expectations(root=None):
     expected = {
         "fetchngs": provenance.get("upstream_release", ""),
         "fetchngs_commit": provenance.get("upstream_commit", ""),
-        "profile": values.get("workflow-profile", ""),
-        "download_method": values.get("download-method", ""),
+        "profile": "host",
+        "download_method": "ftp",
     }
     if expected != {"fetchngs": "1.12.0", "fetchngs_commit": "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5", "profile": "host", "download_method": "ftp"}:
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_INCOMPLETE")
