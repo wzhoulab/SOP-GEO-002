@@ -73,6 +73,19 @@ class PortableLifecycleTests(unittest.TestCase):
         self.assertTrue((data / "sentinel").is_file())
         self.assertFalse((home / ".local/share/SOP-GEO-002").exists())
 
+    def test_documented_bundle_root_installer(self):
+        home = self.home("documented-installer")
+        temporary, bundle = lifecycle.extract_archive(self.bundle)
+        self.addCleanup(lambda: shutil.rmtree(temporary, ignore_errors=True))
+        result = subprocess.run(
+            [str(bundle / "SOP-GEO-002"), "--install"], cwd=bundle,
+            env={**os.environ, "HOME": str(home), "PYTHONDONTWRITEBYTECODE": "1"},
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("INSTALLED", result.stdout)
+        self.assertTrue((home / ".local/share/SOP-GEO-002/INSTALL_MANIFEST.json").is_file())
+
     def test_legacy_v10_install_migrates_and_cleans_only_owned_paths(self):
         home = self.home("migration")
         product = home / ".local/share/SOP-GEO-002"

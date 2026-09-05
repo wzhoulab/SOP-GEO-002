@@ -65,7 +65,7 @@ shasum -a 256 -c SOP-GEO-002-v1.2.0.tar.gz.sha256
 
 cd ~
 tar -xzf ~/Downloads/SOP-GEO-002-v1.2.0/SOP-GEO-002-v1.2.0.tar.gz
-cd ~/SOP-GEO-002-v1.2.0/release/1.2.0
+cd ~/SOP-GEO-002-v1.2.0
 ./SOP-GEO-002 --install
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -74,8 +74,8 @@ SOP-GEO-002 --doctor
 SOP-GEO-002 GSE148465
 ```
 
-Run the checksum command for the current platform. The extracted
-`release/1.2.0/SOP-GEO-002` is the bundle-root installer: it validates and
+Run the checksum command for the current platform. The extracted top-level
+`SOP-GEO-002` is the bundle-root installer: it validates and
 stages the release. It is not the installed acquisition command.
 
 ## 4. Common commands
@@ -84,7 +84,7 @@ Run installed commands from `~` unless a command says otherwise.
 
 | Command | Purpose |
 | --- | --- |
-| `./SOP-GEO-002 --install` | Install the extracted bundle from its `release/1.2.0` directory. |
+| `./SOP-GEO-002 --install` | Install the extracted top-level bundle directory. |
 | `SOP-GEO-002 GSE<number>` | Discover, resolve, acquire, reconcile, and publish one GSE. |
 | `SOP-GEO-002 GSE<number> --resume` | Resume one validated unfinished occurrence. |
 | `SOP-GEO-002 --resume` | Resume when the retained occurrence identifies the GSE. |
@@ -101,7 +101,7 @@ The bundle-root and installed launchers have separate responsibilities:
 
 | Launcher | Responsibility |
 | --- | --- |
-| `./SOP-GEO-002` under extracted `release/1.2.0/` | Validate and install the bundle with `--install`. |
+| `./SOP-GEO-002` at the extracted bundle root | Validate and install the bundle with `--install`. |
 | `$HOME/.local/bin/SOP-GEO-002` | Run acquisition, resume, Doctor, maintenance, upgrade, version/help, and uninstall operations against the installed release. |
 
 `--maintain` may install missing declared R packages and may update declared

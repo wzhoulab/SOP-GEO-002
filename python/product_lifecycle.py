@@ -298,7 +298,7 @@ def validate_bundle(bundle_root: pathlib.Path) -> dict:
 def _payload_files(source_root: pathlib.Path) -> list[tuple[pathlib.Path, pathlib.PurePosixPath]]:
     version = (source_root / "VERSION").read_text(encoding="utf-8").strip()
     pairs = []
-    for relative in ("VERSION", "README.md", "SOP-GEO-002", f"SOP_GEO_002_v{version}.R", "scripts/build_release_bundle.sh"):
+    for relative in ("VERSION", "README.md", f"SOP_GEO_002_v{version}.R", "scripts/build_release_bundle.sh"):
         pairs.append((source_root / relative, pathlib.PurePosixPath(relative)))
     for source in sorted((source_root / "R").glob("*.R")):
         pairs.append((source, source.relative_to(source_root)))
@@ -326,6 +326,7 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str) 
     release.mkdir(parents=True)
     for source, relative in _payload_files(source_root):
         _copy_regular(source, release / relative)
+    _copy_regular(source_root / "SOP-GEO-002", stage / "SOP-GEO-002")
     _copy_regular(source_root / "bin" / "SOP-GEO-002", stage / "bin" / "SOP-GEO-002")
     _copy_regular(source_root / "python" / "product_lifecycle.py", stage / "lifecycle.py")
     _copy_regular(source_root / "uninstall.sh", stage / "uninstall.sh")

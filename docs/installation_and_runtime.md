@@ -48,7 +48,7 @@ Users do not need to export this variable.
 ## Install
 
 For candidate validation, use the matching archive and sidecar. From the
-extracted `release/1.2.0` directory, run:
+extracted top-level bundle directory, run:
 
 ```bash
 ./SOP-GEO-002 --install

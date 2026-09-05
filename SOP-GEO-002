@@ -53,6 +53,9 @@ case "${1-}" in
   --install)
     shift
     [ "$#" -eq 0 ] || { echo "SOP-GEO-002: --install accepts no extra arguments" >&2; exit 2; }
+    if [ -f "$SCRIPT_DIR/lifecycle.py" ]; then
+      exec "$python3" "$SCRIPT_DIR/lifecycle.py" --bundle-root "$SCRIPT_DIR" --install
+    fi
     exec "$python3" "$SCRIPT_DIR/python/product_lifecycle.py" --bundle-root "$SCRIPT_DIR" --install
     ;;
   --upgrade)
