@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable, transactional lifecycle for SOP-GEO-002 v1.1.
+"""Portable, transactional lifecycle for SOP-GEO-002 v1.2.
 
 The product bundle owns product code, the controlled fetchngs projection, and
 its records. R, Python, Java, Nextflow, wget, and checksum utilities are host
@@ -29,7 +29,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def _bootstrap_runtime_preflight() -> None:
@@ -82,7 +82,9 @@ def _bootstrap_runtime_preflight() -> None:
 
 
 _bootstrap_runtime_preflight()
-from runtime_preflight import portable_epoch_millis
+from runtime_preflight import portable_epoch_millis, require_supported_python
+
+require_supported_python()
 
 
 PRODUCT = "SOP-GEO-002"
@@ -341,7 +343,7 @@ def _inventory_lines(members: list[dict]) -> str:
 
 
 def build_bundle(source_root: pathlib.Path, output: pathlib.Path, **_ignored) -> pathlib.Path:
-    """Build the one deterministic, platform-independent v1.1 archive."""
+    """Build the one deterministic, platform-independent v1.2 archive."""
     source_root = pathlib.Path(source_root).resolve()
     output = pathlib.Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)

@@ -4,16 +4,28 @@
 from __future__ import annotations
 
 import os
+import csv
 import pathlib
 import re
 import sys
 import tempfile
+import types
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
 import runtime_preflight as preflight
+from deliver import load_dependency_records
+
+assert preflight.require_supported_python(version="3.11.0", python_executable=pathlib.Path("/test/python3")) == (3, 11, 0)
+assert preflight.require_supported_python(version="3.14.4", python_executable=pathlib.Path("/test/python3")) == (3, 14, 4)
+try:
+    preflight.require_supported_python(version="3.10.13", python_executable=pathlib.Path("/actual/python3"))
+except preflight.PreflightError as error:
+    assert str(error) == "SOP-GEO-002: Python >= 3.11 is required; found Python 3.10.13 at /actual/python3."
+else:
+    raise AssertionError("Python 3.10 was accepted")
 
 
 with tempfile.TemporaryDirectory(prefix="sop-geo-002-preflight-") as temporary:
@@ -87,6 +99,58 @@ assert "date +" not in (ROOT / "python/runtime_preflight.py").read_text()
 assert "date +" not in (ROOT / "config/product_dependencies.tsv").read_text()
 assert "GNU-wget" in preflight.REQUIRED_CAPABILITIES
 assert "Java" in preflight.REQUIRED_CAPABILITIES
+assert "cgi" not in (ROOT / "python/runtime_preflight.py").read_text()
+
+dependency_rows = load_dependency_records(ROOT)
+assert list(csv.DictReader((ROOT / "config/product_dependencies.tsv").open(encoding="utf-8"), delimiter="\t").fieldnames) == [
+    "schema_version", "component", "capability", "probe", "ownership", "min_version"
+]
+dependency_by_component = {row["component"]: row for row in dependency_rows}
+assert dependency_by_component["Python"]["min_version"] == "3.11"
+assert dependency_by_component["Python-epoch-milliseconds"]["min_version"] == "3.11"
+assert dependency_by_component["R"]["min_version"] == "4.1"
+assert dependency_by_component["Java"]["min_version"] == "17"
+assert dependency_by_component["Nextflow"]["min_version"] == "25.10.7"
+assert dependency_by_component["GNU-wget"]["min_version"] == "1.20.1"
+assert dependency_by_component["MD5"]["min_version"] == ""
+
+# Execute the actual fetchngs helper Response.text() implementation through
+# its real source file, including declared, default, explicit, and failure
+# decoding paths.  This is not an import-only probe.
+helper_path = ROOT / "vendor/fetchngs-1.12.0/bin/sra_ids_to_runinfo.py"
+helper = types.ModuleType("stage1_fetchngs_helper")
+helper.__file__ = str(helper_path)
+exec(compile(helper_path.read_text(encoding="utf-8"), str(helper_path), "exec"), helper.__dict__)
+
+class FakeResponse:
+    status = 200
+    reason = "OK"
+    def __init__(self, body, content_type=None):
+        self.body = body
+        self.content_type = content_type
+    def read(self):
+        return self.body
+    def getheader(self, name, default=""):
+        return self.content_type if name == "Content-Type" and self.content_type is not None else default
+
+assert helper.Response(response=FakeResponse("café".encode("utf-8"))).text() == "café"
+assert helper.Response(response=FakeResponse("é".encode("latin-1"), 'text/plain; CHARSET="latin-1"')).text() == "é"
+assert helper.Response(response=FakeResponse("é".encode("latin-1"), "text/plain; charset=latin-1")).text("latin-1") == "é"
+assert helper.Response(response=FakeResponse(b"plain", "text/plain")).text() == "plain"
+for content_type in ('text/plain; charset=""', "text/plain; charset=not-a-codec"):
+    try:
+        helper.Response(response=FakeResponse(b"x", content_type)).text()
+    except LookupError:
+        pass
+    else:
+        raise AssertionError("invalid declared charset was silently accepted")
+try:
+    helper.Response(response=FakeResponse(b"\xff", "text/plain; charset=utf-8")).text()
+except UnicodeDecodeError:
+    pass
+else:
+    raise AssertionError("body decoding failure was silently accepted")
+assert "import cgi" not in helper_path.read_text()
 assert "Nextflow" in preflight.REQUIRED_CAPABILITIES
 assert "params.download_method == 'sratools'" in workflow
 assert "params.download_method == 'aspera'" in workflow
@@ -104,4 +168,4 @@ with mock.patch.object(preflight.shutil, "which", return_value=None):
             else:
                 raise AssertionError("missing host capabilities were accepted")
 
-print("v1.1 capability and route smoke: PASS")
+print("v1.2 capability, checklist, and route smoke: PASS")

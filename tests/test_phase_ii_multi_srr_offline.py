@@ -77,12 +77,21 @@ negative_policy_cases=[
     ([("GSM1","SRX1",["SRR1"])],"BRANCH_SRR_CARDINALITY_OUT_OF_RANGE"),
     ([("GSM1","SRX1",["SRR1","SRR2","SRR3","SRR4","SRR5"])],"BRANCH_SRR_CARDINALITY_OUT_OF_RANGE"),
     ([("GSM1","SRX1",["SRR1","SRR2"]),("GSM2","SRX1",["SRR3","SRR4"])],"APPROVED_SRX_MULTIPLE_GSM"),
-    ([("GSM1","SRX1",["SRR1","SRR2","SRR3"]),("GSM2","SRX2",["SRR4","SRR5","SRR6"]),("GSM3","SRX3",["SRR7","SRR8","SRR9"])],"TOTAL_APPROVED_SRR_LIMIT_EXCEEDED"),
 ]
 for specification,reason in negative_policy_cases:
     state,reasons,branches=policy_case(specification)
     assert state=="STOPPED_FOR_REVIEW" and reason in reasons
     assert all(row["branch_validation_state"]=="STOPPED_FOR_REVIEW" for row in branches)
+
+# Stage-one scale policy: three valid branches may contain nine approved SRRs
+# and eighteen paired FASTQ objects without a fixed total-size rejection.
+state,reasons,branches=policy_case([
+    ("GSM1","SRX1",["SRR1","SRR2","SRR3"]),
+    ("GSM2","SRX2",["SRR4","SRR5","SRR6"]),
+    ("GSM3","SRX3",["SRR7","SRR8","SRR9"]),
+], layout="PAIRED")
+assert state=="PASS" and reasons==[] and len(branches)==3
+assert sum(row["expected_fastq_count"] for row in branches)==18
 
 # Cross-branch layouts must be uniform and every approved SRR must have one summary.
 manifest=branch_manifest([("GSM1","SRX1",["SRR1","SRR2"]),("GSM2","SRX2",["SRR3","SRR4"])])

@@ -1,16 +1,15 @@
-# SOP-GEO-002 v1.1.0 architecture decisions
+# SOP-GEO-002 v1.2.0 candidate architecture decisions
 
-This document records the implementation decisions for the frozen v1.1
-bundle/runtime migration. The v1.0 scientific, identity, expected-artifact,
+This document records the implementation decisions for the v1.2.0 candidate
+and its inherited v1.1 bundle/runtime migration. The v1.0 scientific, identity, expected-artifact,
 reconciliation, completeness, publication, and no-clobber contracts remain
 authoritative. Formal v1.0.0 is the historical release baseline, and v1.1.0
-has completed technical qualification for WSL x86_64 and native macOS arm64
-(Apple Silicon).
+is the prior product baseline.
 
 ## Product identity
 
-There is one platform-independent archive, named
-`SOP-GEO-002-v1.1.0.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
+There is one platform-independent candidate archive, named
+`SOP-GEO-002-v1.2.0.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
 portable bundle platform and a deterministic content identity. Build metadata
 does not contain wall-clock timestamps, so WSL x86_64 and native macOS arm64
 (Apple Silicon) use the
@@ -41,7 +40,11 @@ The runtime projection is upstream nf-core/fetchngs 1.12.0 at commit
 source/archive checksum recorded in `config/fetchngs_provenance.tsv`. The
 projection includes only files required to load the original workflow and
 excludes the upstream Git repository, CI, development tests, documentation,
-and visual assets. The source functional code is unmodified in this stage.
+and visual assets. The stage-one development revision makes one bounded local
+compatibility change in bin/sra_ids_to_runinfo.py: it uses
+email.message header parameters instead of the removed cgi parser for
+response charset selection. The upstream release, commit, archive checksum,
+license, route, and workflow graph remain unchanged.
 
 GEO-002 supplies its own `config/nextflow_override.config` and fixed command
 arguments. Formal acquisition passes `--download_method ftp`, uses the local
@@ -72,7 +75,8 @@ GEO-002 does not select, download, or create a Nextflow cache. After cleanup,
 the product-owned child environment sets `NXF_SYNTAX_PARSER=v1` for the
 frozen fetchngs 1.12.0 projection, and the same environment performs a local
 projection config parse probe. User-provided `NXF_SYNTAX_PARSER` values have
-no authority.
+no authority. Python uses the same host python3 selected by preflight and
+requires numeric version >=3.11 without an upper-version whitelist.
 
 ## R packages and maintenance
 
@@ -93,7 +97,7 @@ formal results, Git metadata, or release identity.
 ## Migration safety
 
 Upgrade verifies the old manifest and blocks an unfinished resumable
-acquisition. It stages and validates the v1.1 release, switches the active
+acquisition. It stages and validates the v1.2 release, switches the active
 controls, runs a post-switch smoke probe, and only then removes exact old
 manifest-owned release/toolchain paths. Any failure before that point restores
 the old controls and release. Uninstall uses the active manifest and empty

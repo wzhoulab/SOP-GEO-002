@@ -33,6 +33,7 @@ CAPABILITIES = {
 }
 REQUIRED_CAPABILITIES = {"Rscript", "Python", "Java", "Nextflow", "GNU-wget", "MD5"}
 PYTHON_EPOCH_MILLISECONDS_PROGRAM = "import time; print(time.time_ns() // 1_000_000)"
+MIN_PYTHON_VERSION = (3, 11)
 
 
 class PreflightError(RuntimeError):
@@ -45,6 +46,28 @@ class Capability:
     executable: pathlib.Path
     version: str
     raw: str
+
+
+def _python_version_parts(version: str) -> tuple[int, ...]:
+    match = re.fullmatch(r"([0-9]+)(?:\.([0-9]+))(?:\.([0-9]+))?", str(version).strip())
+    if not match:
+        return ()
+    return tuple(int(part) for part in match.groups("") if part != "")
+
+
+def require_supported_python(python_executable: pathlib.Path | None = None,
+                             version: str | None = None) -> tuple[int, ...]:
+    """Fail early for the actual interpreter below the supported minimum."""
+    executable = pathlib.Path(python_executable or sys.executable).resolve()
+    if version is None:
+        info = sys.version_info
+        version = f"{info.major}.{info.minor}.{info.micro}"
+    parts = _python_version_parts(version)
+    if not parts or parts[:2] < MIN_PYTHON_VERSION:
+        raise PreflightError(
+            f"SOP-GEO-002: Python >= 3.11 is required; found Python {version} at {executable}."
+        )
+    return parts
 
 
 def _existing_host_nxf_home() -> str:
@@ -152,6 +175,8 @@ def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability]
         code, raw = _probe([str(executable), *args], work_root, environment)
         version = _version(component, raw)
         status = "PASS" if code == 0 and version != "UNPARSED" else "FAIL"
+        if component == "Python" and status == "PASS":
+            require_supported_python(executable, version)
         rows.append({"schema_version": SCHEMA, "component": component, "status": status, "version": version, "executable_path": str(executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\t", " ").replace("\n", " | ")})
         if status == "PASS":
             capabilities[component] = Capability(component, executable, version, raw)
@@ -168,7 +193,7 @@ def resolve_capabilities(work_root: pathlib.Path) -> tuple[dict[str, Capability]
 
     python = capabilities.get("Python")
     if python:
-        imports = "import cgi, csv, hashlib, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree"
+        imports = "import csv, email.message, hashlib, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree"
         python_environment = _isolated_python_environment(environment)
         code, raw = _probe([str(python.executable), "-E", "-S", "-c", imports], work_root, python_environment)
         rows.append({"schema_version": SCHEMA, "component": "Python-stdlib", "status": "PASS" if code == 0 else "FAIL", "version": python.version, "executable_path": str(python.executable), "probe_exit_code": str(code), "sanitized_raw_evidence": raw[:500].replace("\n", " | ") or imports})
@@ -474,6 +499,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     report_root = pathlib.Path(args.report_root).resolve()
     try:
+        require_supported_python()
         _, rows, _ = run_preflight(pathlib.Path(args.release_root), report_root, report_root / "runtime_preflight.tsv")
     except PreflightError as error:
         (report_root / "runtime_preflight.tsv").parent.mkdir(parents=True, exist_ok=True)

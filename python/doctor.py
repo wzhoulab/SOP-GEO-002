@@ -12,6 +12,10 @@ import argparse
 import pathlib
 import sys
 
+from runtime_preflight import require_supported_python
+
+require_supported_python()
+
 from snapshot_lifecycle import classify_candidate, discover_resumable_candidates, select_resumable_candidate
 from snapshot_lifecycle import read_tsv
 from run_topology import COMPLETENESS_FIELDS

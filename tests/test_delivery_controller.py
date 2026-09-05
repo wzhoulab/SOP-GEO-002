@@ -265,7 +265,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The unified production entry obtains fresh metadata PASS before invoking the
 # explicitly authorized delivery controller with that exact validation root.
-entry=(ROOT/"SOP_GEO_002_v1.1.0.R").read_text()
+entry=(ROOT/"SOP_GEO_002_v1.2.0.R").read_text()
 assert entry.index('validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")') < entry.index("metadata_status <-") < entry.rindex("delivery_status <-")
 for token in ("--maintainer-metadata-only","--metadata-validation-dir","--proceed-handoff"):
     assert token in entry
@@ -332,6 +332,67 @@ with tempfile.TemporaryDirectory() as tmp:
     assert {row["artifact_id"] for row in reconciliation} == {item["artifact_id"] for item in current_expected}
     assert {row["artifact_origin"] for row in reconciliation} == {"INHERITED_SNAPSHOT", "CURRENT_ACQUISITION"}
     assert prior_fastq.exists() and (formal / "09_manifest/execution_input.csv").read_bytes() != runner.captured[0]
+
+# Metadata authorization accepts a complete controlled set beyond the former
+# 8-SRR/16-FASTQ/10-GiB policy; the exact set and direct-FTP facts remain
+# required.  No large files are created.
+with tempfile.TemporaryDirectory() as temporary:
+    base = pathlib.Path(temporary)
+    approved_srrs = [f"SRR{index}" for index in range(1, 10)]
+    approved_bytes = ("".join(srr + "\n" for srr in approved_srrs)).encode()
+    approved_hash = hashlib.sha256(approved_bytes).hexdigest()
+    metadata = base / "metadata"; (metadata / "preflight").mkdir(parents=True)
+    (metadata / "execution_input.csv").write_bytes(approved_bytes)
+    write_tsv(metadata / "metadata_validation_summary.tsv",
+              ["validation_state", "download_authorized", "preflight_exit_code",
+               "approved_srr_count", "approved_set_sha256", "validated_srr_count",
+               "expected_artifact_hash", "expected_artifacts_frozen", "reason_codes"],
+              [{"validation_state": "PASS", "download_authorized": "FALSE",
+                "preflight_exit_code": "0", "approved_srr_count": "9",
+                "approved_set_sha256": approved_hash, "validated_srr_count": "9",
+                "expected_artifact_hash": "expected-hash",
+                "expected_artifacts_frozen": "TRUE", "reason_codes": ""}])
+    write_tsv(metadata / "phase_ii_branch_validation.tsv",
+              ["branch_validation_state", "reason_codes"],
+              [{"branch_validation_state": "PASS", "reason_codes": ""}])
+    context = types.SimpleNamespace(
+        authorized=True, authorization_requested=False, metadata=metadata,
+        approved={"srrs": approved_srrs, "sha256": approved_hash, "bytes": approved_bytes},
+    )
+    facts = [
+        {"srr": srr, "basename": f"{srr}.fastq.gz", "remote_path": f"ftp://host/{srr}.fastq.gz",
+         "url": f"ftp://host/{srr}.fastq.gz", "acquisition_route": "DIRECT_FASTQ_FTP",
+         "expected_bytes": 1, "library_layout": "SINGLE", "mate": "SINGLE"}
+        for srr in approved_srrs
+    ] + [
+        {"srr": srr, "basename": f"{srr}_2.fastq.gz", "remote_path": f"ftp://host/{srr}_2.fastq.gz",
+         "url": f"ftp://host/{srr}_2.fastq.gz", "acquisition_route": "DIRECT_FASTQ_FTP",
+         "expected_bytes": 1, "library_layout": "SINGLE", "mate": "SINGLE"}
+        for srr in approved_srrs
+    ]
+    expected_rows = [{"expectation_disposition": "EXPECTED", "reason_codes": ""}
+                     for _ in facts]
+    with mock.patch.object(deliver, "parse_resolved_sets", return_value=(approved_srrs, {})), \
+         mock.patch.object(deliver, "expected_file_facts", return_value=facts), \
+         mock.patch.object(deliver, "read_expected_artifacts", return_value=(expected_rows, "expected-hash")):
+        summary, _, resolved, returned_facts, _ = deliver.validate_metadata_authorization(context)
+    assert summary["approved_srr_count"] == "9"
+    assert resolved == approved_srrs and len(returned_facts) == 18
+
+# The old byte threshold is absent from the controller gate.  A controlled
+# >10-GiB estimate reaches the runner when simulated free space is sufficient.
+with tempfile.TemporaryDirectory() as temporary:
+    base = pathlib.Path(temporary); context, fact, source = case_setup(base)
+    fact["expected_bytes"] = 11 * 1024**3
+    runner = Runner(source, codes=(1,))
+    context.authorized = True
+    with mock.patch.object(deliver, "parse_resolved_sets", return_value=(["SRR1"], {})), \
+         mock.patch.object(deliver, "expected_file_facts", return_value=[fact]), \
+         mock.patch.object(deliver.shutil, "disk_usage", return_value=types.SimpleNamespace(free=100 * 1024**3)):
+        state = deliver.DeliveryController(workflow_runner=runner).run(context)
+    assert state == deliver.FAILURE and len(runner.calls) == 1
+    observations = list(csv.DictReader((context.candidate / "09_manifest/configuration_snapshot.tsv").open(), delimiter="\t"))
+    assert "safety_limit_bytes" not in {row["component"] for row in observations}
 
 def proceed_context(base):
     existing_context, fact, source = case_setup(base)

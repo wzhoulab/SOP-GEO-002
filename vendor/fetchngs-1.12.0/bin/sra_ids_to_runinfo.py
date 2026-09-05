@@ -2,8 +2,8 @@
 
 
 import argparse
-import cgi
 import csv
+from email.message import Message
 import gzip
 import logging
 import os
@@ -157,8 +157,11 @@ class Response:
     def text(self, encoding=None):
         """Return the response's body as a decoded string."""
         if encoding is None:
-            _, params = cgi.parse_header(self._response.getheader("Content-Type", ""))
-            encoding = params.get("charset", "utf-8")
+            header = self._response.getheader("Content-Type", "")
+            message = Message()
+            message["Content-Type"] = header
+            parameters = message.get_params(header="Content-Type", unquote=True) or []
+            encoding = next((value for name, value in parameters[1:] if name.lower() == "charset"), "utf-8")
         return self.body.decode(encoding)
 
 

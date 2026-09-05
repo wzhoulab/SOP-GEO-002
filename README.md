@@ -1,4 +1,4 @@
-# SOP-GEO-002 v1.1.0
+# SOP-GEO-002 v1.2.0 candidate
 
 ## 1. What SOP-GEO-002 does
 
@@ -13,8 +13,9 @@ alignment, quantification, or other downstream analysis.
 
 ## 2. Supported scope
 
-v1.1.0 is technically qualified for `WSL x86_64` and
-`native macOS arm64 (Apple Silicon)`. The scientific scope is one GSE per run,
+The v1.2.0 candidate preserves the v1.1.0 scientific scope. Stage 2
+qualification status is recorded in the stage report; this source tree is not
+a formal release. The scope is one GSE per run,
 with the frozen GEO -> GSM -> SRX -> SRR -> FASTQ identity chain and supported
 `SINGLE` or `PAIRED` delivery objects. GSM selection is the selection
 authority, and the approved SRR file is an exact sorted set: fetchngs cannot
@@ -22,41 +23,49 @@ add, remove, or reinterpret those SRRs.
 
 The only download route is ENA direct `.fastq.gz` over FTP through the bundled
 fetchngs 1.12.0 projection. SRA conversion, Aspera, supplementary-file
-fallback, and other routes are not available. The host provides R, Python 3,
-Java, Nextflow, GNU wget, MD5, and the required R packages; the bundle does
-not contain or install those runtimes.
+fallback, and other routes are not available. The host provides R, Python
+`>=3.11`, Java, Nextflow, GNU wget, MD5, and the required R packages; the
+bundle does not contain or install those runtimes. Python 3.9 and 3.10 are
+outside this revision's support range, and the product does not change the
+host's global interpreter.
 
-The formal assets are:
+This candidate removes the former fixed total limits on
+approved SRRs, expected FASTQ objects, and expected download bytes. It retains
+the exact approved set, expected-artifact, direct-FTP, checksum, completeness,
+no-clobber, and real free-space gates. The prior v1.1.0 assets and historical
+records retain their original identity.
+
+The candidate assets are:
 
 ```text
-SOP-GEO-002-v1.1.0.tar.gz
-SOP-GEO-002-v1.1.0.tar.gz.sha256
+SOP-GEO-002-v1.2.0.tar.gz
+SOP-GEO-002-v1.2.0.tar.gz.sha256
 ```
 
-Obtain the archive and its basename-relative sidecar from the same official
-GitHub Release. Do not use GitHub's automatic Source archive as the product
-bundle. Use `sha256sum` on WSL and `shasum -a 256` on native macOS.
+The candidate archive is a local validation artifact until the separately
+authorized Stage 3 release. Do not use GitHub's automatic Source archive as
+the product bundle. Use `sha256sum` on WSL and `shasum -a 256` on native macOS.
 
 ## 3. Quick Start
 
-Download both canonical assets manually from the same official release into
-`~/Downloads/SOP-GEO-002-v1.1.0/`, then run the following from the canonical
+For a candidate validation install, place the two local assets in
+`~/Downloads/SOP-GEO-002-v1.2.0/` and run the following from the canonical
 home directory. Do not use an unauthenticated download command for a private
 repository.
 
 ```bash
 cd ~
-cd ~/Downloads/SOP-GEO-002-v1.1.0
+cd ~/Downloads/SOP-GEO-002-v1.2.0
 
 # WSL x86_64:
-sha256sum -c SOP-GEO-002-v1.1.0.tar.gz.sha256
+sha256sum -c SOP-GEO-002-v1.2.0.tar.gz.sha256
 
 # native macOS arm64 (Apple Silicon):
-shasum -a 256 -c SOP-GEO-002-v1.1.0.tar.gz.sha256
+shasum -a 256 -c SOP-GEO-002-v1.2.0.tar.gz.sha256
 
 cd ~
-tar -xzf ~/Downloads/SOP-GEO-002-v1.1.0/SOP-GEO-002-v1.1.0.tar.gz
-cd ~/SOP-GEO-002-v1.1.0/release/1.1.0
+tar -xzf ~/Downloads/SOP-GEO-002-v1.2.0/SOP-GEO-002-v1.2.0.tar.gz
+cd ~/SOP-GEO-002-v1.2.0/release/1.2.0
 ./SOP-GEO-002 --install
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -66,7 +75,7 @@ SOP-GEO-002 GSE148465
 ```
 
 Run the checksum command for the current platform. The extracted
-`release/1.1.0/SOP-GEO-002` is the bundle-root installer: it validates and
+`release/1.2.0/SOP-GEO-002` is the bundle-root installer: it validates and
 stages the release. It is not the installed acquisition command.
 
 ## 4. Common commands
@@ -75,7 +84,7 @@ Run installed commands from `~` unless a command says otherwise.
 
 | Command | Purpose |
 | --- | --- |
-| `./SOP-GEO-002 --install` | Install the extracted bundle from its `release/1.1.0` directory. |
+| `./SOP-GEO-002 --install` | Install the extracted bundle from its `release/1.2.0` directory. |
 | `SOP-GEO-002 GSE<number>` | Discover, resolve, acquire, reconcile, and publish one GSE. |
 | `SOP-GEO-002 GSE<number> --resume` | Resume one validated unfinished occurrence. |
 | `SOP-GEO-002 --resume` | Resume when the retained occurrence identifies the GSE. |
@@ -92,7 +101,7 @@ The bundle-root and installed launchers have separate responsibilities:
 
 | Launcher | Responsibility |
 | --- | --- |
-| `./SOP-GEO-002` under extracted `release/1.1.0/` | Validate and install the bundle with `--install`. |
+| `./SOP-GEO-002` under extracted `release/1.2.0/` | Validate and install the bundle with `--install`. |
 | `$HOME/.local/bin/SOP-GEO-002` | Run acquisition, resume, Doctor, maintenance, upgrade, version/help, and uninstall operations against the installed release. |
 
 `--maintain` may install missing declared R packages and may update declared
@@ -179,8 +188,8 @@ The six bundled user documents are:
 Validation records are repository-only evidence and are not included in the
 release archive.
 
-`SOP-GEO-002 v1.0.0` is the formal historical release baseline. v1.1.0 keeps
-the frozen scientific, identity, artifact, reconciliation, publication, and
-no-clobber contracts and supports the two qualified platforms named in
-section 2. Formal publication records, when created, are separate from this
-source documentation surface.
+`SOP-GEO-002 v1.0.0` is the formal historical release baseline. v1.1.0 is
+the prior product baseline; v1.2.0 carries the frozen scientific, identity,
+artifact, reconciliation, publication, and no-clobber contracts plus the
+Stage 1 scale/Python compatibility changes. Formal publication records, when
+created, are separate from this candidate documentation surface.

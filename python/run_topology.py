@@ -225,7 +225,7 @@ def evaluate_delivery_branches(accession_manifest, summaries):
 
 
 def evaluate_phase_ii_branches(accession_manifest, summaries):
-    """Evaluate every approved GSM→SRX branch plus bounded global policy."""
+    """Evaluate every approved GSM→SRX branch without a fixed total-size gate."""
     approved_rows = [row for row in accession_manifest if row.get("approval_state") == "APPROVED"]
     approved_srrs = sorted(row.get("srr_accession", "") for row in approved_rows)
     global_reasons = []
@@ -233,8 +233,6 @@ def evaluate_phase_ii_branches(accession_manifest, summaries):
         global_reasons.append("APPROVED_SET_EMPTY")
     if len(approved_srrs) != len(set(approved_srrs)):
         global_reasons.append("DUPLICATE_CANONICAL_APPROVED_SRR")
-    if len(set(approved_srrs)) > 8:
-        global_reasons.append("TOTAL_APPROVED_SRR_LIMIT_EXCEEDED")
     if len({row.get("gse_accession", "") for row in approved_rows}) > 1:
         global_reasons.append("MULTIPLE_APPROVED_GSE_ACCESSIONS")
     if len(summaries) != len({row.get("srr_accession", "") for row in summaries}):

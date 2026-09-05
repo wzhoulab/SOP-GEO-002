@@ -12,6 +12,10 @@ import re
 import sys
 from datetime import datetime, timezone
 
+from runtime_preflight import require_supported_python
+
+require_supported_python()
+
 from deliver import (FetchngsRuntimeRunner, TechnicalFailure, load_dependency_expectations,
                      validate_execution_trace)
 from delivery_core import (build_expected_artifacts, expected_file_facts, parse_resolved_sets,

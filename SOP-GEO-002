@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 
-PRODUCT_VERSION="1.1.0"
+PRODUCT_VERSION="1.2.0"
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 
 usage() {
