@@ -55,6 +55,7 @@ charliecloud.enabled = false
 
 process {{
     env.NXF_DEBUG = '0'
+    beforeScript = 'export NXF_DEBUG=0'
     withName: '{process_name}' {{
         errorStrategy = 'finish'
         maxRetries = 0
