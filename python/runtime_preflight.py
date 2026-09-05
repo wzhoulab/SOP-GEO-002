@@ -364,6 +364,10 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
     # choice is applied after inherited NXF_* variables have been removed and
     # after the explicitly allowed host cache/version values are restored.
     environment["NXF_SYNTAX_PARSER"] = NEXTFLOW_SYNTAX_PARSER
+    # Nextflow 25.10.7 emits task wrappers that read NXF_DEBUG while running
+    # with ``set -u``. Keep the product-owned default explicit after clearing
+    # inherited NXF_* state so those wrappers remain executable.
+    environment["NXF_DEBUG"] = "0"
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     resolved = {name: str(capability.executable) for name, capability in capabilities.items()}
     return environment, {
