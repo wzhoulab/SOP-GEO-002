@@ -2,11 +2,12 @@
 
 ## Status
 
-**Stage 2 is incomplete and is not a v1.2.0 release.** The local candidate,
-its installation path, and the offline regression surface are validated. The
-remaining real-interpreter, live-delivery, upgrade, and native-Mac evidence is
-recorded as not run where this WSL session cannot provide the required
-prerequisite.
+**The WSL/Python 3.11 continuation evidence for Stage 2 is complete, but this
+is not a v1.2.0 formal release.** The final local candidate was installed and
+maintained in an isolated HOME, upgraded from the formal v1.1.0 archive, and
+used through the normal installed command for a real 9-SRR GSE221623 delivery.
+Native macOS arm64 was not available, so no dual-platform qualification is
+claimed. No Stage 3 publication, push, tag, release, or PR was performed.
 
 This report preserves `validation/revision_scale_python_stage1.md` and does
 not rewrite its historical evidence.
@@ -18,12 +19,63 @@ not rewrite its historical evidence.
 - Stage 2 implementation commit: `77eb215423e6a1dc12bbeaef2896b9bc32249d54`
 - Candidate-layout correction commit: `99548bd0c831d134706ac50d95654a1b31ad9f62`
 - Candidate source commit: `99548bd0c831d134706ac50d95654a1b31ad9f62`
+- Runtime/date-wrapper fix commit: `4fc2492` (controlled PATH puts the
+  product-resolved toolchain `date` ahead of `/usr/bin` for Nextflow's frozen
+  millisecond trace wrapper)
+- Final ENA FTP route-gate fix commit: `af1b262`
+- Final candidate source HEAD: `af1b262`
 - Working tree after the report commit: expected clean; no remote, tag,
   release, or Stage 3 publication was performed.
 
 The Stage 1 direct worktree changes were carried forward and committed locally
 as part of the Stage 2 source history. No reset, clean, stash, or source-tree
 rebuild was used.
+
+## Continuation evidence (2026-09-05)
+
+- Task-exclusive runtime: Python 3.11.16, R 4.6.1, GEOquery 2.80.0,
+  Biobase 2.72.0, Java 21.0.10, Nextflow 25.10.7, GNU Wget 1.25.0, and
+  actual `md5sum`; source preflight returned `PASS`. The preflight evidence is
+  `/tmp/sop-geo-002-stage2-preflight-datefix.nXSTlF/runtime_preflight.tsv`.
+- The Nextflow task-wrapper failure was diagnosed as `/usr/bin/date +%s%3N`
+  emitting an 18-digit nanosecond value. The final controlled PATH resolves
+  the task-exclusive toolchain `date` before the system bin. Temporary
+  `NXF_DEBUG` trial settings were removed from the net source.
+- The final candidate is
+  `dist/stage2-candidate-continuation/SOP-GEO-002-v1.2.0.tar.gz`, 199,206
+  bytes, SHA-256
+  `ae68b21c55c6921a7e561d652cd5fa7f8ead04f2c43f6b9f04b936799acf15ae`;
+  its sidecar matched and the archive has 100 members. Installed release
+  identity is
+  `8a544e3431c550738e89b20cf85942b291ef06cbab4a1163d49cb511bc9455e1`.
+- Clean final installation with caller `PYTHONDONTWRITEBYTECODE`,
+  `PYTHONPATH`, and `PYTHONHOME` unset returned `INSTALLED` and created zero
+  `__pycache__` directories and zero `.pyc` files. Installed `--version`,
+  `--doctor`, and `--maintain` passed; maintain's
+  `runtime_preflight_status.txt` was `PASS`. The installed command is under
+  the isolated evidence root
+  `/home/yangeforever/SOP_GEO_Development/_validation/SOP-GEO-002/stage2-continuation-candidate-install-final5.5tigjQ`.
+- The formal v1.1.0 archive was verified from the downloaded release asset:
+  196,916 bytes, SHA-256
+  `ade5bfb7d13ac45296ad170fcfb8729067134fd42e5fbf8a85ecf84ae8b1bb91`.
+  In a fresh isolated root, old install returned `INSTALLED` and upgrade from
+  the final candidate returned `UPGRADED`; the formal-result and shared-R
+  library sentinels were preserved. The final upgrade identity matched the
+  final candidate identity above.
+- The normal installed command completed real WSL GSE221623 delivery with
+  GSM6891913--GSM6891921: 9 eligible GSMs, 9 approved SINGLE SRRs, approved
+  set SHA-256
+  `0014137746d280520be0909e45fbe5b83812323abb0b05441906a55c55cbb802`,
+  9 expected/delivered FASTQ objects, and expected/delivered bytes
+  `4949458084`. The formal target is
+  `/home/yangeforever/SOP_GEO_Development/_validation/SOP-GEO-002/stage2-continuation-candidate-install-final5.5tigjQ/home/Lab_Project/Public_GEO_RNAseq_FASTQ/GSE221623`.
+  Run summary and workflow manifest are `SUCCESS`, delivery completeness is
+  `COMPLETE`, all 9 artifact rows are `PUBLISH`, and exact `md5sum -c`
+  returned 9 `OK` results. Nextflow recorded 37 succeeded, 0 failed, and 0
+  retries.
+- Earlier candidates GSE303785 and GSE307723 were retained fail-closed during
+  screening when their real metadata/acquisition prerequisites did not pass;
+  they were not used as delivery evidence. No candidate/result was patched.
 
 ## Implemented Stage 2 changes
 
@@ -56,17 +108,17 @@ rebuild was used.
 | Check | Evidence | Result |
 |---|---|---|
 | Python 3.14 | `/home/yangeforever/miniconda3/bin/python3`, 3.14.4 | PASS |
-| Python 3.11.x | `python3.11` not found in this session | NOT_RUN |
+| Python 3.11.x | `/home/yangeforever/SOP_GEO_Development/_toolchains/SOP-GEO-002/python311/bin/python3.11`, 3.11.16 | PASS |
 | R | `/home/yangeforever/miniconda3/bin/Rscript`, R 4.6.1; GEOquery 2.80.0; Biobase 2.72.0 | PASS |
-| Java | `java` not found | NOT_RUN |
-| Nextflow | `nextflow` not found | NOT_RUN |
+| Java | task-exclusive Java 21.0.10 | PASS |
+| Nextflow | task-exclusive Nextflow 25.10.7 | PASS |
 | GNU Wget | 1.25.0 | PASS |
-| MD5 | `md5sum` available, uutils coreutils 0.8.0 | PASS |
+| MD5 | `/usr/bin/md5sum`, functional `md5sum -c` probe | PASS |
 | Platform | Linux 6.18.33.2-microsoft-standard-WSL2, x86_64 | WSL DETECTED |
 | Native Mac arm64 | Not available in this session | NOT_RUN |
 
-The Python 3.11 requirement was not claimed from Python 3.14 evidence. A real
-Python 3.11.x interpreter check remains required.
+The continuation uses the task-exclusive Python 3.11.16 interpreter and does
+not infer it from the Python 3.14 host evidence.
 
 The fetchngs vendor projection remains unchanged and passes the existing
 validator: release `1.12.0`, commit
@@ -75,14 +127,16 @@ validator: release `1.12.0`, commit
 
 ## Candidate package
 
-Built from the candidate source commit with the existing builder:
+The historical checkpoint below is retained for continuity; it is superseded
+by the final continuation candidate recorded above. The final candidate was
+built from local tracked commit `af1b262` with the existing builder:
 
-- Archive: `dist/stage2-candidate/SOP-GEO-002-v1.2.0.tar.gz`
-- Size: 198,329 bytes
-- Archive SHA-256: `fbd6e82924b70728810449b948125719ec4df6a96580bb3254c3cad9cf5409a3`
-- Sidecar: `dist/stage2-candidate/SOP-GEO-002-v1.2.0.tar.gz.sha256`
-- Portable release identity: `375022be18e643f77b7fcfa21dbd5ace9d237ffe30d44c948d36681040877014`
-- Manifest member count: 97
+- Final archive: `dist/stage2-candidate-continuation/SOP-GEO-002-v1.2.0.tar.gz`
+- Final size: 199,206 bytes
+- Final archive SHA-256: `ae68b21c55c6921a7e561d652cd5fa7f8ead04f2c43f6b9f04b936799acf15ae`
+- Final sidecar: `dist/stage2-candidate-continuation/SOP-GEO-002-v1.2.0.tar.gz.sha256`
+- Final portable release identity: `8a544e3431c550738e89b20cf85942b291ef06cbab4a1163d49cb511bc9455e1`
+- Final manifest member count: 100
 
 The archive has a single top-level bundle root, a top-level installer, and no
 tests, validation reports, Python bytecode/cache, toolchain, or Conda runtime.
@@ -91,7 +145,7 @@ The checklist and installation/runtime documentation are present in
 
 ## Installation and lifecycle evidence
 
-Using the actual archive extracted to an isolated temporary directory and an
+Using the final archive extracted to an isolated temporary directory and an
 isolated `HOME`:
 
 - `./SOP-GEO-002 --install`: `INSTALLED`
@@ -99,16 +153,15 @@ isolated `HOME`:
   release both matched the candidate
 - Installed `--help`: PASS
 - Installed `--doctor`: PASS; no resumable occurrence was present
-- Installed `--maintain`: fail-closed with
-  `NXF_HOME_HOST_CACHE_MISSING` because the isolated HOME contained no
-  existing approved Nextflow cache. No cache was created.
+- Installed `--maintain`: `PASS`, with the task-exclusive existing Nextflow
+  cache and runtime preflight status `PASS`.
 
 ## Verification run
 
 The following focused checks passed after the final source change:
 
 - runtime checklist/capability smoke
-- portable lifecycle and bundle-root installer tests (6 tests)
+- portable lifecycle and bundle-root installer tests (7 tests)
 - R3 lifecycle import/layout/no-fallback gates
 - delivery controller fault-injection and publication-order tests
 - Stage 6R2 product-owned Python launcher tests
@@ -122,7 +175,11 @@ The following focused checks passed after the final source change:
 Expected warnings from the v0.7 fault-injection cases were observed; the test
 process exited successfully.
 
-## Required evidence not run
+## Historical pre-continuation gaps (superseded)
+
+The following paragraphs describe the state before the continuation evidence
+above and are retained only as an audit trail; they are no longer the current
+status.
 
 ### WSL real delivery
 
@@ -144,11 +201,9 @@ the required old formal bundle, so the isolated old-to-new upgrade is
 Not run because the current session is Linux WSL2 x86_64. No Mac result is
 inferred from the WSL result.
 
-## Remaining Stage 2 blockers
+## Remaining Stage 2 limitation
 
-To complete Stage 2, rerun the candidate with a real Python 3.11.x interpreter,
-an approved Java/Nextflow host and existing Nextflow cache, a concrete real
-GSE with more than eight SRRs through the normal installed command, a formal
-v1.1.0 archive for isolated upgrade evidence, and a native Mac arm64 session.
-Until those records exist, this candidate remains a local Stage 2 artifact and
-must not be treated as a formal release.
+Native macOS arm64 was not available in this session, so the continuation
+provides WSL/Python3.11 evidence only. The candidate remains a local Stage 2
+artifact and must not be treated as a formal release until the separately
+authorized release decision is made.
