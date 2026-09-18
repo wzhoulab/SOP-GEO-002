@@ -41,17 +41,7 @@ official source parsers, supplementation and scientific test assertions were
 inspected. Their historical `RULE_VERSION` string alone does not identify the
 final code. Accepted survey membership and counts are not being recomputed.
 
-## Working sequence and source limitations
-
-1. Establish checkout, instructions, frozen authorities and evidence identities.
-2. Read the required latest decision documents and full applicable inheritance.
-3. Replace preliminary-result lock-in with scoped current-member/experiment
-   evaluation, one scientific authority, and actual preselection supplementation.
-4. Align affected contracts, provenance, selection and integrity consumers.
-5. Verify mechanisms offline and the ten cases through the real product path,
-   with proportionate actual public FASTQ acquisition and complete checksums.
-6. Audit every Stage A requirement against the immutable committed object,
-   validate, push the exact branch, read its remote SHA and checkpoint the result.
+## Required authority assets and historical limitations
 
 The transfer document `GEO002_Short_Read_Survey_Transfer_20260917.md` was supplied
 at the development root and read in full. The conversation-review PDF (all 24
@@ -66,7 +56,7 @@ is `ad7bbe66c9fdd4c67dc65bee5ea20ccaa4ddd5f0a2f6a2d3952cbbd98976c6dd`
 supplied `GEO002_GEO003_Stage2_Web_Review_and_Focused_Repair_20260917.md` concerns
 the earlier `23bf1c4` checkpoint and its capture-process repairs; it does not
 replace the later member-scope audit. The required latest decision documents
-are now available; scientific integration can proceed.
+were all read before scientific integration.
 Transfer SHA-256: `fb05a63be356f09c834823be9ad2c3392f91344a7f67cd3946239eef8a2a4674`.
 Conversation PDF SHA-256:
 `7cb60b116285d195ee07141294a9337681416b36dbb0efc753abc32eb1a3d3b2`.
@@ -84,314 +74,294 @@ archive SHA-256 is
 Missing historical originals limit inherited fixture verification, not the
 already accepted survey status. Current original checks are separately identified.
 
-## Scientific inheritance mapping
+## Scientific implementation and evidence applicability
 
-These categories describe integration responsibilities, not acceptance labels.
-The R heuristic classifier and Python enum-based scope classifier have been
-replaced together by the locally owned `python/geo_eligibility.py`. Discovery
-batches retained member fields through it; identity resolution adds only
-precisely linked archive facts and re-evaluates before selection. No survey
-directory is a runtime dependency. Scientific implementation is present;
-coverage and actual-command verification remain in progress.
+One locally owned Python scientific authority serves R discovery and exact
+archive-library re-evaluation before final selection. All applicable pinned pure
+scientific functions are retained or adapted; survey strata/selection are not
+product admission rules. Current member fields, source merging, method ownership,
+positive proof and conflicts are consumed together. No accession whitelist,
+external final labels or survey-directory runtime dependency is present.
 
 | Inherited behavior | Current disposition and affected consumer |
 |---|---|
-| Independent observation, conventional task and current read technology; positive proof for all three | Implemented from the pinned semantics; affected real-path checks remain: replace the old R four-dimensional heuristics and Python enum/brand scope together. |
-| Current assay/role before common, sibling or unassigned method interpretation; named, conditional, numerical and platform branches | Implemented from the pinned semantics; affected real-path checks remain: preserve real fields and consume the full source-scoping functions, rather than regex tables alone. |
-| Population extraction or population-to-RNA/library provenance; names/total RNA alone insufficient | Implemented from the pinned semantics; affected real-path checks remain: retain process fragments, continuous chains and decisive-source deletion diagnostics. |
-| Actual cell/nucleus/oocyte/barcode/GEM, pseudobulk and spatial identity; suspension, FACS, low input, UMI or a reagent alone insufficient | Implemented with current-method/scoping repairs; actual-entry checks remain: joint headers, local modifiers, sorting counts and current single-cell source declarations. |
-| Cross-field current-library construction; no joining unrelated libraries, validation, sample background or unassigned modules | Implemented with current-method/scoping repairs; actual-entry checks remain: representation and generic-title stability without discarding relevant methods. |
-| Ordinary poly(A), rRNA depletion/RNase H, adapter/barcode/AMPure/qPCR and extraction kits containing miRNA | Implemented with current-method/scoping repairs; actual-entry checks remain: process meaning, including GSE186775; absence of false exclusion is not positive proof. |
-| End tags, small/ribosome/nascent RNA, finite panels, RACE/gene/viral/CAR/HLA amplification, receptor libraries and probe assays | Implemented from the pinned semantics; affected real-path checks remain: actual upstream measurement survives generic RNA enums or ordinary downstream library steps. |
-| Protein/antibody/RBP, nucleic-acid probe, affinity/proximity and chemical/enzymatic/structure/synthetic measurements | Implemented from the pinned semantics; affected real-path checks remain: current recovery mechanism/role, including IgG and negative capture controls. |
-| Input and no-antibody roles | Implemented from the pinned semantics; affected real-path checks remain: own unselected upstream process and conventional library required; unknown Input is not automatically target. |
-| GEX/VDJ/ADT/HTO roles, RNA-and-ADT combined objects; research-gene and sorting/resource acronyms | Implemented from the pinned semantics; affected real-path checks remain: current library identity; neighboring words cannot substitute for measurement. |
-| Artificial cDNA circularization/nanoballs versus native RNase R/circRNA enrichment | Implemented from the pinned semantics; affected real-path checks remain: preserve upstream molecular selection independently of construction. |
-| Current instrument/read facts, new/old recognized instruments, arrays/imaging and reagent vendors | Implemented with current-method/scoping repairs; actual-entry checks remain: short recognition does not expand direct-archive acquisition support. |
+| Independent observation, conventional task and current read technology; positive proof for all three | Integrated in the common production authority: replace the old R four-dimensional heuristics and Python enum/brand scope together. |
+| Current assay/role before common, sibling or unassigned method interpretation; named, conditional, numerical and platform branches | Integrated in the common production authority: preserve real fields and consume the full source-scoping functions, rather than regex tables alone. |
+| Population extraction or population-to-RNA/library provenance; names/total RNA alone insufficient | Integrated in the common production authority: retain process fragments, continuous chains and decisive-source deletion diagnostics. |
+| Actual cell/nucleus/oocyte/barcode/GEM, pseudobulk and spatial identity; suspension, FACS, low input, UMI or a reagent alone insufficient | Repaired in the common production authority: joint headers, local modifiers, sorting counts and current single-cell source declarations. |
+| Cross-field current-library construction; no joining unrelated libraries, validation, sample background or unassigned modules | Repaired in the common production authority: representation and generic-title stability without discarding relevant methods. |
+| Ordinary poly(A), rRNA depletion/RNase H, adapter/barcode/AMPure/qPCR and extraction kits containing miRNA | Repaired in the common production authority: process meaning, including GSE186775; absence of false exclusion is not positive proof. |
+| End tags, small/ribosome/nascent RNA, finite panels, RACE/gene/viral/CAR/HLA amplification, receptor libraries and probe assays | Integrated in the common production authority: actual upstream measurement survives generic RNA enums or ordinary downstream library steps. |
+| Protein/antibody/RBP, nucleic-acid probe, affinity/proximity and chemical/enzymatic/structure/synthetic measurements | Integrated in the common production authority: current recovery mechanism/role, including IgG and negative capture controls. |
+| Input and no-antibody roles | Integrated in the common production authority: own unselected upstream process and conventional library required; unknown Input is not automatically target. |
+| GEX/VDJ/ADT/HTO roles, RNA-and-ADT combined objects; research-gene and sorting/resource acronyms | Integrated in the common production authority: current library identity; neighboring words cannot substitute for measurement. |
+| Artificial cDNA circularization/nanoballs versus native RNase R/circRNA enrichment | Integrated in the common production authority: preserve upstream molecular selection independently of construction. |
+| Current instrument/read facts, new/old recognized instruments, arrays/imaging and reagent vendors | Repaired in the common production authority: short recognition does not expand direct-archive acquisition support. |
 | ONT/PacBio/direct RNA/tRNA/rRNA-adapter and unresolved long-family cases | Cross-technology guard only: retain exclusions and adjacent task/unit protection; no long-read acquisition or conversion. |
-| Genuine opposing same-object evidence, missing method and external ENCODE links | Implemented from the pinned semantics; affected real-path checks remain: retain review/conflict and GSE306885 guard; no defaults or external scientific oracle. |
-| Duplicate/mirrored evidence | Implemented from the pinned semantics; affected real-path checks remain: retain all origins without independent voting or title-induced branch reassignment. |
-| Original complete roster, missing blocks, numbered attachments, duplicates and explicit zero own members | Implemented in `R/geo_discovery.R`; live original check of GSE328870 described below. |
-| Exact GEO/experiment/run ownership across SRX/ERX/DRX and SRR/ERR/DRR; no shared-sample/project guess | Implemented in the resolver and accession consumers; final actual-path checks remain. |
-| Determinate preliminary errors corrected by linked official evidence before final selection | Implemented with current-method/scoping repairs; early returns removed; actual-entry checks remain; no injected-XML substitute for the real GSE268256 path. |
-| Science versus public records, file availability, environment, transfer and delivered completeness | Already separate record responsibilities, but needs repair/integration of explanations and source statuses; no missing target removed from the denominator. |
-| Single GSM selection and approved exact-run set; known paired-end mate integrity | Already supported machinery: preserve and verify affected callers through actual acquisition. |
-| Host runtime/cache capability | Implemented minimum absent-cache fix; actual GSE148465/acquisition verification remains. |
+| Genuine opposing same-object evidence, missing method and external ENCODE links | Integrated in the common production authority: retain review/conflict and GSE306885 guard; no defaults or external scientific oracle. |
+| Duplicate/mirrored evidence | Integrated in the common production authority: retain all origins without independent voting or title-induced branch reassignment. |
+| Original complete roster, missing blocks, numbered attachments, duplicates and explicit zero own members | Integrated in `R/geo_discovery.R`; actual GSE328870 retains its confirmed empty roster for review. |
+| Exact GEO/experiment/run ownership across SRX/ERX/DRX and SRR/ERR/DRR; no shared-sample/project guess | Integrated in resolver and accession consumers; real SRA/ENA paths plus labeled ERX/ERR/DRX/DRR regression evidence. |
+| Determinate preliminary errors corrected by linked official evidence before final selection | Integrated before selection; early returns removed; no injected-XML substitute for the real GSE268256 path. |
+| Science versus public records, file availability, environment, transfer and delivered completeness | Integrated source states and necessary selection/zero-approved explanations; no missing target removed from the denominator. |
+| Single GSM selection and approved exact-run set; known paired-end mate integrity | Existing exact-scope machinery retained; paired actual acquisition and final checks remain pending. |
+| Host runtime/cache capability | Minimum absent-cache repair passes host preflight and actual GSE148465 acquisition; immutable final verification remains pending. |
 
-Complete case navigation and still-valid neighboring mechanisms remain in issue
-#11 Appendices A–B and the transfer document. Reviewed assertions include the
-Stage 0 frozen classifier/repair modules, four Stage 1 scientific repair,
-local-completion, web-acceptance and actual-context modules, and Stage 2
-scientific-cases/capture-process modules. Their actual source/fixture imports
-remain part of the applicability check; unavailable historical fixtures have
-not been represented as passing product regressions.
 
-## Direct repairs and observations so far
+The full relevant pinned test assertions and input/supplementation functions
+were reviewed, including generic boundaries absent from accession-only indexes.
+Product original-field regressions cover applicable method/capture/Input/cell,
+ordinary-process, restricted/modified/synthetic, missing and conflict boundaries.
+Accepted survey counts and historical passing-test counts are not product
+accuracy or acceptance evidence. Missing historical large fixtures are explicitly
+identified above; newly retrieved originals have their own observation records.
 
-### Roster and official identity
+The production changes also preserve the real input path: R retains separate
+protocol occurrences, quoted fields and explicitly linked GPL facts; doubled TSV
+quotes keep those fields and derived JSON readable by Python. Resolver records
+preserve raw response hashes, source status and exact parent claims. Linked ENA
+experiment XML fills missing library detail before selection without inventing
+runs. Malformed/failed source responses remain distinct from successful empty
+responses, restricted records and scientifically insufficient libraries.
 
-SOFT parsing now retains the declared/block union, missing/extra block sets,
-duplicates, matching Series identity and numbered attachment field ownership.
-An explicit matching zero-member original is different from missing evidence.
-A GEOquery object-parser failure after download no longer erases the original.
+Phase II file facts are scoped to the already approved experiment/run set.
+Ambiguous arrays on excluded cell siblings no longer block approved ordinary
+libraries; approved missing mates, ambiguous arrays and source hash mismatches
+remain failures. Matching normalization is idempotent for classification and
+source attribution, so underscore/whitespace normalization does not discard
+supporting titles. The ordinary R entry honors the existing absolute output-root
+setting for isolated verification while retaining the canonical-home boundary.
 
-On 2026-09-18 the actual `discover_geo` component downloaded GSE328870 using
-GEOquery 2.74.0. GEOquery reported `Found 0 entities` and `NA/NaN argument`;
-the original nevertheless has a matching Series identity and zero own members.
-After repair, `roster_resolution_state=CONFIRMED`, `final_roster_count=0`,
-`geoquery_observation=PARSER_FAILURE_WITH_RETAINED_SOURCE`, and
-`run_result=STOPPED_FOR_REVIEW` with `COMPLETE_ROSTER_EMPTY` and source asymmetry.
-Raw/component evidence is `/tmp/geo002-stage-a-empty-live/`. External GSM mentions
-in its study design are not roster entries. This is component verification,
-**not** formal-command or acquisition verification.
+Repeatable original fields reside in `tests/fixtures/stage_a/` and its
+`member_scope/` directory, with retrieval and identity navigation in
+`validation/stage_a/official_source_observations.tsv`. The focused-audit
+originals and eight separately retrieved capture/Input neighbors (205710,
+219213, 246224, 169283, 244473, 309246, 151028 and 335924) remain distinguished.
+The 27 original fixture hashes/byte counts pass the retained audit
+`geo002-stage-a-final-fixture-identity-audit.json` in the completed-check evidence
+directory below. Controlled deletion/substitution cases are diagnostics.
+Additional labeled accession-family regressions cover ERX/ERR, DRX/DRR and an
+explicit SRX/ERR relationship through provenance, topology and trace checks;
+they do not expand acquisition formats or claim live archive downloads.
 
-The resolver now queries explicit experiment/run accessions and materializes
-the precisely linked SRA experiment facts even without a mirrored GSM name.
-Opposing asserted parents remain conflicts. API errors, not-public records and
-invalid responses are retained separately from successful empty responses.
-Focused synthetic diagnostics exercise the actual resolver function and approved
-ERR records; their inputs are labeled diagnostics, not official product success.
-Malformed/incomplete ESearch and explicit search API errors are isolated to the
-affected source/member, with actual response bodies, hashes and HTTP status
-retained. They are not successful empty observations or whole-roster failures.
-An unmatched GSM phrase in an OR search is not an API failure when the explicit
-experiment term returns a valid UID: current SRX24646573 originals demonstrate
-this and retain its single-cell title, design and library source without a
-mirrored GSM. The exact original SOFT, ESearch and EFetch regression inputs are
-under `tests/fixtures/stage_a/`, with source navigation in
-`official_source_observations.tsv`. This verifies input materialization, not
-the required live product-path scientific exclusion, which remains outstanding.
-Restricted/withdrawn observations also remain distinct from absence. A focused
-actual resolver-function diagnostic confirms that qualified GEO/ENA positives
-and an unaffected member survive another member's malformed search response.
-The resolver now also retrieves precisely linked ENA experiment XML when NCBI
-detail is missing and materializes the matched library into the existing facts
-and evidence before selection. The shared experiment parser retains original
-record positions and opposing explicit GSM parent claims. XML detail cannot
-manufacture a run or public FASTQ. A production-resolver diagnostic checks that
-the ENA construction field actually enters the saved evidence after an invalid
-NCBI query; original SRX24646573 ENA XML separately verifies exact matching and
-its single-cell declaration. These remain component/input observations, not
-Stage A scientific classification or full acquisition verification.
+## Current source and repeatable verification
 
-Original SOFTs for the ten required cases plus GSE328870 are retained under
-`/tmp/geo002-stage-a-source/`; original roster counts match the historical
-observations on this date. Matching counts establish no scientific accuracy or
-download claim. Five representative current SRA originals are retained in its
-`experiments/` directory. For SRX10859655 an initial wrong-GSM search was identified
-and retained as a diagnostic; the official relationship was rechecked against
-GEO GSM5292877 and the corrected query. Other representative pairs are those
-declared in issue #11. Their observation records include request, hash and parsed
-identity, and do not establish final product eligibility.
+The current integration source is `d68f78830fffade9f2571887edded41c39870b03` on
+`dev/v1.5.0-stage-a`. The scientific repair source
+`94d93cdaae07b390c6929ba55c083db22479301c` was fast-forwarded into this development
+branch after the older acquisition terminated. Commit `ca944e97` makes ENA
+scheme-less file locations explicit HTTPS in the existing upstream parser,
+preserving the raw source field, file/mate identity and checksum gates. Commit
+`7b5a2c0` corrects HTTP-error recognition in the existing retry classifier so
+Nextflow timestamp suffixes do not suppress an authorized transient retry.
+The actual resume used unchanged `7b5a2c0`; after it terminated, `d68f788`
+changed only test import isolation. No release or installed Formal designation
+is implied.
+The clean, idle scientific-repair worktree was removed after verifying that its
+commit is an ancestor of the current development branch. Git history and the
+identified evidence remain preserved; one active product checkout remains.
 
-### Runtime
+All 15 affected commands pass at clean, unchanged `94d93cd`, including 13
+scientific regression tests. Exact commands/exits/logs are recorded in
+`/tmp/geo002-stage-a-checkpoint-94d93cdaae07b390c6929ba55c083db22479301c.json`.
+They cover real-field parser/classifier behavior, source/roster identity,
+preselection supplementation, exact-run/mate/hash gates, metadata consumers,
+runtime capability, delivery/completeness/readiness and existing parser/command
+paths. Diagnostics are labeled; no test-created cache or injected ideal metadata
+is represented as actual command evidence.
 
-The old `NXF_HOME_HOST_CACHE_MISSING` gate assumed that directory presence was a
-framework capability. The installed host launcher carries Nextflow separately.
-The product now rejects an existing non-directory cache path but permits an
-absent directory; the installed runtime initializes its own cache. No framework
-fallback, dependency upgrade or Formal installation change was added.
+Two evidence audits found defects beyond correct final labels. Merged SRA
+prefix/postfix kit ownership previously placed sibling kit text in bulk evidence
+and lent bulk SMARTer task proof to snRNA. The existing method-owner function now
+assigns postfix lists first and preserves current surrounding process. Original,
+split and diagnostic equivalent wording preserve the bulk kit; snRNA remains
+cell-resolved and its task unknown absent its own sufficient preparation.
+A controlled addition of current conventional preparation supports the task while
+retaining cell exclusion. Explicit unassigned mixed preparation lists in 281286
+now remain unknown instead of generating a false same-object conflict. The
+306885 genuine opposing-declaration guard remains intact.
 
-Full production `run_preflight` passed with an initially absent isolated cache,
-R 4.3.1, Python 3.13.5, Java 21.0.6, Nextflow 26.04.6, GNU Wget 1.25.0,
-`md5sum -c`, GEOquery 2.74.0 and Biobase 2.62.0. It checked the pinned fetchngs
-1.12.0 projection and actual configuration parser. The test did not precreate
-the cache. This is an environment/component observation, not platform acceptance
-or completed acquisition.
+Full JSON comparison (all axes and evidence, not only labels) against retained
+actual sources confirms identical assessments for 199157, 212247, 244849, 268256,
+148465, 256047, 37991 and every one of 186775's 34 libraries. Changes occur in
+174367's method evidence/19 snRNA task axes and 281286's 24 unassigned members.
+The comparison is offline applicability evidence, not a replacement for actual
+verification of changed paths. Results are in
+`/tmp/geo002-stage-a-method-evidence-applicability.json`.
 
-### Repeatable verification and remaining completion work
+## Actual ordinary command verification
 
-Focused roster, identity and runtime diagnostics pass. Relevant existing
-identity/population, metadata exact-set, multi-run, delivery, readiness, task
-runtime, Python-command and Nextflow-parser checks also passed. The readiness
-test requires its established `PYTHONPATH=python` invocation. The synthetic R/identity fixtures now include explicit process proof rather
-than the superseded enum-only assumptions. Unresolved siblings no longer lock
-a qualified library into biological review; their own unqualified descendants
-remain withheld. The original-field science regressions cover the five new
-cases and applicable capture/Input, low-input, cell, unassigned and genuine
-conflict neighbors. They are component/parser evidence, not command acquisition
-acceptance.
-Additional labeled synthetic regressions exercise ERX/ERR, DRX/DRR and an
-explicit SRX/ERR relationship through saved-response hashing, runinfo exact sets,
-independent file facts, topology audit and actual trace validation. Wrong
-experiment ownership, trace-set deficits and a declared paired source with a
-missing mate remain rejected. Recognizing accession families does not broaden
-the acquisition formats or workflow route.
+Every actual invocation uses the product's ordinary R engine from the canonical
+home with its existing ROOT/FORMAL_ROOT settings and isolated outputs. Original
+GEO/SRA/ENA responses are acquired by the product. Validation metadata copies are
+captured before normal Quit cleanup; they are not product formal outputs.
+The historical engine filename/version does not identify a new release.
 
-Still required: complete the scientific integration audit and
-contract verification; applicable historical evidence recovery/real-field regression
-checks; ten-case actual command verification and linked supplementation; local
-conflict/insufficiency guards; necessary actual FTP FASTQ acquisition, full
-checksum and selected/approved/executable/completed/missing-set verification;
-final immutable audit, commit validation, push/remote SHA and checkpoint.
+| Case | Actual observation and current applicability |
+|---|---|
+| 186775 | All 34 qualify; ordinary subset GSM5660823 approves SRX12813867/SRR16612849, two paired files totaling 3,869,276,601 bytes. Metadata preflight passes. Actual acquisition/integrity closure pending. Scientific JSON unchanged by 94d93cd. |
+| 148465 | All four qualify, four approved single-end runs/four expected files, ordinary metadata preflight passes at 87ec178. Actual single-run diagnostic acquisition passes physical qualification; source mutation limits that older whole-command claim. The stable-source existing-target invocation refuses overwrite before discovery; this is not a reuse pass. |
+| 256047 | 83 qualified and selected, no experiment/run chain and zero approved runs. Terminal explanation preserves eligibility and selected denominator. No public FASTQ claim. |
+| 212247 | 18 qualified and selected, 18 experiments but no approved public runs. Actual not-public/asymmetric source observations retained; no invented run or Nextflow/scientific failure. |
+| 37991 | All 80 expression-array members excluded; no selectable scope/acquisition. RAW attachments are not FASTQs. |
+| 174367 | At 87ec178: 191 bulk selectable, 39 cell/ATAC excluded; 191 runs/382 files pass preflight. At 94d93cd: ordinary command exits zero and metadata preflight passes; all 191 bulk targets retained, 20 ATAC non-RNA tasks excluded, and 19 snRNA task axes remain unknown with cell identity retained. Current kit fragments are correctly scoped. |
+| 244849 | Four bulk selectable, three cell excluded; four approved runs/eight files pass metadata preflight. Corrected normalized title clauses all attributed. |
+| 268256 | Sixteen bulk selectable, cell GSM8288773 excluded before selection with actual linked SRX24646573 SRA evidence retained. Sixteen approved runs/32 files pass preflight. |
+| 281286 | At 87ec178: 763 cell exclusions and 24 reviews after full actual official supplementation, including 24 ENA XML records. At 94d93cd: actual command stops for review (exit 2), with all 24 unassigned observation/task axes unknown, 763 cell exclusions unchanged, and no approved files. All 2,386 original response hashes/byte counts and all 787 derived evidence paths pass. No automatic population-member promotion. |
+| 199157 | Twelve bulk selectable, two snRNA excluded; twelve runs/24 files pass preflight. Original bulk methods survive generic official titles/mirrors; evidence remains attributable. |
+| 328870 | Confirmed explicit zero-own-member roster retained despite GEOquery parsing failure. Stops for review with COMPLETE_ROSTER_EMPTY; external GSM mentions are not borrowed. |
 
-### Current scientific integration checkpoint
+Completed unchanged-source actual artifacts are under
+`/tmp/geo002-stage-a-actual-87ec178f0ba56e434e4ba97160f144d881196a66/` and its
+`-remaining/` sibling. Fresh repaired-path observations are under
+`/tmp/geo002-stage-a-actual-94d93cdaae07b390c6929ba55c083db22479301c/`.
+Raw-response SHA-256/byte counts and all retained scientific clause paths pass
+verification for the completed batch; no unattributed clauses remain. The audit
+is `/tmp/geo002-stage-a-source-bound-evidence-audit.json`. Hash/path checks alone
+do not prove semantic correctness; method-content checks above are separate.
 
-All 24 PDF pages, the complete 607-line addendum and the complete focused audit
-report are read. The archive restores original official fields for 13 studies
-and six representative experiment records, plus fixed code/tests. The product
-locally adopts applicable pure scientific functions with short-only targeting;
-no survey selection/stratification or CLI is imported. Current-name matching,
-snRNA/snATAC joint headers, postfix kit/tail qualifiers, sorting-one-cell facts,
-structured single-cell source, generic-title/mirror stability and same-object
-assay conflicts are repaired. Original source bodies remain unchanged.
+The completed 87ec178 actual metadata, original responses and command logs are
+also preserved on workspace disk in
+`GEO002_StageA_Verification_87ec178f/validation_evidence/completed_87_actual_metadata.tar.gz`
+(relative to the development root), SHA-256
+`e17c43c8cf7d50918ad15d844bbd9ed7f5f52c1a1671f3114ba25ffa9f24f97b`,
+25,962,195 bytes. All 3,564 archived files were compared byte-for-byte by SHA-256
+to their originals. The directory also preserves the committed test results/logs
+and evidence audits. The 174367/281286 scientific details in that older archive
+remain superseded by their final repaired-source observations.
 
-The R discovery input transport retains separate protocol occurrences, other
-needed current fields and explicitly linked GPL facts. Per-library official
-re-evaluation replaces preliminary-result lock-in; source failures/missing runs
-do not reverse scientific qualification. Derived three-axis clauses and their
-origins are recorded in existing identity evidence, separately from raw source
-responses. The scientific contract and directly affected descriptions are
-synchronized; full presentation/handoff work remains in later stages.
 
-The R engine now honors the existing delivery output-root setting, enabling its
-actual source entry to run from the real canonical home into isolated outputs
-without installing over Formal. Default output placement and home-only checks
-remain. This is the ordinary engine path, with no verification-only entrypoint.
+## Acquisition, environment and protected state
 
-Original-metadata R discovery/assessment component observations found
-148465=4 targets, 174367=191 targets/39 exclusions, 186775=34 targets,
-199157=12 targets/2 exclusions, 212247=18 targets, 244849=4 targets/3 exclusions,
-256047=83 targets, 268256=16 targets/1 exclusion, 281286=762 exclusions/25 review,
-and 37991=80 exclusions. For 281286 all 761 sorting-count-one members are
-cell-resolved; other roles are not automatically promoted. These are current
-source/component observations under `/tmp/geo002-stage-a-science-component/`,
-not final science acceptance or verified full-command/acquisition outcomes.
+The first stable-source paired attempt passed science/identity/metadata and
+stopped at DISK_GATE_FAILED before transfer. `/tmp` is an 8 GB RAM filesystem,
+insufficient for the unchanged three-times-data plus runtime requirement.
+The ordinary workspace-disk invocation at source `87ec178f` exhausted its actual
+transfer path without publishing a delivery. Attempt 1 completed R1 with matching
+MD5 but received an incomplete R2; the existing controller retried. Attempt 2
+failed with HTTP 403 while transferring R1 (wget exit 8; command exit 1).
+The retained candidate and both attempt failure records are under
+`GEO002_StageA_Verification_87ec178f/validation_evidence/`; partial files do not
+constitute completed acquisition.
 
-The current integration passes the 15 affected checks recorded under
-`/tmp/geo002-stage-a-current-checks.json` (dirty-source diagnostic run). The
-eight original/diagnostic science tests also exercise quoted R/Python fields
-and evidence JSON, current-read conflicts and named sibling technology.
-R TSV serialization now uses doubled quotes, preserving original quoted fields
-and making scientific JSON consumable by the existing Python TSV reader.
-GSE281286 individually checked sorting-one-cell and named 10x members are
-excluded; the 24 multi-cell members remain review/task-unknown because their
-current shared workflow is not assigned. No automatic bulk promotion is claimed.
+A same-file HTTPS HEAD returned HTTP 200 and the expected 1,899,523,608-byte
+R1 size. Commit `ca944e97` explicitly uses HTTPS for scheme-less ENA FTP-host
+locations in the existing parser; it does not add an alternate data source,
+retry controller, or bypass. Four runtime tests and the existing task-runtime,
+multi-SRR offline, and Nextflow parser tests pass. The controlled projection
+SHA-256 is `f99ac2c48ae1c5262fe9c50a9a391b7b3bf4bf737e404347b361cb84ad8bf941`.
+A fresh ordinary invocation from clean `ca944e97` uses
+`GEO002_StageA_Verification_ca944e9/` on workspace disk. All 34 libraries qualify;
+the ordinary single-GSM choice and exact paired run scope remain unchanged.
+Metadata preflight passed; that invocation subsequently failed as detailed below.
+The ordinary resume at 7b5a2c0 ended with FAILURE/NONE after exhausting the
+existing three-attempt budget. The paired acquisition/integrity requirement
+remains unmet; the exact failure history is recorded below.
 
-Actual source-engine observations under `/tmp/geo002-stage-a-command/`:
-GSE328870 stops for review on its explicit empty roster and retains originals.
-GSE148465 exposes all four eligible members through real official resolution;
-selecting GSM4472052 yields one approved run SRR11523531, one expected single-end
-FASTQ (1,189,011,134 bytes), and metadata validation PASS. Proceed was entered
-for isolated acquisition. Download is still running; this is not a complete
-FASTQ/checksum result or immutable final evidence. These diagnosis runs preceded
-the current source commit. Final source-bound command verification remains.
+The earlier single-end 148465 diagnostic delivered only
+GSM4472052/SRX8094593/SRR11523531: 1,189,011,134 bytes, full MD5
+`c9ccfcbaf055950236d274472f5cb9ab`, SHA-256
+`ed345270bb82e7ec856ca56ad9ccce0f899e3b7949d58a6987045e34c9578ab7`.
+Independent physical hash/size checks match source and reconciliation; gzip
+qualification and exact selected/approved/completed scope pass, with no missing
+file. Output is preserved at `/tmp/geo002-stage-a-command/GSE148465/`.
+Source changed during that older Rscript invocation, which then raised
+`object 'failed' not found` after product SUCCESS/COMPLETE. It is physical
+acquisition evidence, not an immutable final whole-command pass. The older
+8b25b73 174367 invocation has the same limitation. No production workaround is
+introduced for live source mutation; current worktrees stay immutable.
 
-### Source-bound command checks and file-consumer repair
+Installed Formal's 94 regular-file hashes remain unchanged in completed actual
+batches and in the post-resume check at 2026-09-18 13:27:20 UTC
+(`GEO002_StageA_Verification_ca944e9/validation_evidence/protected_formal_after_resume.json`). The runtime fix allows an absent cache to be initialized by the existing
+host launcher; no cache precreation, framework fallback, dependency upgrade or
+installed Formal replacement is performed.
 
-Commit `7f4946cd047fec851520d462e80fb385b015365c` passes all 15
-affected checks with clean, unchanged source. Actual command observations are
-under `/tmp/geo002-stage-a-actual-7f4946cd047fec851520d462e80fb385b015365c/`:
-268256=16 selected bulk/1 excluded cell, 244849=4 bulk/3 cell,
-199157=12 bulk/2 cell, 212247=18 scientifically qualified/0 approved runs,
-and 256047=83 scientifically qualified/0 approved runs. All use original current
-GEO and product-acquired official supplementation, no injected metadata.
-268256 retains the actual SRA record for SRX24646573 and the cell member is
-OUT_OF_SCOPE before selection. Its 17 derived assessments have no unattributed
-clauses. Validation copies were captured before ordinary Quit cleanup; no FASTQ
-acquisition occurred in this batch. Installed Formal's 94 file hashes are
-unchanged. The batch source gate stopped before the next case when the necessary
-consumer repair changed source; completed observations remain identified.
+The attempted ordinary GSE148465 invocation against the preserved existing target
+stopped before discovery with `Formal delivery target already exists; refusing
+overwrite or merge` (exit 1). This is not a successful reuse observation. Both
+the R entry and delivery controller prohibit that existing target; Stage A does
+not broaden into lifecycle redevelopment to make this validation approach work.
+The earlier physical single-end acquisition remains explicitly limited as above.
+No existing FASTQ was overwritten.
 
-244849 and 199157 exposed a production Phase II failure after correct scope
-selection: ambiguous file arrays on excluded cell siblings blocked approved
-ordinary libraries. `parse_ena_source_facts` now takes the existing validated
-approved object, scopes responses/rows to its exact experiment/run assertions,
-and separates experiment XML library detail from run TSVs. It does not infer
-file roles, weaken approved-file checks, or repair unsupported formats. The
-focused regression preserves rejection of approved missing mates, ambiguous
-arrays and raw hash mismatches. On the actual retained originals the repaired
-consumer yields exactly 8 files/4 approved runs and 24 files/12 approved runs.
-Actual-command preflight re-verification remains required after this repair.
+Completed repaired-source actual metadata and the failed reuse attempt are
+preserved in
+`GEO002_StageA_Verification_87ec178f/validation_evidence/completed_94_actual_metadata.tar.gz`,
+SHA-256 `0ec275d57098dea09641f5da9dbb160f0d58cc167df4af6e6ac07d71ec0a3499`,
+2,201,590 bytes; all 3,113 archived files match their originals by SHA-256.
 
-Eight additional small original GEO responses were retrieved with exact URL,
-UTC, byte and SHA-256 observations for capture/Input and ordinary-process
-mechanisms: 205710, 219213, 246224, 169283, 244473, 309246, 151028 and 335924.
-They are current observations, not restored historical survey acceptance.
-Their production-parser/classifier checks cover protein pulldown, no-antibody
-probe and negative controls, unproved Input, 13 qualified RNA Inputs versus
-ChIP Input, distinct modification/synthetic roles, separate ordinary libraries
-and ordinary enrichment/cleanup. Controlled wording additions/removals remain
-explicit diagnostics. These checks do not claim actual FTP acquisition.
+### Network failure and ordinary recovery
 
-### Matching-view attribution repair
+The ca944e97 ordinary command terminated with FAILURE/NONE (exit 1) after
+wget network exit 4, retaining 42,110,932 bytes of incomplete R1 and no delivery.
+The endpoint subsequently returned HTTPS 200 with the expected full file size.
+The existing retry classifier mistakenly treated Nextflow timestamp suffixes
+`.403` and `.404` as permanent HTTP errors. Commit
+`7b5a2c03b2815b405c53f19d2e385f18019690bf` requires HTTP/error/status context for
+those codes; real permanent failures still override transient retry. Delivery
+contract, controller fault-injection and recovery checks pass, and the actual
+retained log now classifies as transient. This does not change retry limits.
 
-The clean `8b25b738d9881d02afd4b5189986ad9635b6b3f8` checkpoint passes
-all 15 checks, including ten science tests. Its actual 244849/199157 command
-preflights now pass with exact 4/8 and 12/24 run/file counts. The actual 186775
-command passes all 34 targets and their preflight; the smallest paired run is
-GSM5660823/SRX12813867/SRR16612849, totaling 3,869,276,601 bytes. The brief
-separate acquisition setup was interrupted before authorization to keep live
-metadata requests sequential; its retained interrupted evidence is not a
-success or scientific review conclusion. Actual paired acquisition remains due.
+The ordinary R entry `GSE186775 --resume` at clean 7b5a2c0 validated the retained
+scope and entered acquisition. Initial discovery/preflight belongs to ca944e97;
+resumed transfer belongs to 7b5a2c0. This is recovery-path evidence, not one
+immutable full invocation or a successful paired delivery.
 
-An audit of source-attributed derived clauses found eight title clauses with
-missing attribution on the four 244849 bulk libraries. An underscore adjacent
-to a space created doubled whitespace after initial normalization. Subsequent
-clause normalization collapsed it, while source matching retained it. The
-matching view now normalizes after substitutions, making it idempotent for
-classification and attribution. Original fields/source bodies are unchanged.
-A regression on all seven original members checks idempotence and every
-three-axis clause's source path; eleven science tests pass. Final source-bound
-checks and actual corrected attribution remain necessary.
+Resume attempt 2 ended at 2026-09-18 12:36:30 UTC with wget network exit 4
+and 266,070,553 incomplete R1 bytes. The repaired classifier correctly recorded
+TRANSIENT_ACQUISITION_FAILURE and the existing controller started attempt 3,
+the final bounded attempt. Attempt 3 ended at 13:26:53 UTC with wget exit 4
+and 229,822,464 incomplete R1 bytes; the R entry exited 1. The final summary is
+FAILURE/NONE, with two expected FASTQs, zero delivered, and publication NO.
+No engine remains running. No fourth attempt was started and no partial file
+was promoted to a delivery. Approved-set and expected-artifact hashes remained
+unchanged across all three attempts. The full canonical history and summary are
+in `GEO002_StageA_Verification_ca944e9/validation_evidence/paired_resume_final_failure.json`.
 
-The ordinary selection prompt now briefly identifies the independent science
-and public-file decisions; a zero-approved-run summary explains the chain gap
-and retained selected-sample completeness basis. These are necessary Stage A
-explanations, not the later report/handoff redesign.
+The retained occurrence's 103 original response files pass SHA-256/size checks;
+all 34 GEO and exactly linked library assessments remain bulk, conventional
+transcriptome and short, with valid evidence paths and no unattributed clauses.
+This establishes metadata traceability, not physical acquisition. The audit is
+`GEO002_StageA_Verification_ca944e9/validation_evidence/paired_metadata_source_audit.json`.
+The final original responses, metadata, canonical records and transfer logs are
+archived at
+`GEO002_StageA_Verification_ca944e9/validation_evidence/paired_failed_occurrence_metadata.tar.gz`,
+SHA-256 `1713923b71ce769b2e4e8f5f97df03d5fb222176036f9b674d3bf45e8c3c928f`,
+147,987 bytes; all 284 archived files match their originals by SHA-256.
+Incomplete FASTQs remain in the retained candidate outside this archive.
 
-### Merged prefix/postfix method evidence repair
+### Test isolation after the terminal run
 
-The clean `87ec178f0ba56e434e4ba97160f144d881196a66` checkpoint passes
-all 15 checks, including eleven science tests. Its stable-source actual 174367
-command exits zero with 191 bulk targets, 19 snRNA and 20 snATAC exclusions,
-191 approved runs and 382 expected FASTQs; metadata preflight passes and ordinary
-Quit cancels before acquisition. All 230 derived assessments retain source paths,
-and all 691 original response files match recorded hashes/bytes. Current actual
-case evidence is under `/tmp/geo002-stage-a-actual-87ec178f0ba56e434e4ba97160f144d881196a66-remaining/`.
+A final-source transport/recovery check at 7b5a2c0 passed six commands but
+exposed test isolation in `test_stage_a_runtime.py`: dynamically importing the
+vendor parser wrote an untracked `.pyc` inside the controlled projection,
+causing the subsequent task-runtime inventory check to fail. All tracked vendor
+files matched the inventory; the generated cache was removed. After the engine
+terminated, commit `d68f788` isolated that import from bytecode writes. The four
+runtime tests and task-runtime smoke then passed in sequence with ordinary
+Python commands, leaving no vendor bytecode files. This is a test repair, not
+a relaxation of the production inventory check. Logs and diagnosis are in
+`GEO002_StageA_Verification_ca944e9/validation_evidence/`
+(`final_transport_verification.json`, `test_bytecode_isolation_diagnosis.json`,
+and `test_bytecode_isolation_verification.json`). The earlier failure record is
+retained; it is not relabeled as a pass.
 
-The evidence audit nevertheless identified a remaining representation defect.
-In the merged SRA library protocol, a prefix bulk-extraction header swallowed
-part of the subsequent multi-kit list; its postfix snRNA qualifier was parsed
-as a new prefix. The actual bulk classification remained correct from its own
-other preparation evidence, but the bulk supporting fragment contained sibling
-kit text. A labeled equivalent sibling-kit wording substitution produced a false
-bulk/cell conflict. The original wire response for GSM5292877/SRX10859655 is now
-a repeatable fixture with its actual request, retrieval UTC, bytes and SHA-256.
+## Closure state
 
-The existing method-owner function now scopes postfix kit lists before prefix
-headers, retains current surrounding process fragments and the common preparation
-verb, and uses method qualifiers rather than kit brands for conjunction splitting.
-Original, merged, split and altered-wording inputs must retain the current bulk
-kit while excluding sibling kits from bulk supporting fragments. Actual cell
-and ATAC axes, insufficient methods and genuine opposing declarations remain
-protected. This is a repair within the existing scientific contract.
+Scientific integration, the affected repeatable checks, and the actual metadata
+paths have the evidence described above. Stage A remains incomplete: required
+paired acquisition/integrity has failed under the current transfer conditions.
+The prior single-end physical result does not substitute for an immutable final
+whole-command success or close the paired requirement. Repeating the same
+exhausted occurrence, increasing its retry budget, hand-seeding partial files,
+or weakening integrity is not a verified recovery.
 
-An added per-axis assertion initially expected all GEO-only snRNA tasks to be
-conventional from the old classifier output. That oracle was wrong: removing
-only the sibling bulk SMARTer kit from a labeled diagnostic changes the old
-snRNA task to unknown. The repaired implementation already leaves that task
-unknown, independently of the definite cell unit, and the deletion no longer
-changes it. A labeled current-library preparation addition supplies task proof
-while preserving the nucleus exclusion. The 191 bulk/39 excluded population
-does not change. This source-derived expectation replaces the accidental old
-kit borrowing rather than weakening the scientific gate to pass a test.
-
-The repair is developed temporarily in an isolated sibling worktree so source
-used by the running ordinary acquisition stays immutable. It will be incorporated
-on `dev/v1.5.0-stage-a` after the live invocations finish. Final committed checks,
-actual corrected method evidence and unaffected-evidence applicability remain due;
-this record does not represent this repair as final actual-entry acceptance.
-
-The actual 281286 command at `87ec178` completed official supplementation for
-all 787 members, including ENA experiment XML for the 24 unresolved members.
-It retained 763 exclusions and 24 reviews, with no approved acquisition. Further
-axis inspection showed those 24 observation conflicts came from the explicitly
-alternative, unassigned SmartSeq2/10x/bulk protocol list. They are not proven
-same-library contradictions. The existing method-owner function now withholds
-an explicit mixed preparation list when no current method is assigned. The
-24 retain unknown observation and task; their sorted-cell count does not invent
-a library workflow. All 761 sorting-one-cell and two named 10x members retain
-their cell exclusions. The original-member regression now asserts the unknown
-observation independently, and the genuine 306885 conflict guard remains required.
-Final source-bound actual verification of this additional repair remains due.
+The development checkpoint also still needs its exact branch push and remote
+SHA read-back. Automatic approval review previously rejected the push because
+it did not find a trusted user instruction authorizing export of the specific
+code/fixture payload to the destination. The concrete checkpoint must be
+identified for that approval; no push, PR, merge, tag or release is claimed.
+Stages B–D, support expansion and scientific acceptance remain outside this
+checkpoint. The affected acquisition limitation is preserved without reopening
+the accepted surveys or reversing scientifically qualified members.
