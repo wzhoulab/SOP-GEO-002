@@ -781,11 +781,13 @@ def classify_acquisition_failure(result):
     paths = [result.get("stderr_path"), result.get("stdout_path"), result.get("nextflow_log")]
     text = "\n".join(pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
                          for path in paths if path and pathlib.Path(path).is_file()).lower()
-    permanent = ("404", "not found", "403", "restricted", "withdrawn", "checksum mismatch",
+    permanent = ("not found", "restricted", "withdrawn", "checksum mismatch",
                  "gzip", "identity", "unsupported", "disk")
     transient = ("timeout", "timed out", "connection reset", "connection refused", "temporary",
                  "network", "service unavailable", "429", "5xx")
-    if any(token in text for token in permanent):
+    # HTTP status evidence must not match timestamps or accession/hash digits.
+    permanent_http = re.search(r"\b(?:error\s+|http(?:/\d(?:\.\d)?)?\s+|status(?:\s+code)?\s*[:=]?\s*)(?:403|404)\b", text)
+    if permanent_http or any(token in text for token in permanent):
         return False, "NON_RETRYABLE_ACQUISITION_FAILURE"
     if any(token in text for token in transient):
         return True, "TRANSIENT_ACQUISITION_FAILURE"

@@ -241,4 +241,11 @@ with tempfile.TemporaryDirectory() as temporary:
     retryable, reason = deliver.classify_acquisition_failure({"nextflow_log": trace})
     assert retryable is True and reason == "TRANSIENT_ACQUISITION_FAILURE"
 
+    network = trace.read_text()
+    trace.write_text("Sep-18 06:32:48.403 DEBUG executor\nSep-18 06:32:48.404 DEBUG executor\n" + network)
+    assert deliver.classify_acquisition_failure({"nextflow_log": trace}) == (True, "TRANSIENT_ACQUISITION_FAILURE")
+    for evidence in ("ERROR 403: Forbidden", "HTTP/1.1 404 Not Found", "HTTP status code: 403", "checksum mismatch"):
+        trace.write_text(network + evidence)
+        assert deliver.classify_acquisition_failure({"nextflow_log": trace}) == (False, "NON_RETRYABLE_ACQUISITION_FAILURE")
+
 print("PASS: v0.3 expected freeze, reconciliation, PE withholding, and hierarchical completeness")

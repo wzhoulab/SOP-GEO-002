@@ -114,3 +114,14 @@ manifest-owned release/toolchain paths. Any failure before that point restores
 the old controls and release. Uninstall uses the active manifest and empty
 directory removal only; ambiguous ownership leaves residuals reported rather
 than deleting them.
+
+## Stage A transfer failure classification
+
+The actual GSE186775 HTTPS transfer at ca944e97 ended with wget network exit 4.
+Nextflow timestamps ending in `.403` and `.404` incorrectly matched bare HTTP
+status substrings and suppressed the existing bounded retry. HTTP 403/404 now
+requires an explicit error, HTTP response, or status-code context. Real permanent
+HTTP failures and checksum failures retain precedence over network retry.
+The actual retained log classifies as transient with this repair; delivery
+contract, controller fault-injection, and recovery tests pass. No retry count,
+scientific scope, file identity, checksum gate, or resume policy is changed.
