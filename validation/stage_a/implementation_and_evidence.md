@@ -276,3 +276,40 @@ FASTQ (1,189,011,134 bytes), and metadata validation PASS. Proceed was entered
 for isolated acquisition. Download is still running; this is not a complete
 FASTQ/checksum result or immutable final evidence. These diagnosis runs preceded
 the current source commit. Final source-bound command verification remains.
+
+### Source-bound command checks and file-consumer repair
+
+Commit `7f4946cd047fec851520d462e80fb385b015365c` passes all 15
+affected checks with clean, unchanged source. Actual command observations are
+under `/tmp/geo002-stage-a-actual-7f4946cd047fec851520d462e80fb385b015365c/`:
+268256=16 selected bulk/1 excluded cell, 244849=4 bulk/3 cell,
+199157=12 bulk/2 cell, 212247=18 scientifically qualified/0 approved runs,
+and 256047=83 scientifically qualified/0 approved runs. All use original current
+GEO and product-acquired official supplementation, no injected metadata.
+268256 retains the actual SRA record for SRX24646573 and the cell member is
+OUT_OF_SCOPE before selection. Its 17 derived assessments have no unattributed
+clauses. Validation copies were captured before ordinary Quit cleanup; no FASTQ
+acquisition occurred in this batch. Installed Formal's 94 file hashes are
+unchanged. The batch source gate stopped before the next case when the necessary
+consumer repair changed source; completed observations remain identified.
+
+244849 and 199157 exposed a production Phase II failure after correct scope
+selection: ambiguous file arrays on excluded cell siblings blocked approved
+ordinary libraries. `parse_ena_source_facts` now takes the existing validated
+approved object, scopes responses/rows to its exact experiment/run assertions,
+and separates experiment XML library detail from run TSVs. It does not infer
+file roles, weaken approved-file checks, or repair unsupported formats. The
+focused regression preserves rejection of approved missing mates, ambiguous
+arrays and raw hash mismatches. On the actual retained originals the repaired
+consumer yields exactly 8 files/4 approved runs and 24 files/12 approved runs.
+Actual-command preflight re-verification remains required after this repair.
+
+Eight additional small original GEO responses were retrieved with exact URL,
+UTC, byte and SHA-256 observations for capture/Input and ordinary-process
+mechanisms: 205710, 219213, 246224, 169283, 244473, 309246, 151028 and 335924.
+They are current observations, not restored historical survey acceptance.
+Their production-parser/classifier checks cover protein pulldown, no-antibody
+probe and negative controls, unproved Input, 13 qualified RNA Inputs versus
+ChIP Input, distinct modification/synthetic roles, separate ordinary libraries
+and ordinary enrichment/cleanup. Controlled wording additions/removals remain
+explicit diagnostics. These checks do not claim actual FTP acquisition.

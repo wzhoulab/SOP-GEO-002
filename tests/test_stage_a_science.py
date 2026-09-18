@@ -1,12 +1,14 @@
 """Original-metadata scientific regressions; altered inputs are diagnostics.
 
-Source bodies come from the verified focused audit archive. Tests exercise the
+Source bodies come from the verified audit and recorded current GEO retrievals.
+Tests exercise the
 product R parser and the product Python scientific/source functions; they do
 not import survey code or claim command/acquisition acceptance.
 """
 import csv
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -116,6 +118,50 @@ for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
         self.assertTrue(any(self.evaluate('GSE239892', gsm)[0]['eligibility_state'] == 'REVIEW_REQUIRED' for gsm in self.sources['GSE239892']))
         for gse in ['GSE181437','GSE190646','GSE250483']:
             self.assertFalse(any(self.evaluate(gse, gsm)[0]['eligibility_state'] == 'ELIGIBLE' for gsm in self.sources[gse]))
+
+    def test_original_capture_process_and_ordinary_input_roles(self):
+        for gsm in ['GSM6219624', 'GSM6219626']:
+            assessment, classification = self.evaluate('GSE205710', gsm)
+            self.assertEqual(classification['task']['category'], 'rna_immunoprecipitation')
+            self.assertEqual(assessment['eligibility_state'], 'NOT_ELIGIBLE')
+            self.assertTrue(any('protein pulldown' in e['value'] for e in classification['task']['evidence']))
+        for gsm in ['GSM6219623', 'GSM6219625']:
+            self.assertEqual(self.evaluate('GSE205710', gsm)[1]['task']['state'], 'unknown')
+        for gsm in ['GSM7707570', 'GSM7707571']:
+            sources = deepcopy(self.sources['GSE219213'][gsm])
+            # Controlled label removal; actual probe process remains decisive.
+            for field in ['library_strategy', 'title', 'data_processing']:
+                sources[0][2][field] = [re.sub(r'\bRIP[- ]?Seq\b', '', v, flags=re.I)
+                                         for v in sources[0][2].get(field, [])]
+            sources[0][2].setdefault('characteristics_ch1', []).append('antibody: none')
+            assessment, classification = assess_current_library(gsm, sources)
+            self.assertEqual(classification['task']['category'], 'targeted_rna')
+            self.assertEqual(assessment['eligibility_state'], 'NOT_ELIGIBLE')
+            self.assertTrue(any('hybridized' in e['value'] for e in classification['task']['evidence']))
+        for n in range(7865225, 7865231):
+            self.assertEqual(self.evaluate('GSE246224', 'GSM'+str(n))[1]['task']['category'], 'targeted_rna')
+        for gsm in ['GSM7865223', 'GSM7865224']:
+            self.assertEqual(self.evaluate('GSE246224', gsm)[1]['task']['state'], 'unknown')
+        counts = Counter(self.evaluate('GSE244473', gsm)[0]['eligibility_state'] for gsm in self.sources['GSE244473'])
+        self.assertEqual(counts, {'ELIGIBLE': 13, 'NOT_ELIGIBLE': 42})
+        self.assertEqual(self.evaluate('GSE244473', 'GSM7836918')[1]['task']['state'], 'non_rna_task')
+
+    def test_original_modification_controls_and_ordinary_construction(self):
+        for gsm, category in [('GSM5365385', 'synthetic_rna_control'), ('GSM5365386', 'rna_modification_ip'),
+                              ('GSM5365409', 'rna_modification_enzymatic'), ('GSM5365413', 'rna_modification_chemical')]:
+            self.assertEqual(self.evaluate('GSE151028', gsm)[1]['task']['category'], category)
+        self.assertEqual(self.evaluate('GSE151028', 'GSM5365450')[1]['task']['state'], 'unknown')
+        for gsm in ['GSM5365389', 'GSM5365381']:
+            self.assertEqual(self.evaluate('GSE151028', gsm)[0]['eligibility_state'], 'ELIGIBLE')
+        for gse in ['GSE309246', 'GSE335924']:
+            for gsm in self.sources[gse]:
+                self.assertEqual(self.evaluate(gse, gsm)[0]['eligibility_state'], 'ELIGIBLE')
+        for phrase in ['Poly(A) RNA was enriched with oligo-dT probes and magnetic beads.',
+                       'rRNA was depleted by probe hybridization and RNase H digestion.',
+                       'Barcoded adapters were ligated and the library was purified with AMPure beads.']:
+            sources = deepcopy(self.sources['GSE169283']['GSM6738012'])
+            sources[0][2]['extract_protocol_ch1'].append(phrase)
+            self.assertEqual(assess_current_library('GSM6738012', sources)[0]['eligibility_state'], 'ELIGIBLE')
 
     def test_precise_cell_facts_correct_a_determinate_preliminary_result(self):
         gsm='GSM8288773'

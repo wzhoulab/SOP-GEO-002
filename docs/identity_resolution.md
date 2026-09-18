@@ -24,7 +24,7 @@ The routine prompt displays final `ELIGIBLE` GSM accessions and accepts `All`/`A
 
 SRA experiment XML and ENA `read_run` metadata preserve raw technical values and source provenance. `identity_nodes.tsv` and `accession_manifest.tsv` project one scope state per observed SRX:
 
-- `IN_SCOPE`: qualified positive conventional short-read bulk RNA-seq/BRS-compatible technical facts;
+- `IN_SCOPE`: positive current-library bulk, conventional transcriptome and short-read evidence;
 - `OUT_OF_SCOPE`: qualified positive evidence for a different assay or technology;
 - `UNRESOLVED`: missing required facts, unresolved technical identity, or contradictory qualified facts.
 
@@ -60,6 +60,11 @@ The full Stage A scientific integration is tracked in
 `approved_srrs.txt` is sorted, unique, headerless ASCII with an LF after every line. It contains only selected GSM descendants whose relationship identity is confirmed and whose SRX scope is `IN_SCOPE`. Availability/file facts remain orthogonal; absence of public files does not silently remove the selected GSM denominator. If there are no approved SRRs, no execution input is fabricated and the optional acquisition path is not entered.
 
 The existing fetchngs exact-set guard remains unchanged: approved, metadata-resolved, and delivered SRR sets must match exactly. Delivery and publication logic remain outside this metadata resolver.
+
+Phase II file validation consumes saved ENA run responses for the frozen approved
+experiments and runs. Experiment XML remains library detail. Ambiguous or missing
+files on excluded or unselected siblings do not block approved targets; approved
+file hashes, exact sets, declared topology and paired mates remain strict.
 
 ## Machine records
 

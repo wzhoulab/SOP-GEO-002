@@ -161,7 +161,7 @@ class MetadataValidationController:
         provenance = {}
         try:
             approved = validate_approved(identity_dir)
-            source_facts, evidence_rows = parse_ena_source_facts(identity_dir)
+            source_facts, evidence_rows = parse_ena_source_facts(identity_dir, approved)
             approved_srrs = set(approved["srrs"])
             source_facts = [row for row in source_facts if row.get("srr") in approved_srrs]
             execution_input = root / "execution_input.csv"

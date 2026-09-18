@@ -22,6 +22,46 @@ def write_table(path, fields, rows, delimiter='\t'):
 
 
 class ArchiveFamilyConsumers(unittest.TestCase):
+    def test_file_consumer_separates_approved_runs_siblings_and_xml(self):
+        # Labeled synthetic diagnostics reproduce the actual mixed-study gate.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            target = {'run_accession': 'ERR1', 'experiment_accession': 'ERX1', 'library_layout': 'PAIRED',
+                      'fastq_ftp': 'ftp.example.invalid/ERR1_1.fastq.gz;ftp.example.invalid/ERR1_2.fastq.gz',
+                      'fastq_md5': 'a' * 32 + ';' + 'b' * 32, 'fastq_bytes': '101;102'}
+            sibling = dict(target, run_accession='ERR2', fastq_bytes='101;102;103')
+            source = root / 'source/ena/ERX1.read_run.tsv'
+            write_table(source, list(target), [target, sibling])
+            xml = root / 'source/ena/ERX1.experiment.xml'
+            xml.write_text('<EXPERIMENT_SET><EXPERIMENT accession="ERX1"/></EXPERIMENT_SET>')
+            unrelated = root / 'source/ena/ERX2.read_run.tsv'
+            unrelated.write_text('diagnostic invalid response')
+            evidence = root / 'identity_evidence.tsv'
+            def save_evidence():
+                rows = [{'source_system': 'ENA', 'query_accession': query, 'record_type': kind,
+                         'raw_response_path': path.relative_to(root).as_posix(),
+                         'response_sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+                        for path, query, kind in [(source, 'ERX1', 'RESPONSE'), (xml, 'ERX1', 'EXPERIMENT_DETAIL'),
+                                                  (unrelated, 'ERX2', 'RESPONSE')]]
+                write_table(evidence, list(rows[0]), rows)
+            save_evidence()
+            approved = {'srrs': ['ERR1'], 'manifest': [{'srx_accession': 'ERX1', 'srr_accession': 'ERR1'}]}
+            facts, provenance = parse_ena_source_facts(root, approved)
+            self.assertEqual({row['srr'] for row in facts}, {'ERR1'})
+            self.assertEqual(len(facts), 2)
+            self.assertEqual([row['raw_response_path'] for row in provenance], ['source/ena/ERX1.read_run.tsv'])
+            expanded = {'srrs': ['ERR1', 'ERR2'], 'manifest': approved['manifest'] +
+                        [{'srx_accession': 'ERX1', 'srr_accession': 'ERR2'}]}
+            with self.assertRaisesRegex(GateError, 'ambiguous file facts'):
+                parse_ena_source_facts(root, expanded)
+            source.write_text(source.read_text() + '\n')
+            with self.assertRaisesRegex(GateError, 'SHA-256 mismatch'):
+                parse_ena_source_facts(root, approved)
+            deficient = dict(target, fastq_ftp=target['fastq_ftp'].split(';')[0], fastq_md5='a' * 32, fastq_bytes='101')
+            write_table(source, list(target), [deficient, sibling]);save_evidence()
+            with self.assertRaisesRegex(GateError, 'ambiguous file facts'):
+                parse_ena_source_facts(root, approved)
+
     def test_exact_run_and_file_chain_across_archive_families(self):
         for experiment, runs in [('ERX1', ['ERR1', 'ERR2']), ('DRX1', ['DRR1', 'DRR2']),
                                  ('SRX1', ['ERR1', 'ERR2'])]:
