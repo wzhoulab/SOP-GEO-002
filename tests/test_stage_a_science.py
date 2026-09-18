@@ -65,14 +65,40 @@ for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
                 self.assertEqual(counts['REVIEW_REQUIRED'], 0)
         r_metadata = read_tsv(self.out / 'GSE268256.metadata.tsv')
         self.assertEqual(Counter(row['eligibility_state'] for row in r_metadata), {'ELIGIBLE': 16, 'NOT_ELIGIBLE': 1})
-        # A conventional RNA task does not erase nucleus resolution, and ATAC
-        # retains its own non-RNA task independently of its cell identity.
+        # GEO's snRNA identity is definite, but its generic current kit does
+        # not borrow conventional-task proof from the sibling bulk SMARTer kit.
+        # ATAC retains its own non-RNA task independently of cell identity.
         axes = Counter(tuple(self.evaluate('GSE174367', gsm)[1][axis]['state']
                              for axis in ['observation', 'task', 'technology'])
                        for gsm in self.sources['GSE174367'])
         self.assertEqual(axes, {('bulk', 'target_transcriptome', 'short'): 191,
-                                ('cell_resolved', 'target_transcriptome', 'short'): 19,
+                                ('cell_resolved', 'unknown', 'short'): 19,
                                 ('cell_resolved', 'non_rna_task', 'short'): 20})
+
+    def test_snrna_task_does_not_borrow_bulk_kit(self):
+        gsm = next(g for g, sources in self.sources['GSE174367'].items()
+                   if any('snrna' in value.lower() for value in sources[0][2]['title']))
+        original = self.sources['GSE174367'][gsm]
+        removed = deepcopy(original)
+        # Explicit diagnostic deletion of the sibling preparation only.
+        for field, values in removed[0][2].items():
+            removed[0][2][field] = [re.sub(r'(?:and )?SMARTer[^,.;]*for bulk RNA-seq', '', value, flags=re.I)
+                                      for value in values]
+        for sources in [original, removed]:
+            assessment, classification = assess_current_library(gsm, sources)
+            self.assertEqual(assessment['eligibility_state'], 'NOT_ELIGIBLE')
+            self.assertEqual(classification['observation']['state'], 'cell_resolved')
+            self.assertEqual(classification['task']['state'], 'unknown')
+            self.assertFalse(any('SMARTer' in evidence['value'] and evidence['rule_id'] == 'TASK_BROAD_PURPOSE_V1'
+                                 for evidence in classification['task']['evidence']))
+        added = deepcopy(original)
+        # Positive diagnostic: an explicitly current conventional preparation
+        # can qualify the task while the actual nucleus unit stays excluded.
+        added[0][2]['extract_protocol_ch1'].append(
+            'For snRNA-seq, sequencing libraries were prepared using SMARTer Stranded Total RNA-Seq following manufacturer protocols.')
+        _, classification = assess_current_library(gsm, added)
+        self.assertEqual(classification['task']['state'], 'target_transcriptome')
+        self.assertEqual(classification['observation']['state'], 'cell_resolved')
 
     def test_sorting_one_cell_does_not_borrow_bulk(self):
         current = self.sources['GSE281286']

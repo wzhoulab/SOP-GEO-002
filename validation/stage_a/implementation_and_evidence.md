@@ -367,6 +367,16 @@ kit while excluding sibling kits from bulk supporting fragments. Actual cell
 and ATAC axes, insufficient methods and genuine opposing declarations remain
 protected. This is a repair within the existing scientific contract.
 
+An added per-axis assertion initially expected all GEO-only snRNA tasks to be
+conventional from the old classifier output. That oracle was wrong: removing
+only the sibling bulk SMARTer kit from a labeled diagnostic changes the old
+snRNA task to unknown. The repaired implementation already leaves that task
+unknown, independently of the definite cell unit, and the deletion no longer
+changes it. A labeled current-library preparation addition supplies task proof
+while preserving the nucleus exclusion. The 191 bulk/39 excluded population
+does not change. This source-derived expectation replaces the accidental old
+kit borrowing rather than weakening the scientific gate to pass a test.
+
 The repair is developed temporarily in an isolated sibling worktree so source
 used by the running ordinary acquisition stays immutable. It will be incorporated
 on `dev/v1.5.0-stage-a` after the live invocations finish. Final committed checks,
