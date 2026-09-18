@@ -405,24 +405,38 @@ def resolved_workflow_branch(row, fields):
     if not (paired_bulk and paired_cell):
         return None
     text = row[2]
-    # Prefix headers may jointly own a process: For snRNA-seq and snATAC-seq.
-    header = re.compile(r"\bFor\s+(?P<methods>(?:(?:snRNA|snATAC|scRNA)[- ]?seq(?:\s+and\s+(?:snRNA|snATAC|scRNA)[- ]?seq)?|bulk\s*RNA[- ]?seq|single[- ]cell RNA\s*(?:sequencing|[- ]?seq)))\s*(?:analysis[^,]*|:)?,?", re.I)
-    preparation = re.compile(r"Library Preparation for (?P<methods>Single[- ]cell RNA[- ]?seq(?:\s*\((?:SmartSeq2|10x Genomics)\))?|Bulk RNA[- ]?seq)\.?", re.I)
-    bulk_process = re.compile(r"\b(?P<methods>Bulk RNA)(?=\s+(?:was\s+|were\s+)?(?:extracted|isolated|purified|prepared))", re.I)
-    markers = list(preparation.finditer(text)) or sorted(list(header.finditer(text)) + list(bulk_process.finditer(text)), key=lambda marker: marker.start())
-    # Postfix kit qualifiers require clause-level ownership, rather than
-    # treating an entire multi-kit sentence as one current cellular library.
-    if not markers and re.search(r"\blibraries were prepared using\b", text, re.I) and re.search(r"\bfor bulk\s*RNA[- ]?seq\b", text, re.I):
-        pieces = re.split(r",\s*|\s+and\s+(?=SMARTer|10x)", text, flags=re.I)
+    # Experiment records may merge a prefix method header and a later kit list.
+    # Assign the list's postfix qualifiers before parsing prefix headers: a
+    # "for snRNA-seq" after a kit owns that kit, not the preceding bulk process.
+    kit_header = re.search(r"\blibraries were prepared using\b", text, re.I)
+    if kit_header and re.search(r"\bfor bulk\s*RNA[- ]?seq\b", text[kit_header.end():], re.I):
+        kit_end = re.search(r"[.;](?:\s+|$)", text[kit_header.end():])
+        end = kit_header.end() + kit_end.end() if kit_end else len(text)
+        kit_list = text[kit_header.end():end]
+        pieces = re.split(r",\s*|\s+and\s+(?!(?:snRNA|snATAC|scRNA|bulk\s*RNA)[- ]?seq\b)", kit_list, flags=re.I)
         selected = []
         for piece in pieces:
             kinds = set()
             if re.search(r"for bulk\s*RNA[- ]?seq", piece, re.I): kinds.add('bulk')
             if re.search(r"for snRNA[- ]?seq", piece, re.I): kinds.add('snrna')
             if re.search(r"\b(?:snATAC[- ]?seq|Single Cell ATAC platform)\b", piece, re.I): kinds.add('snatac')
+            if re.search(r"for scRNA[- ]?seq", piece, re.I): kinds.add('cell')
             if chosen in kinds:
                 selected.append((row[0], row[1], piece.strip()))
-        return selected
+        scoped = []
+        for segment in (text[:kit_header.start()].strip(), text[end:].strip()):
+            if segment:
+                branch = resolved_workflow_branch((row[0], row[1], segment), fields)
+                scoped.extend(branch if branch is not None else [(row[0], row[1], segment)])
+        if selected:
+            scoped.append((row[0], row[1], kit_header[0]))
+            scoped.extend(selected)
+        return scoped
+    # Prefix headers may jointly own a process: For snRNA-seq and snATAC-seq.
+    header = re.compile(r"\bFor\s+(?P<methods>(?:(?:snRNA|snATAC|scRNA)[- ]?seq(?:\s+and\s+(?:snRNA|snATAC|scRNA)[- ]?seq)?|bulk\s*RNA[- ]?seq|single[- ]cell RNA\s*(?:sequencing|[- ]?seq)))\s*(?:analysis[^,]*|:)?,?", re.I)
+    preparation = re.compile(r"Library Preparation for (?P<methods>Single[- ]cell RNA[- ]?seq(?:\s*\((?:SmartSeq2|10x Genomics)\))?|Bulk RNA[- ]?seq)\.?", re.I)
+    bulk_process = re.compile(r"\b(?P<methods>Bulk RNA)(?=\s+(?:was\s+|were\s+)?(?:extracted|isolated|purified|prepared))", re.I)
+    markers = list(preparation.finditer(text)) or sorted(list(header.finditer(text)) + list(bulk_process.finditer(text)), key=lambda marker: marker.start())
     if markers:
         selected = []
         prefix = text[:markers[0].start()].strip()

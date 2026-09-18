@@ -19,7 +19,7 @@ from copy import deepcopy
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'python'))
 from geo_eligibility import assess_current_library, classify_object, match_text
-from resolve_identity import geo_scientific_sources, parse_ena_experiment_xml, read_tsv
+from resolve_identity import geo_scientific_sources, parse_ena_experiment_xml, parse_sra_xml, read_tsv
 from identity_core import reconcile_identity
 
 FIXTURES = ROOT / 'tests/fixtures/stage_a/member_scope'
@@ -65,6 +65,14 @@ for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
                 self.assertEqual(counts['REVIEW_REQUIRED'], 0)
         r_metadata = read_tsv(self.out / 'GSE268256.metadata.tsv')
         self.assertEqual(Counter(row['eligibility_state'] for row in r_metadata), {'ELIGIBLE': 16, 'NOT_ELIGIBLE': 1})
+        # A conventional RNA task does not erase nucleus resolution, and ATAC
+        # retains its own non-RNA task independently of its cell identity.
+        axes = Counter(tuple(self.evaluate('GSE174367', gsm)[1][axis]['state']
+                             for axis in ['observation', 'task', 'technology'])
+                       for gsm in self.sources['GSE174367'])
+        self.assertEqual(axes, {('bulk', 'target_transcriptome', 'short'): 191,
+                                ('cell_resolved', 'target_transcriptome', 'short'): 19,
+                                ('cell_resolved', 'non_rna_task', 'short'): 20})
 
     def test_sorting_one_cell_does_not_borrow_bulk(self):
         current = self.sources['GSE281286']
@@ -113,6 +121,39 @@ for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
                 for evidence in classification[axis]['evidence']:
                     self.assertNotEqual(evidence['source'], 'UNATTRIBUTED_IMPLEMENTATION_ERROR')
                     self.assertTrue(evidence['evidence_paths'])
+
+    def test_merged_prefix_and_postfix_methods_keep_current_kit(self):
+        path = FIXTURES / 'SRX10859655.efetch.xml'
+        experiments, _ = parse_sra_xml(path.read_bytes(), 'GSM5292877', include_technical=True,
+                                      linked_experiments=['SRX10859655'])
+        original = next(row[3] for row in experiments if row[0] == 'SRX10859655')
+        original['provenance']['evidence_path'] = str(path)
+        variants = [original]
+        # Diagnostic equivalent wording of the explicitly sibling kits must
+        # not make them current bulk evidence merely because fields merged.
+        diagnostic = deepcopy(original)
+        diagnostic['library_prep'] = diagnostic['library_prep'].replace(
+            '10x genomics Chromium Single Cell ATAC platform (V1)',
+            'single-cell ATAC sequencing libraries for snATAC-seq').replace(
+            '10x genomics chromium V3 for snRNA-seq',
+            'single-nucleus RNA sequencing libraries for snRNA-seq')
+        variants.append(diagnostic)
+        split = deepcopy(diagnostic)
+        prefix, kits = split['library_prep'].split('Libraries were prepared using', 1)
+        split['library_prep'] = [prefix, 'Libraries were prepared using' + kits]
+        variants.append(split)
+        for variant in variants:
+            assessment, classification = assess_current_library('SRX10859655', [('NCBI_SRA', str(path), variant)])
+            self.assertEqual(assessment['eligibility_state'], 'ELIGIBLE')
+            self.assertEqual(classification['observation']['state'], 'bulk')
+            for axis in ['observation', 'task', 'technology']:
+                for evidence in classification[axis]['evidence']:
+                    self.assertNotEqual(evidence['source'], 'UNATTRIBUTED_IMPLEMENTATION_ERROR')
+            fragments = [e['value'] for e in classification['observation']['evidence']
+                         if e['field'] == 'library_construction_protocol']
+            self.assertTrue(any('SMARTer' in value and 'for bulk RNA-seq' in value for value in fragments))
+            self.assertFalse(any('10x' in value or 'snATAC' in value or 'single-cell ATAC' in value
+                                 or 'single-nucleus RNA' in value for value in fragments))
 
     def test_exact_opposing_experiment_still_conflicts(self):
         data = (FIXTURES / 'ena_representatives.xml').read_bytes()

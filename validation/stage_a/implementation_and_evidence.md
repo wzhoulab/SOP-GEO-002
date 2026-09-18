@@ -339,3 +339,36 @@ The ordinary selection prompt now briefly identifies the independent science
 and public-file decisions; a zero-approved-run summary explains the chain gap
 and retained selected-sample completeness basis. These are necessary Stage A
 explanations, not the later report/handoff redesign.
+
+### Merged prefix/postfix method evidence repair
+
+The clean `87ec178f0ba56e434e4ba97160f144d881196a66` checkpoint passes
+all 15 checks, including eleven science tests. Its stable-source actual 174367
+command exits zero with 191 bulk targets, 19 snRNA and 20 snATAC exclusions,
+191 approved runs and 382 expected FASTQs; metadata preflight passes and ordinary
+Quit cancels before acquisition. All 230 derived assessments retain source paths,
+and all 691 original response files match recorded hashes/bytes. Current actual
+case evidence is under `/tmp/geo002-stage-a-actual-87ec178f0ba56e434e4ba97160f144d881196a66-remaining/`.
+
+The evidence audit nevertheless identified a remaining representation defect.
+In the merged SRA library protocol, a prefix bulk-extraction header swallowed
+part of the subsequent multi-kit list; its postfix snRNA qualifier was parsed
+as a new prefix. The actual bulk classification remained correct from its own
+other preparation evidence, but the bulk supporting fragment contained sibling
+kit text. A labeled equivalent sibling-kit wording substitution produced a false
+bulk/cell conflict. The original wire response for GSM5292877/SRX10859655 is now
+a repeatable fixture with its actual request, retrieval UTC, bytes and SHA-256.
+
+The existing method-owner function now scopes postfix kit lists before prefix
+headers, retains current surrounding process fragments and the common preparation
+verb, and uses method qualifiers rather than kit brands for conjunction splitting.
+Original, merged, split and altered-wording inputs must retain the current bulk
+kit while excluding sibling kits from bulk supporting fragments. Actual cell
+and ATAC axes, insufficient methods and genuine opposing declarations remain
+protected. This is a repair within the existing scientific contract.
+
+The repair is developed temporarily in an isolated sibling worktree so source
+used by the running ordinary acquisition stays immutable. It will be incorporated
+on `dev/v1.5.0-stage-a` after the live invocations finish. Final committed checks,
+actual corrected method evidence and unaffected-evidence applicability remain due;
+this record does not represent this repair as final actual-entry acceptance.
