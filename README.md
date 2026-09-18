@@ -1,5 +1,13 @@
 # SOP-GEO-002 v1.2.0
 
+This development branch implements Stage A of issue #11. It is not a new release
+or scientific acceptance. Current eligibility uses scoped member/library evidence
+for bulk observation, conventional transcriptome measurement and short reads,
+including precisely linked official SRA/ENA facts before selection. Eligibility
+does not guarantee public FASTQs. See the [scientific contract](docs/scientific_contract.md)
+and [Stage A evidence](validation/stage_a/implementation_and_evidence.md).
+The installed Formal v1.2.0 and its historical support claims remain separate.
+
 ## 1. What SOP-GEO-002 does
 
 SOP-GEO-002 accepts one GEO Series accession (`GSE<number>`) and produces an

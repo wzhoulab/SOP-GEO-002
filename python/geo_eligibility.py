@@ -34,7 +34,7 @@ def norm(value: object) -> str:
 
 def match_text(value: object) -> str:
     """Matching view only; original metadata and source bodies remain intact."""
-    return re.sub(r"(?i)\bbulkRNA", "bulk RNA", norm(value).replace("_", " "))
+    return norm(re.sub(r"(?i)\bbulkRNA", "bulk RNA", norm(value).replace("_", " ")))
 
 
 def low(value: object) -> str:

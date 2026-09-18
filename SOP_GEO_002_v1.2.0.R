@@ -179,6 +179,9 @@ display_acquisition_summary <- function(identity_out, validation_root, gse, form
   }
   expected_bytes <- if (nrow(expected) && "expected_bytes" %in% names(expected)) sum(as.numeric(expected$expected_bytes), na.rm = TRUE) else "UNKNOWN"
   cat("\nAcquisition summary\n", "GSE: ", gse, "\n", "Selected GSMs: ", value(identity, "selected_gsm_count", "0"), "\n", "Approved SRRs: ", value(identity, "approved_srr_count", "0"), "\n", "Expected FASTQ objects: ", if (nrow(expected)) nrow(expected) else "0", "\n", "Read layout: ", value(identity, "layout_summary"), "\n", "Expected bytes: ", expected_bytes, "\n", "Formal destination: ", formal, "\n", sep = "")
+  if (identical(value(identity, "approved_srr_count", "0"), "0")) {
+    cat("Scientific eligibility does not guarantee public runs or FASTQs. No approved run is available for acquisition. Selected GSMs will still count when delivery completeness is reported.\n")
+  }
   invisible(NULL)
 }
 

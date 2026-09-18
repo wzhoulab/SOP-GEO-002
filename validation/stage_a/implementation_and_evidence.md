@@ -313,3 +313,29 @@ probe and negative controls, unproved Input, 13 qualified RNA Inputs versus
 ChIP Input, distinct modification/synthetic roles, separate ordinary libraries
 and ordinary enrichment/cleanup. Controlled wording additions/removals remain
 explicit diagnostics. These checks do not claim actual FTP acquisition.
+
+### Matching-view attribution repair
+
+The clean `8b25b738d9881d02afd4b5189986ad9635b6b3f8` checkpoint passes
+all 15 checks, including ten science tests. Its actual 244849/199157 command
+preflights now pass with exact 4/8 and 12/24 run/file counts. The actual 186775
+command passes all 34 targets and their preflight; the smallest paired run is
+GSM5660823/SRX12813867/SRR16612849, totaling 3,869,276,601 bytes. The brief
+separate acquisition setup was interrupted before authorization to keep live
+metadata requests sequential; its retained interrupted evidence is not a
+success or scientific review conclusion. Actual paired acquisition remains due.
+
+An audit of source-attributed derived clauses found eight title clauses with
+missing attribution on the four 244849 bulk libraries. An underscore adjacent
+to a space created doubled whitespace after initial normalization. Subsequent
+clause normalization collapsed it, while source matching retained it. The
+matching view now normalizes after substitutions, making it idempotent for
+classification and attribution. Original fields/source bodies are unchanged.
+A regression on all seven original members checks idempotence and every
+three-axis clause's source path; eleven science tests pass. Final source-bound
+checks and actual corrected attribution remain necessary.
+
+The ordinary selection prompt now briefly identifies the independent science
+and public-file decisions; a zero-approved-run summary explains the chain gap
+and retained selected-sample completeness basis. These are necessary Stage A
+explanations, not the later report/handoff redesign.

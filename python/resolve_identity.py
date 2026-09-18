@@ -480,6 +480,7 @@ def prompt_selection(gse, roster, eligible, input_fn=input, output_fn=print):
     print("[STAGE] GSM selection", file=sys.stderr)
     output_fn("")
     output_fn("Final ELIGIBLE GSM accessions: " + (" ".join(sorted(eligible)) if eligible else "none"))
+    output_fn("Eligibility requires bulk, conventional transcriptome and short-read evidence; public FASTQ availability is evaluated separately.")
     output_fn("All [A]")
     output_fn("Select desired GSMs: enter uppercase GSM accessions separated by spaces")
     output_fn("Quit [Q]")

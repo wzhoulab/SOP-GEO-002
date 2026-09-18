@@ -18,7 +18,7 @@ from copy import deepcopy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'python'))
-from geo_eligibility import assess_current_library, classify_object
+from geo_eligibility import assess_current_library, classify_object, match_text
 from resolve_identity import geo_scientific_sources, parse_ena_experiment_xml, read_tsv
 from identity_core import reconcile_identity
 
@@ -103,6 +103,16 @@ for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
         self.assertTrue(original_clauses.issubset({e['value'] for e in changed['observation']['evidence']}))
         self.assertFalse(any(e['source'] == 'UNATTRIBUTED_IMPLEMENTATION_ERROR'
                              for axis in ['observation', 'task', 'technology'] for e in changed[axis]['evidence']))
+
+    def test_name_matching_and_clause_attribution_share_normalization(self):
+        for gsm, sources in self.sources['GSE244849'].items():
+            assessment, classification = assess_current_library(gsm, sources)
+            for raw in sources[0][2]['title']:
+                self.assertEqual(match_text(raw), match_text(match_text(raw)))
+            for axis in ['observation', 'task', 'technology']:
+                for evidence in classification[axis]['evidence']:
+                    self.assertNotEqual(evidence['source'], 'UNATTRIBUTED_IMPLEMENTATION_ERROR')
+                    self.assertTrue(evidence['evidence_paths'])
 
     def test_exact_opposing_experiment_still_conflicts(self):
         data = (FIXTURES / 'ena_representatives.xml').read_bytes()
