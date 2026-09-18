@@ -426,3 +426,66 @@ The earlier ca944e9 occurrence remains exhausted and is not being resumed.
 Required paired delivery and immutable whole-command GSE148465 verification
 remain open. Further verification must use supported entry routes without
 seeding files, resetting counters or weakening integrity.
+
+The preceding closure language records the state of the retained historical
+checkpoint and its failures. It is not a description of the subsequent
+authorized verification below.
+
+### Current authorized verification after c186fdb
+
+Commit `c186fdbd62394813e27ac35c8e5698a8b3c08c55` repaired a product defect in
+acquisition-failure classification: the permanent-token scan no longer treats
+an HTTP `Content-Type: application/x-gzip` response header as a gzip integrity
+error. The existing retry budget, continuation, source URLs, expected hashes,
+gzip checks and publication gates were unchanged. Contract, controller,
+recovery, MIME-header regression and retained-log checks pass. The checkpoint
+was pushed to `dev/v1.5.0-stage-a`; its remote SHA had already been verified as
+the same c186fdb identity before this run.
+
+The new ordinary single-end GSE148465 invocation used the fresh isolated root
+`GEO002_StageA_Verification_c186fdb_20260918/single/` and unchanged c186fdb
+source. Metadata preflight passed for selected GSM `GSM4472052`, approved SRX
+`SRX8094593`, and approved SRR `SRR11523531`; the executable set was exactly
+`[SRR11523531]`. Its three bounded attempts all retained exit-4 interrupted
+transfers (335,396,864; 805,238,175; and 1,140,718,932 bytes), and the final
+ordinary command exited 1 with `ACQUISITION_RETRY_EXHAUSTED`,
+`FAILURE/NONE`, zero delivered files, and publication withheld. Thus the
+whole-command evidence gap is closed by an immutable supported negative run:
+selected `[GSM4472052]`, approved `[SRR11523531]`, executable `[SRR11523531]`,
+completed `[]`, missing `[SRR11523531]`. No partial file was promoted and the
+earlier GSE148465 result was not overwritten or resumed. Its manifests,
+attempt history, task logs and console are retained under that isolated root.
+
+The paired GSE186775 recovery used the supported ordinary `R --resume` route
+with the same frozen selected GSM `GSM5660823`, SRX `SRX12813867`, and approved
+SRR `SRR16612849`. The initial failed occurrence remains intact; recovery
+attempt 2 was transient and attempt 3 completed the supported fetch-ngs task.
+The command exited 0 and published the isolated project at
+`GEO002_StageA_Verification_759e2b0_20260918/paired/GSE186775/`.
+Independent verification is recorded in
+`GEO002_StageA_Verification_759e2b0_20260918/paired_physical_and_scope_verification.json`.
+It confirms exact sets selected `[GSM5660823]`, approved `[SRR16612849]`,
+executable `[SRR16612849]`, completed `[SRR16612849]`, and missing `[]`;
+expected and delivered counts are 2/2. R1 is 1,899,523,608 bytes with MD5
+`d0316431bce43d0831f81ad8afd8419e` and SHA-256
+`deea03499c59341c0bad2ceb372982963658629887fc4be7c03901303845fcae`; R2 is
+1,969,752,993 bytes with MD5 `f0ebab16052e70ba6b02ebfc8288e0fa` and SHA-256
+`06305d706f5500d46c74064cc58033792d590f893619453e2cabd77e7659be76`.
+Both product gzip checks and independent full-file hashes pass, the final
+fetch-ngs task is `COMPLETED` with exit 0, and all 94 protected installed
+Formal files remain unchanged.
+
+The evidence separates causes. The MIME-header false positive was a product
+classifier defect and is repaired. The retained wget exit-4 and TLS
+non-proper-termination messages are runtime/transport interruptions; bounded
+HTTP 200/206 responses, matching object lengths, accepted ranges, and the
+eventual complete paired transfer show transport variability but do not prove
+an ENA outage or an upstream service defect. No identity, source-selection or
+integrity defect was found. The single-end occurrence remains a genuine
+external transfer failure, with its retry budget exhausted and no justified
+basis to reset it.
+
+This current evidence supersedes the historical “remain open” statements for
+the paired requirement while preserving every prior failure record. Stage A
+scope is now proportionately complete for the authorized entries; no Stage B–D
+work, merge, tag or release was started.
