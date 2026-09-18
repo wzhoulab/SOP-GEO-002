@@ -19,7 +19,10 @@ class EnaTransportTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location(
             "runinfo_to_ftp", ROOT / "vendor/fetchngs-1.12.0/bin/sra_runinfo_to_ftp.py")
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        # Importing the controlled vendor projection must not add bytecode files
+        # that invalidate its independently checked inventory.
+        with mock.patch.object(sys, "dont_write_bytecode", True):
+            spec.loader.exec_module(module)
         with tempfile.TemporaryDirectory() as temporary:
             source = pathlib.Path(temporary) / "runinfo.tsv"
             output = pathlib.Path(temporary) / "files.tsv"
