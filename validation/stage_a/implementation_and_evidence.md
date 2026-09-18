@@ -357,11 +357,38 @@ whole-command success or close the paired requirement. Repeating the same
 exhausted occurrence, increasing its retry budget, hand-seeding partial files,
 or weakening integrity is not a verified recovery.
 
-The development checkpoint also still needs its exact branch push and remote
-SHA read-back. Automatic approval review previously rejected the push because
-it did not find a trusted user instruction authorizing export of the specific
-code/fixture payload to the destination. The concrete checkpoint must be
-identified for that approval; no push, PR, merge, tag or release is claimed.
+Checkpoint `ef428f7b5a54594703ec2b1db24307020b4ace70` was explicitly approved,
+pushed to `wzhoulab/SOP-GEO-002` on `dev/v1.5.0-stage-a`, and verified by remote
+SHA read-back. The same local/remote identity and clean working tree were
+reconfirmed when the user authorized continuation. That checkpoint records
+incomplete acquisition; push completion is not Stage A completion. No PR,
+merge, tag or release was performed.
 Stages B–D, support expansion and scientific acceptance remain outside this
 checkpoint. The affected acquisition limitation is preserved without reopening
 the accepted surveys or reversing scientifically qualified members.
+
+
+## Resumed transfer diagnosis and fresh verification
+
+The exhausted occurrence is preserved unchanged. Its HTTPS attempts ended with
+wget network exit 4 and incomplete R1 files, while wget stderr/stdout were empty.
+The retained evidence therefore does not distinguish a network-path interruption
+from an upstream server dropping a connection. It does not prove an ENA outage,
+identity error or integrity-check defect. The earlier explicit HTTP 403 and
+retry-classifier timestamp defect remain separate historical observations.
+
+On resumed diagnosis, bounded GETs requested bytes 0–1,048,575 of the same ENA R1
+using the installed GNU wget and curl. Both returned HTTP 206 with the expected
+full-object length 1,899,523,608, exactly 1,048,576 response bytes, and identical
+SHA-256 `5cebbf2f2d19a5fb338c107669840fd09e9701180d1af7d7c153fe5c80b22b84`.
+The wget transfer reported 1.78 MB/s; curl completed in 9.095 seconds. These are
+bounded transport observations, not completed FASTQs or sustained-transfer proof.
+Logs and diagnostic bytes are outside product outputs under
+`GEO002_StageA_Transfer_Diagnosis_20260918/` and will not seed any verification run.
+
+The only transfer change adds wget server-response headers to the existing task
+log. Retry count, timeout, continuation behavior, workflow route, source URLs,
+expected identities and integrity gates remain unchanged; the controlled vendor
+inventory/provenance is updated. Fresh whole-command PE and SE verification will
+use separate new output locations and immutable committed source. The exhausted
+occurrence and prior GSE148465 result will not be overwritten or resumed.

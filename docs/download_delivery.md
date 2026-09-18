@@ -38,6 +38,9 @@ task retries are set to zero by the GEO-002 override, so a task retry cannot
 silently expand the controller attempt budget. Each attempt has isolated work,
 logs, and evidence roots. `expected_artifacts.tsv` is frozen before an
 authorized full run; it is never rewritten from observed output.
+The wget invocation records server response headers in the existing task log
+so interrupted transfers can be distinguished from explicit HTTP failures.
+This does not change its retry count, timeout, resume behavior or checksum gate.
 
 The existing reconciliation and completeness writers remain the authorities.
 Publication is atomic and no-clobber. Formal paths are created only after
@@ -51,8 +54,8 @@ enter the expected or published set.
 R, Python, Java, Nextflow, GNU wget, and an MD5 utility are resolved from the
 host and probed before the fetchngs command. The frozen Nextflow task wrapper
 also requires a host `date` command whose `date +%s%3N` output is a 13-digit
-millisecond value. A supplied `NXF_HOME` must be an
-existing host cache; the product does not select or create one. In the final
+millisecond value. An explicitly selected cache path may be absent; the host
+launcher initializes it. An existing non-directory is rejected. In the final
 workflow child environment, inherited `NXF_*` variables are removed and
 GEO-002 sets `NXF_SYNTAX_PARSER=v1` for fetchngs 1.12.0. The product-owned
 value is recorded and cannot be overridden by the host environment.

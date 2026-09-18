@@ -19,7 +19,7 @@ schema_version	path	mode	bytes	sha256
 1.1.0	modules/local/multiqc_mappings_config/main.nf	644	653	82d470089989c65113e67fb2dbbc9aedd75a499e1f9e97738cf35651b0ec246b
 1.1.0	modules/local/multiqc_mappings_config/nextflow.config	644	276	c165566b5bb39051dd96cd56e4099be639e2c5a19a6340091433da36bcbf7a84
 1.1.0	modules/local/sra_fastq_ftp/main.nf	644	1743	fb19a1b884bfff3c6a46cd76f08f61404cdcd5f31a070acd659f57fc496fcbec
-1.1.0	modules/local/sra_fastq_ftp/nextflow.config	644	452	f54a16af87f73c5a9976c9fd2db90344692e0d3779cd52af2f96e8ed7e10799b
+1.1.0	modules/local/sra_fastq_ftp/nextflow.config	644	470	8a30053c4b9d4f3f896ec7ffedf650dd9e1708dc4fb3be847ee2b47913edd8f9
 1.1.0	modules/local/sra_ids_to_runinfo/main.nf	644	819	676d04b16613e2c80ac8e76d2aeb2d84093cfd6a950a1a076b67a8a0e03ea55d
 1.1.0	modules/local/sra_ids_to_runinfo/nextflow.config	644	166	6d5ab1b1e3607bd5ab87c2377e2a7be1a67112ea67d0960daedd1e43026ce705
 1.1.0	modules/local/sra_runinfo_to_ftp/main.nf	644	699	9c6450ceb86993df52a6e39524d0c1bd43df1f36e1a484d16c7090d6d7cff9f3

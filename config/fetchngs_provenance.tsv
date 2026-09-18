@@ -13,6 +13,6 @@ projection_inventory_path	config/fetchngs_projection_inventory.tsv
 local_compatibility_file	vendor/fetchngs-1.12.0/bin/sra_ids_to_runinfo.py
 local_compatibility_reason	Replace removed cgi.parse_header() charset parsing with email.message header parameters; preserve explicit/default/strict decode behavior.
 projection_hash_algorithm	sha256(path\tmode\tfile_sha256\n sorted by path)
-projection_sha256	f99ac2c48ae1c5262fe9c50a9a391b7b3bf4bf737e404347b361cb84ad8bf941
+projection_sha256	654a277445372341df287568a2ac94ec43c491473e60baae8ffe86b25738ad02
 local_transport_file	vendor/fetchngs-1.12.0/bin/sra_runinfo_to_ftp.py
 local_transport_reason	Use explicit HTTPS for scheme-less ftp.sra.ebi.ac.uk locations; preserve raw ENA metadata, file paths, and MD5 verification.
