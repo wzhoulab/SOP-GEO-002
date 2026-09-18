@@ -42,11 +42,15 @@ The runtime projection is based on upstream nf-core/fetchngs 1.12.0 at commit
 source/archive checksum recorded in `config/fetchngs_provenance.tsv`. The
 controlled local projection includes only files required to load the workflow
 and excludes the upstream Git repository, CI, development tests, documentation,
-and visual assets. It also contains one bounded v1.2.0 compatibility change in
+and visual assets. It contains a bounded v1.2.0 compatibility change in
 `bin/sra_ids_to_runinfo.py`: it uses `email.message` header parameters instead
-of the removed `cgi` parser for response charset selection. The resulting
+of the removed `cgi` parser for response charset selection. Stage A also makes
+`bin/sra_runinfo_to_ftp.py` use explicit HTTPS for scheme-less
+`ftp.sra.ebi.ac.uk/` locations after an actual HTTP 403 failure. Raw ENA
+`fastq_ftp` facts, file paths, mate identities, and MD5 checks are preserved.
+The resulting
 local projection is identified by the recorded inventory and projection hash
-`537ac1ffe9c692cb28d079e1a0835b7cbf2dbc9e20b8515c70f93f3a59332bed`.
+`f99ac2c48ae1c5262fe9c50a9a391b7b3bf4bf737e404347b361cb84ad8bf941`.
 The upstream release identity and license remain recorded, while the fixed
 workflow graph, direct-FTP route boundary, and validated behavior remain
 unchanged; this is not a claim that every local projection byte equals the

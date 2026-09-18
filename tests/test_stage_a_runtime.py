@@ -1,5 +1,7 @@
 """Cache boundary diagnostics; the live test uses the installed host runtime."""
 import os
+import csv
+import importlib.util
 import pathlib
 import shutil
 import sys
@@ -10,6 +12,39 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 import runtime_preflight as preflight
+
+
+class EnaTransportTests(unittest.TestCase):
+    def test_transport_preserves_source_facts_and_mates(self):
+        spec = importlib.util.spec_from_file_location(
+            "runinfo_to_ftp", ROOT / "vendor/fetchngs-1.12.0/bin/sra_runinfo_to_ftp.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as temporary:
+            source = pathlib.Path(temporary) / "runinfo.tsv"
+            output = pathlib.Path(temporary) / "files.tsv"
+            fields = ["run_accession", "experiment_accession", "library_layout", "fastq_ftp", "fastq_md5"]
+            urls = "ftp.sra.ebi.ac.uk/vol1/fastq/read_1.fastq.gz;ftp.sra.ebi.ac.uk/vol1/fastq/read_2.fastq.gz"
+            records = [
+                ["SRR1", "SRX1", "PAIRED", urls, "a" * 32 + ";" + "b" * 32],
+                ["SRR2", "SRX2", "SINGLE", "https://ftp.sra.ebi.ac.uk/read.fastq.gz", "c" * 32],
+                ["SRR3", "SRX3", "SINGLE", "example.org/read.fastq.gz", "d" * 32],
+            ]
+            with source.open("w", newline="") as handle:
+                writer = csv.writer(handle, delimiter="\t")
+                writer.writerow(fields)
+                writer.writerows(records)
+            module.sra_runinfo_to_ftp([source], output)
+            with output.open() as handle:
+                rows = list(csv.DictReader(handle, delimiter="\t"))
+            self.assertEqual(rows[0]["fastq_ftp"], urls)
+            self.assertEqual(rows[0]["fastq_1"], "https://" + urls.split(";")[0])
+            self.assertEqual(rows[0]["fastq_2"], "https://" + urls.split(";")[1])
+            self.assertEqual((rows[0]["md5_1"], rows[0]["md5_2"]), ("a" * 32, "b" * 32))
+            self.assertEqual(rows[0]["id"], "SRX1_SRR1")
+            self.assertEqual(rows[0]["single_end"], "false")
+            self.assertEqual(rows[1]["fastq_1"], records[1][3])
+            self.assertEqual(rows[2]["fastq_1"], records[2][3])
 
 
 class CacheBoundaryTests(unittest.TestCase):
