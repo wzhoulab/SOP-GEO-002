@@ -1,6 +1,18 @@
 # Stage A implementation and evidence
 
-**Status: in progress; not Stage A completion or scientific acceptance.**
+**Current status (post-c186fdb verification): Stage A complete for the authorized
+scope.** The current implementation source is
+`c186fdbd62394813e27ac35c8e5698a8b3c08c55` on `dev/v1.5.0-stage-a`; the evidence
+checkpoint is `5b125c47c840595d4e6203da8810a4faa9899f48`. GSE186775 has a
+successful supported paired exact-set and integrity closure. GSE148465 has a
+supported immutable negative whole-command result with its exact missing set
+preserved. Contract, controller and recovery checks pass. This closes the
+authorized Stage A scope only; no Stage B–D work, merge, tag or release was
+started.
+
+The incomplete states described below are retained historical checkpoint
+records. They are superseded as current conclusions by the current verification
+and closure section.
 
 ## Object and boundary
 
@@ -14,6 +26,9 @@ Baseline `main` was verified at `5f512e3dc659cc89cfdd45de2557a2c0956291b2`;
 origin is `https://github.com/wzhoulab/SOP-GEO-002.git`.
 The dedicated branch is `dev/v1.5.0-stage-a`. The retained `VERSION` is historical
 product identity, not evidence that the development changes have been released.
+The current implementation identity is `c186fdbd62394813e27ac35c8e5698a8b3c08c55`,
+and the completed evidence checkpoint is
+`5b125c47c840595d4e6203da8810a4faa9899f48`.
 The host also has an installed Formal v1.2.0 product (release identity
 `d0419410368d04cc6335ff447a8eb0e1b3fd5c95b97ebd3cc141e2a302b67311`).
 It was inspected read-only and remains separate from this fresh development
@@ -104,8 +119,8 @@ external final labels or survey-directory runtime dependency is present.
 | Exact GEO/experiment/run ownership across SRX/ERX/DRX and SRR/ERR/DRR; no shared-sample/project guess | Integrated in resolver and accession consumers; real SRA/ENA paths plus labeled ERX/ERR/DRX/DRR regression evidence. |
 | Determinate preliminary errors corrected by linked official evidence before final selection | Integrated before selection; early returns removed; no injected-XML substitute for the real GSE268256 path. |
 | Science versus public records, file availability, environment, transfer and delivered completeness | Integrated source states and necessary selection/zero-approved explanations; no missing target removed from the denominator. |
-| Single GSM selection and approved exact-run set; known paired-end mate integrity | Existing exact-scope machinery retained; paired actual acquisition and final checks remain pending. |
-| Host runtime/cache capability | Minimum absent-cache repair passes host preflight and actual GSE148465 acquisition; immutable final verification remains pending. |
+| Single GSM selection and approved exact-run set; known paired-end mate integrity | Exact scope is retained; GSE186775 paired acquisition and full integrity checks pass with selected `[GSM5660823]`, approved/executable/completed `[SRR16612849]`, and missing `[]`. |
+| Host runtime/cache capability | The absent-cache repair and supported runtime/controller path pass the applicable contract, controller and recovery checks; current isolated verification preserves the runtime and protected-state evidence. |
 
 
 The full relevant pinned test assertions and input/supplementation functions
@@ -146,8 +161,11 @@ they do not expand acquisition formats or claim live archive downloads.
 
 ## Current source and repeatable verification
 
-The current integration source is `d68f78830fffade9f2571887edded41c39870b03` on
-`dev/v1.5.0-stage-a`. The scientific repair source
+The current integration source is `c186fdbd62394813e27ac35c8e5698a8b3c08c55` on
+`dev/v1.5.0-stage-a`; the completed evidence checkpoint is
+`5b125c47c840595d4e6203da8810a4faa9899f48`. The earlier integration source
+`d68f78830fffade9f2571887edded41c39870b03` and its predecessor commits are
+historical implementation checkpoints retained below. The scientific repair source
 `94d93cdaae07b390c6929ba55c083db22479301c` was fast-forwarded into this development
 branch after the older acquisition terminated. Commit `ca944e97` makes ENA
 scheme-less file locations explicit HTTPS in the existing upstream parser,
@@ -199,8 +217,8 @@ The historical engine filename/version does not identify a new release.
 
 | Case | Actual observation and current applicability |
 |---|---|
-| 186775 | All 34 qualify; ordinary subset GSM5660823 approves SRX12813867/SRR16612849, two paired files totaling 3,869,276,601 bytes. Metadata preflight passes. Actual acquisition/integrity closure pending. Scientific JSON unchanged by 94d93cd. |
-| 148465 | All four qualify, four approved single-end runs/four expected files, ordinary metadata preflight passes at 87ec178. Actual single-run diagnostic acquisition passes physical qualification; source mutation limits that older whole-command claim. The stable-source existing-target invocation refuses overwrite before discovery; this is not a reuse pass. |
+| 186775 | All 34 qualify; ordinary subset GSM5660823 approves SRX12813867/SRR16612849. The supported paired recovery completes both expected files (3,869,276,601 bytes total); exact selected/approved/executable/completed/missing sets are `[GSM5660823]`, `[SRR16612849]`, `[SRR16612849]`, `[SRR16612849]`, and `[]`. Product gzip and independent full-file integrity checks pass. |
+| 148465 | All four qualify. The current supported isolated whole-command run selects GSM4472052 and approves/executables SRR11523531; its bounded transfer retries exhaust with zero delivered files, completed `[]`, missing `[SRR11523531]`, and publication withheld. This immutable negative result closes the whole-command evidence gap; the older physical-only and existing-target observations remain historical. |
 | 256047 | 83 qualified and selected, no experiment/run chain and zero approved runs. Terminal explanation preserves eligibility and selected denominator. No public FASTQ claim. |
 | 212247 | 18 qualified and selected, 18 experiments but no approved public runs. Actual not-public/asymmetric source observations retained; no invented run or Nextflow/scientific failure. |
 | 37991 | All 80 expression-array members excluded; no selectable scope/acquisition. RAW attachments are not FASTQs. |
@@ -255,8 +273,9 @@ A fresh ordinary invocation from clean `ca944e97` uses
 the ordinary single-GSM choice and exact paired run scope remain unchanged.
 Metadata preflight passed; that invocation subsequently failed as detailed below.
 The ordinary resume at 7b5a2c0 ended with FAILURE/NONE after exhausting the
-existing three-attempt budget. The paired acquisition/integrity requirement
-remains unmet; the exact failure history is recorded below.
+existing three-attempt budget. **Historical checkpoint state:** the paired
+acquisition/integrity requirement was then unmet; the exact failure history is
+recorded below and is superseded by the later successful recovery.
 
 The earlier single-end 148465 diagnostic delivered only
 GSM4472052/SRX8094593/SRR11523531: 1,189,011,134 bytes, full MD5
@@ -349,26 +368,47 @@ retained; it is not relabeled as a pass.
 
 ## Closure state
 
+Stage A is complete for the authorized scope at current implementation source
+`c186fdbd62394813e27ac35c8e5698a8b3c08c55`, with evidence checkpoint
+`5b125c47c840595d4e6203da8810a4faa9899f48`. The supported GSE186775 paired
+occurrence completed its exact selected/approved/executable/completed/missing
+sets and passed product gzip plus independent full-file integrity checks. The
+supported isolated GSE148465 whole-command run produced the immutable negative
+result selected `[GSM4472052]`, approved/executable `[SRR11523531]`, completed
+`[]`, missing `[SRR11523531]`, with its retry exhaustion and withheld
+publication preserved. Applicable contract, controller and recovery tests pass.
+No Stage B–D work, merge, tag or release was performed.
+
+### Historical checkpoint closure (superseded current conclusion)
+
+The following paragraphs retain the earlier checkpoint state and failure
+history. They are historical evidence, not the current Stage A conclusion.
+
 Scientific integration, the affected repeatable checks, and the actual metadata
-paths have the evidence described above. Stage A remains incomplete: required
-paired acquisition/integrity has failed under the current transfer conditions.
-The prior single-end physical result does not substitute for an immutable final
-whole-command success or close the paired requirement. Repeating the same
-exhausted occurrence, increasing its retry budget, hand-seeding partial files,
-or weakening integrity is not a verified recovery.
+paths had the evidence described above. **Historical checkpoint state:** Stage A
+was incomplete because required paired acquisition/integrity had failed under
+the then-current transfer conditions. The prior single-end physical result did
+not substitute for an immutable final whole-command success or close the paired
+requirement. Repeating the same exhausted occurrence, increasing its retry
+budget, hand-seeding partial files, or weakening integrity was not a verified
+recovery.
 
 Checkpoint `ef428f7b5a54594703ec2b1db24307020b4ace70` was explicitly approved,
 pushed to `wzhoulab/SOP-GEO-002` on `dev/v1.5.0-stage-a`, and verified by remote
 SHA read-back. The same local/remote identity and clean working tree were
-reconfirmed when the user authorized continuation. That checkpoint records
-incomplete acquisition; push completion is not Stage A completion. No PR,
-merge, tag or release was performed.
+reconfirmed when the user authorized continuation. That checkpoint historically
+recorded incomplete acquisition; push completion was not Stage A completion at
+that point. No PR, merge, tag or release was performed.
 Stages B–D, support expansion and scientific acceptance remain outside this
 checkpoint. The affected acquisition limitation is preserved without reopening
 the accepted surveys or reversing scientifically qualified members.
 
 
-## Resumed transfer diagnosis and fresh verification
+## Historical resumed-transfer diagnosis and fresh-verification record
+
+This section retains the pre-c186fdb diagnosis, bounded-transfer observations,
+and verification plan. Its incomplete conclusions are historical and are
+superseded by the current verification and closure below.
 
 The exhausted occurrence is preserved unchanged. Its HTTPS attempts ended with
 wget network exit 4 and incomplete R1 files, while wget stderr/stdout were empty.
@@ -393,7 +433,7 @@ inventory/provenance is updated. Fresh whole-command PE and SE verification will
 use separate new output locations and immutable committed source. The exhausted
 occurrence and prior GSE148465 result will not be overwritten or resumed.
 
-### Isolated 759e2b0 occurrences and header classification repair
+### Historical isolated 759e2b0 occurrences and header classification repair
 
 Checkpoint `759e2b00209f991fdcc3f307b0705b3260b63f00` was pushed to the
 same authorized development branch and verified by remote SHA read-back. Both
@@ -423,8 +463,9 @@ console/task logs, and `header_repair_tests.json` with its command logs and
 `header_repair_actual_log_classification.json`. Each new occurrence used one
 controller attempt; its existing history and bounded allowance remain intact.
 The earlier ca944e9 occurrence remains exhausted and is not being resumed.
-Required paired delivery and immutable whole-command GSE148465 verification
-remain open. Further verification must use supported entry routes without
+**Historical checkpoint state:** required paired delivery and immutable
+whole-command GSE148465 verification remained open. Further verification had to
+use supported entry routes without
 seeding files, resetting counters or weakening integrity.
 
 The preceding closure language records the state of the retained historical
@@ -440,7 +481,13 @@ error. The existing retry budget, continuation, source URLs, expected hashes,
 gzip checks and publication gates were unchanged. Contract, controller,
 recovery, MIME-header regression and retained-log checks pass. The checkpoint
 was pushed to `dev/v1.5.0-stage-a`; its remote SHA had already been verified as
-the same c186fdb identity before this run.
+the same c186fdb identity before this run. The evidence checkpoint for this
+completed report state is
+`5b125c47c840595d4e6203da8810a4faa9899f48`.
+
+The applicable direct checks were passing: `python3
+tests/test_v03_delivery_contract.py`, `python3 tests/test_delivery_controller.py`,
+and `python3 tests/test_v06_recovery.py`.
 
 The new ordinary single-end GSE148465 invocation used the fresh isolated root
 `GEO002_StageA_Verification_c186fdb_20260918/single/` and unchanged c186fdb
