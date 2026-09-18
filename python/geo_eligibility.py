@@ -393,6 +393,10 @@ def resolved_workflow_branch(row, fields):
     protocols = field_values(fields, 'extract_protocol_ch1', 'library_construction_protocol', 'experimental_protocol')
     all_text = ' '.join(v for _, _, v in protocols)
     current = current_observation_method(fields)
+    if not current and re.search(r"Library Preparation for Bulk RNA[- ]?seq", row[2], re.I) and re.search(r"Library Preparation for Single[- ]cell RNA[- ]?seq", row[2], re.I):
+        # Explicit alternative library methods without a current method tag
+        # are unassigned evidence, not opposing same-library declarations.
+        return []
     if len(current) != 1:
         return None
     chosen = next(iter(current))

@@ -382,3 +382,16 @@ used by the running ordinary acquisition stays immutable. It will be incorporate
 on `dev/v1.5.0-stage-a` after the live invocations finish. Final committed checks,
 actual corrected method evidence and unaffected-evidence applicability remain due;
 this record does not represent this repair as final actual-entry acceptance.
+
+The actual 281286 command at `87ec178` completed official supplementation for
+all 787 members, including ENA experiment XML for the 24 unresolved members.
+It retained 763 exclusions and 24 reviews, with no approved acquisition. Further
+axis inspection showed those 24 observation conflicts came from the explicitly
+alternative, unassigned SmartSeq2/10x/bulk protocol list. They are not proven
+same-library contradictions. The existing method-owner function now withholds
+an explicit mixed preparation list when no current method is assigned. The
+24 retain unknown observation and task; their sorted-cell count does not invent
+a library workflow. All 761 sorting-one-cell and two named 10x members retain
+their cell exclusions. The original-member regression now asserts the unknown
+observation independently, and the genuine 306885 conflict guard remains required.
+Final source-bound actual verification of this additional repair remains due.

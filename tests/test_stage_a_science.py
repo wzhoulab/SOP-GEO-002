@@ -120,6 +120,7 @@ for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
             assessment, classification = assess_current_library(gsm, sources)
             self.assertEqual(assessment['eligibility_state'], 'REVIEW_REQUIRED')
             self.assertEqual(classification['task']['state'], 'unknown')
+            self.assertEqual(classification['observation']['state'], 'unknown')
         for gsm in ['GSM8617779', 'GSM8617780']:
             self.assertEqual(self.evaluate('GSE281286', gsm)[1]['observation']['state'], 'cell_resolved')
             self.assertEqual(self.evaluate('GSE281286', gsm)[0]['eligibility_state'], 'NOT_ELIGIBLE')
