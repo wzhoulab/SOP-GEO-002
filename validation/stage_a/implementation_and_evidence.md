@@ -392,3 +392,37 @@ expected identities and integrity gates remain unchanged; the controlled vendor
 inventory/provenance is updated. Fresh whole-command PE and SE verification will
 use separate new output locations and immutable committed source. The exhausted
 occurrence and prior GSE148465 result will not be overwritten or resumed.
+
+### Isolated 759e2b0 occurrences and header classification repair
+
+Checkpoint `759e2b00209f991fdcc3f307b0705b3260b63f00` was pushed to the
+same authorized development branch and verified by remote SHA read-back. Both
+fresh ordinary R invocations ran with all tracked source bytes unchanged;
+all 94 protected installed Formal files also remained unchanged.
+
+The paired command exited 1 at 14:50 UTC with wget exit 4 and an incomplete
+175,558,931-byte R1. The single-end command exited 1 at 15:10 UTC with wget
+exit 4 and an incomplete 563,354,374-byte file. Both report FAILURE/NONE,
+zero delivered files and no publication. Headers show HTTP 200 followed by
+HTTP 206 resumptions with matching object sizes and ranges. They demonstrate
+interrupted transfers and accepted continuation, not completed acquisition or
+a proven upstream outage. The cause of connection termination remains unresolved.
+
+The new response evidence exposed a directly related classifier defect:
+`Content-Type: application/x-gzip` matched the broad permanent `gzip` token,
+preventing controller retry despite the explicit wget network exit 4. The
+repair excludes MIME Content-Type header lines from diagnostic classification;
+actual gzip errors, checksum failures and HTTP 403/404 remain non-retryable.
+The delivery-contract, controller and recovery checks pass, including the
+header regression and actual retained-log classification as transient. Original
+failure records remain unchanged; this does not retroactively make them passes.
+
+Evidence is retained under `GEO002_StageA_Verification_759e2b0_20260918/`:
+`both_terminal_failures.json`, `paired_attempt1_failure.json`, the original
+console/task logs, and `header_repair_tests.json` with its command logs and
+`header_repair_actual_log_classification.json`. Each new occurrence used one
+controller attempt; its existing history and bounded allowance remain intact.
+The earlier ca944e9 occurrence remains exhausted and is not being resumed.
+Required paired delivery and immutable whole-command GSE148465 verification
+remain open. Further verification must use supported entry routes without
+seeding files, resetting counters or weakening integrity.

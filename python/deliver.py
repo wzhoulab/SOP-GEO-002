@@ -781,6 +781,9 @@ def classify_acquisition_failure(result):
     paths = [result.get("stderr_path"), result.get("stdout_path"), result.get("nextflow_log")]
     text = "\n".join(pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
                          for path in paths if path and pathlib.Path(path).is_file()).lower()
+    # A MIME response header describes the object, not a gzip integrity error.
+    # Keep actual diagnostics intact so permanent failures still take precedence.
+    text = re.sub(r"(?m)^\s*content-type\s*:[^\r\n]*$", "", text)
     permanent = ("not found", "restricted", "withdrawn", "checksum mismatch",
                  "gzip", "identity", "unsupported", "disk")
     transient = ("timeout", "timed out", "connection reset", "connection refused", "temporary",
