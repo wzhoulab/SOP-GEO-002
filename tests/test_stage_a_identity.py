@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 import urllib.parse
+import xml.etree.ElementTree as ET
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -127,6 +128,9 @@ class ExactLinkTests(unittest.TestCase):
                 return json.dumps({'esearchresult': {'count': '1', 'retstart': '0', 'retmax': '1', 'idlist': ['22']}}).encode(), 200
             if 'efetch.fcgi' in url:
                 return package('ERX2', 'ERR2', 'GSM2'), 200
+            if url.startswith(resolver.ENA_XML_BASE):
+                experiment = ET.fromstring(package()).find('.//EXPERIMENT')
+                return b'<EXPERIMENT_SET>' + ET.tostring(experiment) + b'</EXPERIMENT_SET>', 200
             experiment = query['accession'][0]
             run = 'ERR1' if experiment == 'ERX1' else 'ERR2'
             return ('run_accession\texperiment_accession\tlibrary_strategy\tlibrary_source\tinstrument_model\tlibrary_layout\n'
@@ -164,6 +168,9 @@ class ExactLinkTests(unittest.TestCase):
                                 for row in evidence))
             self.assertFalse(any(row['source_system'] == 'NCBI_SRA' and row['query_accession'] == 'GSM1'
                                  and row['observation_kind'] == 'ABSENT' for row in evidence))
+            self.assertTrue(any(row['source_system'] == 'ENA' and row['field_name'] == 'library_prep'
+                                and row['raw_response_path'] == 'source/ena/ERX1.experiment.xml'
+                                and 'Poly(A)' in row['raw_value'] for row in evidence))
 
     def test_search_api_error_is_not_a_zero_count(self):
         data = json.dumps({'error': 'diagnostic upstream error'}).encode()
@@ -195,6 +202,27 @@ class ExactLinkTests(unittest.TestCase):
         self.assertIn('single cell', facts['title'])
         self.assertEqual(facts['description'], 'Single cell RNA-seq (10X Genomics)')
         self.assertEqual([row[:2] for row in runs], [('SRX24646573', 'SRR29122718')])
+
+    def test_official_ena_detail_is_matched_and_materialized(self):
+        data = (ROOT / 'tests/fixtures/stage_a/SRX24646573.ena.experiment.xml').read_bytes()
+        self.assertEqual(resolver.sha256_bytes(data), '6502399992d7e2d307dd91fac957fbd49eb60151a1cd38b24c1120f53a15d1cf')
+        facts = resolver.parse_ena_experiment_xml(data, 'SRX24646573')
+        self.assertEqual(len(facts), 1)
+        self.assertEqual(facts[0]['library_source'], 'TRANSCRIPTOMIC SINGLE CELL')
+        self.assertEqual(facts[0]['description'], 'Single cell RNA-seq (10X Genomics)')
+        self.assertEqual(facts[0]['instrument_model'], 'Illumina NovaSeq 6000')
+        self.assertEqual(facts[0]['asserted_gsm_parents'], [])
+        with self.assertRaises(resolver.MetadataRecordError):
+            resolver.parse_ena_experiment_xml(data, 'SRX1')
+        with self.assertRaises(resolver.MetadataRecordError):
+            resolver.parse_ena_experiment_xml(b'<html>diagnostic bad response</html>', 'SRX1')
+        self.assertEqual(resolver.parse_ena_experiment_xml(b'<EXPERIMENT_SET/>', 'SRX1'), [])
+
+    def test_ena_detail_records_keep_their_original_position_and_parent_claim(self):
+        data = b'<EXPERIMENT_SET><EXPERIMENT accession="ERX2"/><EXPERIMENT accession="ERX1" alias="GSM2"/></EXPERIMENT_SET>'
+        fact = resolver.parse_ena_experiment_xml(data, 'ERX1')[0]
+        self.assertEqual(fact['provenance']['record_index'], 2)
+        self.assertEqual(fact['asserted_gsm_parents'], ['GSM2'])
 
 
 if __name__ == "__main__":

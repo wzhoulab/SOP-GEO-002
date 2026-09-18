@@ -1,0 +1,166 @@
+"""Original-metadata scientific regressions; altered inputs are diagnostics.
+
+Source bodies come from the verified focused audit archive. Tests exercise the
+product R parser and the product Python scientific/source functions; they do
+not import survey code or claim command/acquisition acceptance.
+"""
+import csv
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from copy import deepcopy
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'python'))
+from geo_eligibility import assess_current_library, classify_object
+from resolve_identity import geo_scientific_sources, parse_ena_experiment_xml, read_tsv
+from identity_core import reconcile_identity
+
+FIXTURES = ROOT / 'tests/fixtures/stage_a/member_scope'
+
+
+class OriginalMemberScience(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = tempfile.TemporaryDirectory()
+        cls.out = pathlib.Path(cls.temporary.name)
+        # Use the actual GEO-002 parser for all member input fields.
+        code = '''source('R/eligibility.R'); source('R/geo_discovery.R')
+args <- commandArgs(trailingOnly=TRUE)
+for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
+ gse <- sub('_family.soft.gz$', '', basename(path))
+ parsed <- parse_soft(read_soft_lines(path),gse)
+ write_tsv(parsed$evidence,file.path(args[2],paste0(gse,'.evidence.tsv')))
+ if (gse == 'GSE268256') {
+   parsed$evidence_path <- path
+   write_tsv(make_sample_metadata(parsed$evidence,gse,parsed$roster,'',parsed),file.path(args[2],'GSE268256.metadata.tsv'))
+ }
+}
+'''
+        subprocess.run(['Rscript', '-e', code, str(FIXTURES), str(cls.out)], cwd=ROOT, check=True, capture_output=True, text=True)
+        cls.sources = {}
+        for path in FIXTURES.glob('*_family.soft.gz'):
+            gse = path.name.split('_')[0]
+            cls.sources[gse] = geo_scientific_sources(path, read_tsv(cls.out / (gse + '.evidence.tsv')), str(path))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temporary.cleanup()
+
+    def evaluate(self, gse, gsm):
+        return assess_current_library(gsm, self.sources[gse][gsm])
+
+    def test_mixed_methods_keep_bulk_and_exclude_cell(self):
+        for gse, expected in [('GSE174367', (191, 39)), ('GSE244849', (4, 3)),
+                              ('GSE199157', (12, 2)), ('GSE268256', (16, 1)), ('GSE304998', (24, 47))]:
+            with self.subTest(gse=gse):
+                counts = Counter(self.evaluate(gse, gsm)[0]['eligibility_state'] for gsm in self.sources[gse])
+                self.assertEqual((counts['ELIGIBLE'], counts['NOT_ELIGIBLE']), expected)
+                self.assertEqual(counts['REVIEW_REQUIRED'], 0)
+        r_metadata = read_tsv(self.out / 'GSE268256.metadata.tsv')
+        self.assertEqual(Counter(row['eligibility_state'] for row in r_metadata), {'ELIGIBLE': 16, 'NOT_ELIGIBLE': 1})
+
+    def test_sorting_one_cell_does_not_borrow_bulk(self):
+        current = self.sources['GSE281286']
+        singles = [(gsm, sources) for gsm, sources in current.items()
+                   if 'number of_cells_sorted: 1' in sources[0][2].get('characteristics_ch1', [])]
+        self.assertEqual(len(singles), 761)
+        for gsm, sources in singles:
+            assessment, classification = assess_current_library(gsm, sources)
+            self.assertEqual(assessment['eligibility_state'], 'NOT_ELIGIBLE')
+            self.assertEqual(classification['observation']['state'], 'cell_resolved')
+            self.assertFalse(any('bulk' in evidence['value'].lower() for evidence in classification['observation']['evidence']))
+        populations = [(gsm, sources) for gsm, sources in current.items()
+                       if any(value.startswith('number of_cells_sorted: ') and float(value.split(':')[1]) > 1
+                              for value in sources[0][2].get('characteristics_ch1', []))]
+        self.assertEqual(len(populations), 24)
+        for gsm, sources in populations:
+            # Their own counts prove a different input; the shared methods do
+            # not independently assign a current conventional workflow.
+            assessment, classification = assess_current_library(gsm, sources)
+            self.assertEqual(assessment['eligibility_state'], 'REVIEW_REQUIRED')
+            self.assertEqual(classification['task']['state'], 'unknown')
+        for gsm in ['GSM8617779', 'GSM8617780']:
+            self.assertEqual(self.evaluate('GSE281286', gsm)[1]['observation']['state'], 'cell_resolved')
+            self.assertEqual(self.evaluate('GSE281286', gsm)[0]['eligibility_state'], 'NOT_ELIGIBLE')
+        # Other roles require their own process; this test does not promote them.
+        self.assertEqual(self.evaluate('GSE224704', next(iter(self.sources['GSE224704'])))[0]['eligibility_state'], 'ELIGIBLE')
+
+    def test_generic_title_and_mirror_do_not_delete_bulk_method(self):
+        sources = deepcopy(self.sources['GSE199157']['GSM5965476'])
+        _, baseline = assess_current_library('GSM5965476', sources)
+        sources[0][2]['title'].append('GSM5965476: iko-c-m1; Mus musculus; RNA-Seq')
+        _, changed = assess_current_library('GSM5965476', sources + sources)
+        self.assertEqual(changed['observation']['state'], 'bulk')
+        original_clauses = {e['value'] for e in baseline['observation']['evidence'] if e['field'] == 'extract_protocol_ch1'}
+        self.assertTrue(original_clauses)
+        self.assertTrue(original_clauses.issubset({e['value'] for e in changed['observation']['evidence']}))
+        self.assertFalse(any(e['source'] == 'UNATTRIBUTED_IMPLEMENTATION_ERROR'
+                             for axis in ['observation', 'task', 'technology'] for e in changed[axis]['evidence']))
+
+    def test_exact_opposing_experiment_still_conflicts(self):
+        data = (FIXTURES / 'ena_representatives.xml').read_bytes()
+        fact = parse_ena_experiment_xml(data, 'SRX30239947')[0]
+        sources = self.sources['GSE306885']['GSM9211286'] + [('ENA', 'ena_representatives.xml', fact)]
+        assessment, classification = assess_current_library('GSM9211286', sources)
+        self.assertEqual(classification['observation']['state'], 'conflict')
+        self.assertEqual(assessment['eligibility_state'], 'REVIEW_REQUIRED')
+
+    def test_capture_input_cell_and_unassigned_neighbors(self):
+        counts = Counter(self.evaluate('GSE279471', gsm)[0]['eligibility_state'] for gsm in self.sources['GSE279471'])
+        self.assertEqual(counts, {'ELIGIBLE': 6, 'NOT_ELIGIBLE': 12})
+        self.assertTrue(any(self.evaluate('GSE239892', gsm)[0]['eligibility_state'] == 'REVIEW_REQUIRED' for gsm in self.sources['GSE239892']))
+        for gse in ['GSE181437','GSE190646','GSE250483']:
+            self.assertFalse(any(self.evaluate(gse, gsm)[0]['eligibility_state'] == 'ELIGIBLE' for gsm in self.sources[gse]))
+
+    def test_precise_cell_facts_correct_a_determinate_preliminary_result(self):
+        gsm='GSM8288773'
+        fact=parse_ena_experiment_xml((ROOT/'tests/fixtures/stage_a/SRX24646573.ena.experiment.xml').read_bytes(),'SRX24646573')[0]
+        # Deliberately wrong preliminary label is a diagnostic of call order.
+        result=reconcile_identity('GSE268256',[{'gsm':gsm,'eligibility':'ELIGIBLE','geo_srx':['SRX24646573'],
+                                   'scientific_sources':self.sources['GSE268256'][gsm]}],
+                                  {'SRX24646573':{'ena_srr':['SRR29122718'],'technical_facts':[fact]}}, [],'NONE')
+        self.assertEqual(result['gsm_results'][gsm]['eligibility'],'NOT_ELIGIBLE')
+        self.assertEqual(result['approved_srrs'],[])
+        self.assertEqual(result['srx_results']['SRX24646573']['scientific_classification']['observation']['state'],'cell_resolved')
+
+    def test_specific_current_read_conflict_and_sibling_scope(self):
+        # Synthetic method variations test ownership, not an official dataset.
+        fields = {'title': ['Bulk RNA-seq'], 'source_name_ch1': ['cultured cells'],
+                  'extract_protocol_ch1': ['Total RNA was extracted from cell pellets. '
+                      'Poly(A) RNA was selected and reverse transcribed into cDNA libraries. '
+                      'Libraries were sequenced on NovaSeq.'],
+                  'library_strategy': ['RNA-Seq'], 'instrument_model': ['Illumina NovaSeq 6000']}
+        def evaluate(extra):
+            varied = deepcopy(fields)
+            varied['extract_protocol_ch1'].append(extra)
+            return assess_current_library('DIAGNOSTIC', [('GEO', 'synthetic diagnostic', varied)])
+        self.assertEqual(evaluate('Illumina cleanup reagents were used.')[0]['eligibility_state'], 'ELIGIBLE')
+        assessment, classification = evaluate('This library was sequenced on MinION.')
+        self.assertEqual(classification['technology']['state'], 'conflict')
+        self.assertEqual(assessment['eligibility_state'], 'REVIEW_REQUIRED')
+        assessment, classification = evaluate('For scRNA-seq, libraries were sequenced on MinION. '
+                                             'For bulk RNA-seq, libraries were sequenced on NovaSeq.')
+        self.assertEqual(classification['technology']['state'], 'short')
+        self.assertEqual(assessment['eligibility_state'], 'ELIGIBLE')
+
+    def test_r_python_transport_retains_quoted_original_fields(self):
+        raw = 'RNA was extracted from cell pellets using the "total RNA" kit.'
+        code = '''source('R/eligibility.R'); source('R/geo_discovery.R')
+args <- commandArgs(trailingOnly=TRUE)
+write_tsv(data.frame(field_name='extract_protocol_ch1',value=args[2]),args[1])
+'''
+        path = self.out / 'quoted-diagnostic.tsv'
+        subprocess.run(['Rscript', '-e', code, str(path), raw], cwd=ROOT, check=True, capture_output=True)
+        self.assertEqual(read_tsv(path)[0]['value'], raw)
+        # Scientific JSON is a current consumer of the same TSV transport.
+        for row in read_tsv(self.out / 'GSE268256.metadata.tsv'):
+            self.assertEqual(json.loads(row['supporting_evidence'])['object_id'], row['gsm_accession'])
+
+
+if __name__ == '__main__':
+    unittest.main()

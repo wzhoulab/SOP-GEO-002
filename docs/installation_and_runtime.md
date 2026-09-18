@@ -149,3 +149,25 @@ Stage 2 validation report. MD5 has no numeric lower bound, but the actual
 `md5sum -c` capability is required. R package requirements remain in
 `config/r_dependencies.tsv`; they are not duplicated in the top-level
 checklist.
+
+## Isolated Stage A source verification
+
+The existing R engine source route honors `SOP_GEO_002_ROOT` for modules. It now
+also honors the existing Python `SOP_GEO_002_FORMAL_ROOT` output setting, so the
+R invocation and downstream delivery consumers use the same absolute output
+root. A relative path or existing file is rejected. Verification runs from the
+real canonical home directory with an isolated output root; it does not change
+HOME, install a development release, or modify the active Formal manifest.
+The installed `bin/SOP-GEO-002` continues to use its manifest-selected release.
+
+```bash
+cd ~
+SOP_GEO_002_ROOT=/absolute/path/to/SOP-GEO-002 \
+SOP_GEO_002_FORMAL_ROOT=/absolute/path/to/isolated-validation-output \
+Rscript /absolute/path/to/SOP-GEO-002/SOP_GEO_002_v1.2.0.R GSE268256
+```
+
+The historical engine filename identifies its baseline, not a released v1.5.0
+product. Source verification still follows the ordinary discovery, identity,
+selection, acquisition authorization and integrity path. Component or cancelled
+runs do not establish complete acquisition.

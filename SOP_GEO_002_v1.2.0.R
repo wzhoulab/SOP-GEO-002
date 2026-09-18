@@ -50,7 +50,11 @@ check_home_directory <- function(current_directory = getwd(), home_directory = p
 }
 
 product_parent <- function(home_directory = path.expand("~")) {
-  normalizePath(file.path(home_directory, "Lab_Project", "Public_GEO_RNAseq_FASTQ"), winslash = "/", mustWork = FALSE)
+  configured <- Sys.getenv("SOP_GEO_002_FORMAL_ROOT", unset = "")
+  path <- if (nzchar(configured)) configured else file.path(home_directory, "Lab_Project", "Public_GEO_RNAseq_FASTQ")
+  if (!grepl("^/", path)) stop("Product output root must be an absolute path", call. = FALSE)
+  if (file.exists(path) && !dir.exists(path)) stop("Product output root is not a directory", call. = FALSE)
+  normalizePath(path, winslash = "/", mustWork = FALSE)
 }
 
 new_invocation_paths <- function(parent, gse) {

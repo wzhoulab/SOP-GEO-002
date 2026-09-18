@@ -54,12 +54,26 @@ final code. Accepted survey membership and counts are not being recomputed.
    validate, push the exact branch, read its remote SHA and checkpoint the result.
 
 The transfer document `GEO002_Short_Read_Survey_Transfer_20260917.md` was supplied
-at the development root and read in full. The required conversation-review PDF,
-Stage A inheritance addendum and focused member-scope audit were not present at
-the time of this record; their locations have been requested. Scientific
-integration awaits these authorities. This does not prevent independent roster,
-identity, environment repairs or review of official originals.
+at the development root and read in full. The conversation-review PDF (all 24
+pages) and complete Stage A inheritance addendum were subsequently supplied and
+read. Their identities are recorded below. The user subsequently supplied
+`GEO002_Member_Scope_Focused_Audit_20260917.zip`: all 80 members pass ZIP CRC,
+and all 79 listed files pass SHA-256 verification from the archive root.
+The complete report and its diagnostic/supplementation/neighbor records were
+read. Extraction is under `/tmp/geo002-member-scope-audit/`; the archive identity
+is `ad7bbe66c9fdd4c67dc65bee5ea20ccaa4ddd5f0a2f6a2d3952cbbd98976c6dd`
+(554,473 bytes). An earlier request incorrectly expanded the filename. The newly
+supplied `GEO002_GEO003_Stage2_Web_Review_and_Focused_Repair_20260917.md` concerns
+the earlier `23bf1c4` checkpoint and its capture-process repairs; it does not
+replace the later member-scope audit. The required latest decision documents
+are now available; scientific integration can proceed.
 Transfer SHA-256: `fb05a63be356f09c834823be9ad2c3392f91344a7f67cd3946239eef8a2a4674`.
+Conversation PDF SHA-256:
+`7cb60b116285d195ee07141294a9337681416b36dbb0efc753abc32eb1a3d3b2`.
+Inheritance addendum SHA-256:
+`9b9a96af57601f559a8c576d9fb1365423b795dc74edf828602b3204e4398b15`.
+Earlier web review SHA-256:
+`f42fc1d4ff9fe4c134749ca58f1a32f4f0134b92168f1dbfb2d3ec06bdbbbbe9`.
 
 The large Stage 0/1 source archives and Stage 2 `final_records` are also absent
 from this WSL copy. Git code and small review reports are not substitutes for
@@ -73,32 +87,36 @@ already accepted survey status. Current original checks are separately identifie
 ## Scientific inheritance mapping
 
 These categories describe integration responsibilities, not acceptance labels.
-Production's existing R assessment and Python technical scope remain incomplete
-until replaced together. No survey directory may become a runtime dependency.
+The R heuristic classifier and Python enum-based scope classifier have been
+replaced together by the locally owned `python/geo_eligibility.py`. Discovery
+batches retained member fields through it; identity resolution adds only
+precisely linked archive facts and re-evaluates before selection. No survey
+directory is a runtime dependency. Scientific implementation is present;
+coverage and actual-command verification remain in progress.
 
 | Inherited behavior | Current disposition and affected consumer |
 |---|---|
-| Independent observation, conventional task and current read technology; positive proof for all three | Needs integration: replace the old R four-dimensional heuristics and Python enum/brand scope together. |
-| Current assay/role before common, sibling or unassigned method interpretation; named, conditional, numerical and platform branches | Needs integration: preserve real fields and consume the full source-scoping functions, rather than regex tables alone. |
-| Population extraction or population-to-RNA/library provenance; names/total RNA alone insufficient | Needs integration: retain process fragments, continuous chains and decisive-source deletion diagnostics. |
-| Actual cell/nucleus/oocyte/barcode/GEM, pseudobulk and spatial identity; suspension, FACS, low input, UMI or a reagent alone insufficient | Needs integration and repair: joint headers, local modifiers, sorting counts and current single-cell source declarations. |
-| Cross-field current-library construction; no joining unrelated libraries, validation, sample background or unassigned modules | Needs integration and repair: representation and generic-title stability without discarding relevant methods. |
-| Ordinary poly(A), rRNA depletion/RNase H, adapter/barcode/AMPure/qPCR and extraction kits containing miRNA | Needs integration and repair: process meaning, including GSE186775; absence of false exclusion is not positive proof. |
-| End tags, small/ribosome/nascent RNA, finite panels, RACE/gene/viral/CAR/HLA amplification, receptor libraries and probe assays | Needs integration: actual upstream measurement survives generic RNA enums or ordinary downstream library steps. |
-| Protein/antibody/RBP, nucleic-acid probe, affinity/proximity and chemical/enzymatic/structure/synthetic measurements | Needs integration: current recovery mechanism/role, including IgG and negative capture controls. |
-| Input and no-antibody roles | Needs integration: own unselected upstream process and conventional library required; unknown Input is not automatically target. |
-| GEX/VDJ/ADT/HTO roles, RNA-and-ADT combined objects; research-gene and sorting/resource acronyms | Needs integration: current library identity; neighboring words cannot substitute for measurement. |
-| Artificial cDNA circularization/nanoballs versus native RNase R/circRNA enrichment | Needs integration: preserve upstream molecular selection independently of construction. |
-| Current instrument/read facts, new/old recognized instruments, arrays/imaging and reagent vendors | Needs integration and repair: short recognition does not expand direct-archive acquisition support. |
+| Independent observation, conventional task and current read technology; positive proof for all three | Implemented from the pinned semantics; affected real-path checks remain: replace the old R four-dimensional heuristics and Python enum/brand scope together. |
+| Current assay/role before common, sibling or unassigned method interpretation; named, conditional, numerical and platform branches | Implemented from the pinned semantics; affected real-path checks remain: preserve real fields and consume the full source-scoping functions, rather than regex tables alone. |
+| Population extraction or population-to-RNA/library provenance; names/total RNA alone insufficient | Implemented from the pinned semantics; affected real-path checks remain: retain process fragments, continuous chains and decisive-source deletion diagnostics. |
+| Actual cell/nucleus/oocyte/barcode/GEM, pseudobulk and spatial identity; suspension, FACS, low input, UMI or a reagent alone insufficient | Implemented with current-method/scoping repairs; actual-entry checks remain: joint headers, local modifiers, sorting counts and current single-cell source declarations. |
+| Cross-field current-library construction; no joining unrelated libraries, validation, sample background or unassigned modules | Implemented with current-method/scoping repairs; actual-entry checks remain: representation and generic-title stability without discarding relevant methods. |
+| Ordinary poly(A), rRNA depletion/RNase H, adapter/barcode/AMPure/qPCR and extraction kits containing miRNA | Implemented with current-method/scoping repairs; actual-entry checks remain: process meaning, including GSE186775; absence of false exclusion is not positive proof. |
+| End tags, small/ribosome/nascent RNA, finite panels, RACE/gene/viral/CAR/HLA amplification, receptor libraries and probe assays | Implemented from the pinned semantics; affected real-path checks remain: actual upstream measurement survives generic RNA enums or ordinary downstream library steps. |
+| Protein/antibody/RBP, nucleic-acid probe, affinity/proximity and chemical/enzymatic/structure/synthetic measurements | Implemented from the pinned semantics; affected real-path checks remain: current recovery mechanism/role, including IgG and negative capture controls. |
+| Input and no-antibody roles | Implemented from the pinned semantics; affected real-path checks remain: own unselected upstream process and conventional library required; unknown Input is not automatically target. |
+| GEX/VDJ/ADT/HTO roles, RNA-and-ADT combined objects; research-gene and sorting/resource acronyms | Implemented from the pinned semantics; affected real-path checks remain: current library identity; neighboring words cannot substitute for measurement. |
+| Artificial cDNA circularization/nanoballs versus native RNase R/circRNA enrichment | Implemented from the pinned semantics; affected real-path checks remain: preserve upstream molecular selection independently of construction. |
+| Current instrument/read facts, new/old recognized instruments, arrays/imaging and reagent vendors | Implemented with current-method/scoping repairs; actual-entry checks remain: short recognition does not expand direct-archive acquisition support. |
 | ONT/PacBio/direct RNA/tRNA/rRNA-adapter and unresolved long-family cases | Cross-technology guard only: retain exclusions and adjacent task/unit protection; no long-read acquisition or conversion. |
-| Genuine opposing same-object evidence, missing method and external ENCODE links | Needs integration: retain review/conflict and GSE306885 guard; no defaults or external scientific oracle. |
-| Duplicate/mirrored evidence | Needs integration: retain all origins without independent voting or title-induced branch reassignment. |
-| Original complete roster, missing blocks, numbered attachments, duplicates and explicit zero own members | Needs repair, partly implemented in `R/geo_discovery.R`; live original check of GSE328870 described below. |
-| Exact GEO/experiment/run ownership across SRX/ERX/DRX and SRR/ERR/DRR; no shared-sample/project guess | Needs repair, partly implemented in the resolver and accession consumers; broader scientific and Phase II checks remain. |
-| Determinate preliminary errors corrected by linked official evidence before final selection | Needs integration and repair: remove `_final_gsm_state` early returns; no injected-XML substitute for the real GSE268256 path. |
+| Genuine opposing same-object evidence, missing method and external ENCODE links | Implemented from the pinned semantics; affected real-path checks remain: retain review/conflict and GSE306885 guard; no defaults or external scientific oracle. |
+| Duplicate/mirrored evidence | Implemented from the pinned semantics; affected real-path checks remain: retain all origins without independent voting or title-induced branch reassignment. |
+| Original complete roster, missing blocks, numbered attachments, duplicates and explicit zero own members | Implemented in `R/geo_discovery.R`; live original check of GSE328870 described below. |
+| Exact GEO/experiment/run ownership across SRX/ERX/DRX and SRR/ERR/DRR; no shared-sample/project guess | Implemented in the resolver and accession consumers; final actual-path checks remain. |
+| Determinate preliminary errors corrected by linked official evidence before final selection | Implemented with current-method/scoping repairs; early returns removed; actual-entry checks remain; no injected-XML substitute for the real GSE268256 path. |
 | Science versus public records, file availability, environment, transfer and delivered completeness | Already separate record responsibilities, but needs repair/integration of explanations and source statuses; no missing target removed from the denominator. |
 | Single GSM selection and approved exact-run set; known paired-end mate integrity | Already supported machinery: preserve and verify affected callers through actual acquisition. |
-| Host runtime/cache capability | Needs repair, implemented minimum absent-cache fix; actual GSE148465/acquisition verification remains. |
+| Host runtime/cache capability | Implemented minimum absent-cache fix; actual GSE148465/acquisition verification remains. |
 
 Complete case navigation and still-valid neighboring mechanisms remain in issue
 #11 Appendices A–B and the transfer document. Reviewed assertions include the
@@ -146,6 +164,15 @@ the required live product-path scientific exclusion, which remains outstanding.
 Restricted/withdrawn observations also remain distinct from absence. A focused
 actual resolver-function diagnostic confirms that qualified GEO/ENA positives
 and an unaffected member survive another member's malformed search response.
+The resolver now also retrieves precisely linked ENA experiment XML when NCBI
+detail is missing and materializes the matched library into the existing facts
+and evidence before selection. The shared experiment parser retains original
+record positions and opposing explicit GSM parent claims. XML detail cannot
+manufacture a run or public FASTQ. A production-resolver diagnostic checks that
+the ENA construction field actually enters the saved evidence after an invalid
+NCBI query; original SRX24646573 ENA XML separately verifies exact matching and
+its single-cell declaration. These remain component/input observations, not
+Stage A scientific classification or full acquisition verification.
 
 Original SOFTs for the ten required cases plus GSE328870 are retained under
 `/tmp/geo002-stage-a-source/`; original roster counts match the historical
@@ -177,9 +204,13 @@ or completed acquisition.
 Focused roster, identity and runtime diagnostics pass. Relevant existing
 identity/population, metadata exact-set, multi-run, delivery, readiness, task
 runtime, Python-command and Nextflow-parser checks also passed. The readiness
-test requires its established `PYTHONPATH=python` invocation. The old R scientific
-fixtures still test the old implementation and will be reconciled during
-scientific integration; their passes do not validate Stage A science.
+test requires its established `PYTHONPATH=python` invocation. The synthetic R/identity fixtures now include explicit process proof rather
+than the superseded enum-only assumptions. Unresolved siblings no longer lock
+a qualified library into biological review; their own unqualified descendants
+remain withheld. The original-field science regressions cover the five new
+cases and applicable capture/Input, low-input, cell, unassigned and genuine
+conflict neighbors. They are component/parser evidence, not command acquisition
+acceptance.
 Additional labeled synthetic regressions exercise ERX/ERR, DRX/DRR and an
 explicit SRX/ERR relationship through saved-response hashing, runinfo exact sets,
 independent file facts, topology audit and actual trace validation. Wrong
@@ -187,9 +218,61 @@ experiment ownership, trace-set deficits and a declared paired source with a
 missing mate remain rejected. Recognizing accession families does not broaden
 the acquisition formats or workflow route.
 
-Still required: latest decision documents; complete scientific integration and
-contract alignment; applicable historical evidence recovery/real-field regression
+Still required: complete the scientific integration audit and
+contract verification; applicable historical evidence recovery/real-field regression
 checks; ten-case actual command verification and linked supplementation; local
 conflict/insufficiency guards; necessary actual FTP FASTQ acquisition, full
 checksum and selected/approved/executable/completed/missing-set verification;
 final immutable audit, commit validation, push/remote SHA and checkpoint.
+
+### Current scientific integration checkpoint
+
+All 24 PDF pages, the complete 607-line addendum and the complete focused audit
+report are read. The archive restores original official fields for 13 studies
+and six representative experiment records, plus fixed code/tests. The product
+locally adopts applicable pure scientific functions with short-only targeting;
+no survey selection/stratification or CLI is imported. Current-name matching,
+snRNA/snATAC joint headers, postfix kit/tail qualifiers, sorting-one-cell facts,
+structured single-cell source, generic-title/mirror stability and same-object
+assay conflicts are repaired. Original source bodies remain unchanged.
+
+The R discovery input transport retains separate protocol occurrences, other
+needed current fields and explicitly linked GPL facts. Per-library official
+re-evaluation replaces preliminary-result lock-in; source failures/missing runs
+do not reverse scientific qualification. Derived three-axis clauses and their
+origins are recorded in existing identity evidence, separately from raw source
+responses. The scientific contract and directly affected descriptions are
+synchronized; full presentation/handoff work remains in later stages.
+
+The R engine now honors the existing delivery output-root setting, enabling its
+actual source entry to run from the real canonical home into isolated outputs
+without installing over Formal. Default output placement and home-only checks
+remain. This is the ordinary engine path, with no verification-only entrypoint.
+
+Original-metadata R discovery/assessment component observations found
+148465=4 targets, 174367=191 targets/39 exclusions, 186775=34 targets,
+199157=12 targets/2 exclusions, 212247=18 targets, 244849=4 targets/3 exclusions,
+256047=83 targets, 268256=16 targets/1 exclusion, 281286=762 exclusions/25 review,
+and 37991=80 exclusions. For 281286 all 761 sorting-count-one members are
+cell-resolved; other roles are not automatically promoted. These are current
+source/component observations under `/tmp/geo002-stage-a-science-component/`,
+not final science acceptance or verified full-command/acquisition outcomes.
+
+The current integration passes the 15 affected checks recorded under
+`/tmp/geo002-stage-a-current-checks.json` (dirty-source diagnostic run). The
+eight original/diagnostic science tests also exercise quoted R/Python fields
+and evidence JSON, current-read conflicts and named sibling technology.
+R TSV serialization now uses doubled quotes, preserving original quoted fields
+and making scientific JSON consumable by the existing Python TSV reader.
+GSE281286 individually checked sorting-one-cell and named 10x members are
+excluded; the 24 multi-cell members remain review/task-unknown because their
+current shared workflow is not assigned. No automatic bulk promotion is claimed.
+
+Actual source-engine observations under `/tmp/geo002-stage-a-command/`:
+GSE328870 stops for review on its explicit empty roster and retains originals.
+GSE148465 exposes all four eligible members through real official resolution;
+selecting GSM4472052 yields one approved run SRR11523531, one expected single-end
+FASTQ (1,189,011,134 bytes), and metadata validation PASS. Proceed was entered
+for isolated acquisition. Download is still running; this is not a complete
+FASTQ/checksum result or immutable final evidence. These diagnosis runs preceded
+the current source commit. Final source-bound command verification remains.

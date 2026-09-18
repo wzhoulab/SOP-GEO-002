@@ -6,7 +6,7 @@ The v1.2.0 release uses one GEO family SOFT acquisition with `GSEMatrix = FALSE`
 SOP-GEO-002 GSE148465
 ```
 
-The raw SOFT, lossless repeated GSM field evidence, and all GSM rows are retained. GEO performs the preliminary four-dimensional biological assessment (bulk, RNA-seq, conventional transcript coverage, and short-read technology) with the existing `ELIGIBLE`, `NOT_ELIGIBLE`, and `REVIEW_REQUIRED` states. Every GSM is assessed; a preliminary review row is not silently removed.
+The raw SOFT, lossless repeated GSM field evidence, and all GSM rows are retained. The locally owned `python/geo_eligibility.py` evaluates the preliminary three scientific axes (bulk observation, conventional broad RNA task, and short-read technology) from retained current-member fields and explicitly linked GPL facts with the existing `ELIGIBLE`, `NOT_ELIGIBLE`, and `REVIEW_REQUIRED` states. Every GSM is assessed; a preliminary review row is not silently removed.
 
 ## Complete roster
 
@@ -22,7 +22,7 @@ download. The parser error remains recorded separately and external GSM
 mentions in study prose do not become members. An empty roster creates no
 selectable GSM or acquisition input.
 
-`discovery_summary.tsv` records the three route counts, pairwise projections, `roster_resolution_state`, `roster_source_asymmetry`, validation checks, preliminary GSM counts, and reasons. A valid complete roster proceeds even when some GSMs are preliminary `REVIEW_REQUIRED`; final GSM eligibility waits for per-SRX technical scope.
+`discovery_summary.tsv` records the three route counts, pairwise projections, `roster_resolution_state`, `roster_source_asymmetry`, validation checks, preliminary GSM counts, and reasons. A valid complete roster proceeds even when some GSMs are preliminary `REVIEW_REQUIRED`; final GSM eligibility waits for scoped re-evaluation with precisely linked official experiment facts before selection. The retained `rnaseq_assessment` and `coverage_assessment` columns are task projections, not two independent scientific authorities.
 
 ## Supplementary candidates
 

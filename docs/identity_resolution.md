@@ -3,16 +3,16 @@
 `python/resolve_identity.py` consumes the complete GEO roster and preliminary GSM records after discovery. It performs bounded metadata-only SRA/ENA requests; it never opens FASTQ URLs and never acquires sequencing data.
 
 The formal v1.0.0 release is the historical product baseline.
-These metadata-only identity rules continue to apply to the formally released
-v1.2.0 product.
+Historical v1.2.0 retains its accepted contract. The current development path
+below implements the authorized Stage A scientific and identity revision.
 
 ## Resolution order
 
 ```text
 complete GEO roster
-→ every GSM biological assessment
-→ SRA/ENA SRX/SRR relationship observations
-→ per-SRX technical scope
+→ preliminary current-member assessment
+→ exact SRA/ENA experiment/run observations and relevant library detail
+→ scoped member/library three-axis evaluation
 → final GSM eligibility
 → GSM-only selection prompt
 → selected GSM and descendant freeze
@@ -28,7 +28,7 @@ SRA experiment XML and ENA `read_run` metadata preserve raw technical values and
 - `OUT_OF_SCOPE`: qualified positive evidence for a different assay or technology;
 - `UNRESOLVED`: missing required facts, unresolved technical identity, or contradictory qualified facts.
 
-Layout, read length, instrument model, and supported library-prep differences are not global equality requirements. A GSM with one in-scope and one clearly out-of-scope SRX remains biologically eligible and only the in-scope branch can contribute approved SRRs. A relevant unresolved SRX makes the GSM `REVIEW_REQUIRED`, even when it has an in-scope sibling.
+Layout, read length, instrument model, and supported library-prep differences are not global equality requirements. A GSM with one in-scope and one clearly out-of-scope SRX remains biologically eligible and only the in-scope branch can contribute approved SRRs. An independently unresolved sibling remains withheld and cannot borrow proof from a qualified target library. A qualified target library can keep the GSM selectable; selected identity conflicts still stop freezing. Missing source records do not reverse established scientific eligibility.
 
 ## Relationship evidence
 
@@ -45,6 +45,13 @@ run's official experiment relationship, not a shared BioSample or project.
 An opposing archive GSM parent remains a conflict. Not-public API records and
 invalid/error responses are recorded separately from successful empty results;
 a qualified positive assertion from another source can survive that asymmetry.
+When NCBI detail is missing, the resolver now retrieves the explicitly linked
+ENA experiment XML, requires the exact experiment accession, and materializes
+its title, design, construction, library and instrument fields into the existing
+fact/evidence records. Its response hash, HTTP status and field provenance are
+retained. XML detail is separate from the portal's run/file observations and
+does not create missing runs or file facts. Opposing explicit GEO parent claims
+in XML remain identity conflicts.
 The full Stage A scientific integration is tracked in
 `validation/stage_a/implementation_and_evidence.md` and remains in progress.
 
@@ -62,7 +69,7 @@ with the retained v0.4 `schema_version = 0.4.0-dev` for selected GSM + confirmed
 rows; it is a normalized metadata authority, not a replacement for identity
 evidence, identity nodes/edges, or the approved SRR record.
 
-- `sample_metadata.tsv`: all GEO preliminary GSM facts;
+- `sample_metadata.tsv`: all GEO preliminary GSM facts and source-attributed three-axis evidence;
 - `gsm_selection.tsv`: selected GSMs, mode, and UTC;
 - `identity_edges.tsv`: positive relationship assertions;
 - `identity_evidence.tsv`: positive, absence/asymmetry, and temporary-failure observations;

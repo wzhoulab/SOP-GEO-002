@@ -42,6 +42,7 @@ from v04_readiness import LIBRARY_METADATA_FIELDS, build_library_metadata, write
 SCHEMA = "0.3.0-dev"
 NCBI_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 ENA_BASE = "https://www.ebi.ac.uk/ena/portal/api/filereport"
+ENA_XML_BASE = "https://www.ebi.ac.uk/ena/browser/api/xml/"
 
 
 def product_version():
@@ -178,6 +179,85 @@ def request_evidence(source_system, query, url, retrieved, relative_path, data, 
     }
 
 
+def experiment_facts(experiment, package, source_system, record_type, record_index, aliases, relationship_basis):
+    """Materialize only the matched library and its explicitly packaged sample."""
+    technical = {
+        "source_system": source_system,
+        "asserted_gsm_parents": sorted(set(value for value in aliases if GSM_RE.fullmatch(value))),
+        "gsm_relationship_basis": relationship_basis,
+        "library_strategy": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_STRATEGY")),
+        "library_source": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_SOURCE")),
+        "library_selection": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_SELECTION")),
+        "library_layout": "".join(node.tag.split("}")[-1] for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_LAYOUT/*")),
+        "library_prep": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_CONSTRUCTION_PROTOCOL")),
+        "title": " ".join("".join(node.itertext()) for node in experiment.findall("TITLE")),
+        "description": " ".join("".join(node.itertext()) for node in experiment.findall("DESIGN/DESIGN_DESCRIPTION")),
+        "instrument_model": "".join(node.text or "" for node in package.findall(".//PLATFORM/*/INSTRUMENT_MODEL")),
+        "provenance": {"record_type": record_type, "record_index": record_index},
+    }
+    platform_nodes = package.findall(".//PLATFORM/*")
+    if platform_nodes:
+        technical["instrument_platform"] = platform_nodes[0].tag.split("}")[-1]
+    sample = package.find(".//SAMPLE")
+    if sample is not None:
+        technical["sample_title"] = " ".join("".join(node.itertext()) for node in sample.findall("TITLE"))
+        technical["sample_description"] = " ".join("".join(node.itertext()) for node in sample.findall("DESCRIPTION"))
+        technical["sample_attributes"] = [
+            ": ".join("".join(node.itertext()).strip() for node in attribute if node.tag in {"TAG", "VALUE"})
+            for attribute in sample.findall(".//SAMPLE_ATTRIBUTES/SAMPLE_ATTRIBUTE")
+        ]
+        scientific_name = "".join(node.text or "" for node in sample.findall(".//SCIENTIFIC_NAME"))
+        tax_id = "".join(node.text or "" for node in sample.findall(".//TAXON_ID"))
+        if scientific_name:
+            technical["organism"] = scientific_name
+        if tax_id:
+            technical["tax_id"] = tax_id
+        sample_attribute_keys = {
+            "reference": "reference_text", "reference genome": "reference_text",
+            "assembly": "assembly_text", "genome build": "assembly_text",
+            "preservation": "preservation", "ffpe": "ffpe_status",
+            "strandedness": "strandedness", "strand specificity": "strandedness",
+            "umi": "molecular_umi", "molecular umi": "molecular_umi",
+            "molecular barcode": "molecular_umi", "sample index": "sample_index",
+            "cell barcode": "cell_barcode", "adapter": "adapter",
+        }
+        for attribute in sample.findall(".//SAMPLE_ATTRIBUTES/SAMPLE_ATTRIBUTE"):
+            tag = "".join(attribute.findall("TAG")[0].itertext()).strip().lower() if attribute.findall("TAG") else ""
+            value = "".join(attribute.findall("VALUE")[0].itertext()).strip() if attribute.findall("VALUE") else ""
+            target = sample_attribute_keys.get(tag)
+            if target and value:
+                existing = technical.get(target, "")
+                technical[target] = ";".join(value for value in (existing, value) if value)
+    spot_lengths = [node.text or "" for node in package.findall(".//RUN_ATTRIBUTES/ATTRIBUTE")
+                    if (node.get("attribute_name") or "").lower() in {"spot_length", "read_length"} and node.text]
+    spot_lengths += [node.text or "" for node in package.findall(".//SPOT_DESCRIPTOR//READ_LEN") if node.text]
+    if spot_lengths:
+        technical["read_length"] = ";".join(sorted(set(spot_lengths)))
+    index_context = []
+    technical_context = []
+    for read_index, read_spec in enumerate(package.findall(".//SPOT_DESCRIPTOR//READ_SPEC"), start=1):
+        values = {child.tag.split("}")[-1].upper(): "".join(child.itertext()).strip()
+                  for child in list(read_spec) if "".join(child.itertext()).strip()}
+        read_class = values.get("READ_CLASS", "")
+        read_type = values.get("READ_TYPE", "")
+        declared_index = values.get("READ_INDEX", "")
+        read_len = values.get("READ_LEN", "")
+        if read_len:
+            technical["read_length"] = ";".join(sorted(set(filter(None, (technical.get("read_length", ""), read_len)))))
+        descriptor = ":".join(part for part in (read_class, read_type) if part)
+        lowered = f"{read_class} {read_type}".lower()
+        if "index" in lowered or "barcode" in lowered:
+            index_role = f"I{int(declared_index) + 1}" if declared_index.isdigit() else "INDEX_UNRESOLVED"
+            index_context.append(f"{index_role}:{descriptor or 'INDEX'}")
+        elif "technical" in lowered:
+            technical_context.append(descriptor or f"READ{read_index}")
+    if index_context:
+        technical["index_read"] = ";".join(sorted(set(index_context)))
+    if technical_context:
+        technical["technical_read"] = ";".join(sorted(set(technical_context)))
+    return technical
+
+
 def parse_sra_xml(data, gsm, include_technical=False, linked_experiments=(), linked_runs=()):
     """Consume packages with a qualified GSM assertion or an exact GEO link.
 
@@ -208,80 +288,8 @@ def parse_sra_xml(data, gsm, include_technical=False, linked_experiments=(), lin
         )
         if gsm not in aliases and srx not in linked_experiments and not exact_run_link:
             continue
-        technical = {
-            "source_system": "NCBI_SRA",
-            "asserted_gsm_parents": sorted(set(value for value in aliases if GSM_RE.fullmatch(value))),
-            "gsm_relationship_basis": "ARCHIVE_GSM_DECLARATION" if gsm in aliases else "GEO_EXPERIMENT_RELATION" if srx in linked_experiments else "GEO_RUN_RELATION",
-            "library_strategy": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_STRATEGY")),
-            "library_source": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_SOURCE")),
-            "library_selection": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_SELECTION")),
-            "library_layout": "".join(node.tag.split("}")[-1] for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_LAYOUT/*")),
-            "library_prep": "".join(node.text or "" for node in package.findall(".//LIBRARY_DESCRIPTOR/LIBRARY_CONSTRUCTION_PROTOCOL")),
-            "title": " ".join("".join(node.itertext()) for node in experiment.findall("TITLE")),
-            "description": " ".join("".join(node.itertext()) for node in experiment.findall("DESIGN/DESIGN_DESCRIPTION")),
-            "instrument_model": "".join(node.text or "" for node in package.findall(".//PLATFORM/*/INSTRUMENT_MODEL")),
-            "provenance": {"record_type": "EXPERIMENT_PACKAGE", "record_index": package_index},
-        }
-        platform_nodes = package.findall(".//PLATFORM/*")
-        if platform_nodes:
-            technical["instrument_platform"] = platform_nodes[0].tag.split("}")[-1]
-        sample = package.find(".//SAMPLE")
-        if sample is not None:
-            technical["sample_title"] = " ".join("".join(node.itertext()) for node in sample.findall("TITLE"))
-            technical["sample_description"] = " ".join("".join(node.itertext()) for node in sample.findall("DESCRIPTION"))
-            technical["sample_attributes"] = [
-                ": ".join("".join(node.itertext()).strip() for node in attribute if node.tag in {"TAG", "VALUE"})
-                for attribute in sample.findall(".//SAMPLE_ATTRIBUTES/SAMPLE_ATTRIBUTE")
-            ]
-            scientific_name = "".join(node.text or "" for node in sample.findall(".//SCIENTIFIC_NAME"))
-            tax_id = "".join(node.text or "" for node in sample.findall(".//TAXON_ID"))
-            if scientific_name:
-                technical["organism"] = scientific_name
-            if tax_id:
-                technical["tax_id"] = tax_id
-            sample_attribute_keys = {
-                "reference": "reference_text", "reference genome": "reference_text",
-                "assembly": "assembly_text", "genome build": "assembly_text",
-                "preservation": "preservation", "ffpe": "ffpe_status",
-                "strandedness": "strandedness", "strand specificity": "strandedness",
-                "umi": "molecular_umi", "molecular umi": "molecular_umi",
-                "molecular barcode": "molecular_umi", "sample index": "sample_index",
-                "cell barcode": "cell_barcode", "adapter": "adapter",
-            }
-            for attribute in sample.findall(".//SAMPLE_ATTRIBUTES/SAMPLE_ATTRIBUTE"):
-                tag = "".join(attribute.findall("TAG")[0].itertext()).strip().lower() if attribute.findall("TAG") else ""
-                value = "".join(attribute.findall("VALUE")[0].itertext()).strip() if attribute.findall("VALUE") else ""
-                target = sample_attribute_keys.get(tag)
-                if target and value:
-                    existing = technical.get(target, "")
-                    technical[target] = ";".join(value for value in (existing, value) if value)
-        spot_lengths = [node.text or "" for node in package.findall(".//RUN_ATTRIBUTES/ATTRIBUTE")
-                        if (node.get("attribute_name") or "").lower() in {"spot_length", "read_length"} and node.text]
-        spot_lengths += [node.text or "" for node in package.findall(".//SPOT_DESCRIPTOR//READ_LEN") if node.text]
-        if spot_lengths:
-            technical["read_length"] = ";".join(sorted(set(spot_lengths)))
-        index_context = []
-        technical_context = []
-        for read_index, read_spec in enumerate(package.findall(".//SPOT_DESCRIPTOR//READ_SPEC"), start=1):
-            values = {child.tag.split("}")[-1].upper(): "".join(child.itertext()).strip()
-                      for child in list(read_spec) if "".join(child.itertext()).strip()}
-            read_class = values.get("READ_CLASS", "")
-            read_type = values.get("READ_TYPE", "")
-            declared_index = values.get("READ_INDEX", "")
-            read_len = values.get("READ_LEN", "")
-            if read_len:
-                technical["read_length"] = ";".join(sorted(set(filter(None, (technical.get("read_length", ""), read_len)))))
-            descriptor = ":".join(part for part in (read_class, read_type) if part)
-            lowered = f"{read_class} {read_type}".lower()
-            if "index" in lowered or "barcode" in lowered:
-                index_role = f"I{int(declared_index) + 1}" if declared_index.isdigit() else "INDEX_UNRESOLVED"
-                index_context.append(f"{index_role}:{descriptor or 'INDEX'}")
-            elif "technical" in lowered:
-                technical_context.append(descriptor or f"READ{read_index}")
-        if index_context:
-            technical["index_read"] = ";".join(sorted(set(index_context)))
-        if technical_context:
-            technical["technical_read"] = ";".join(sorted(set(technical_context)))
+        basis = "ARCHIVE_GSM_DECLARATION" if gsm in aliases else "GEO_EXPERIMENT_RELATION" if srx in linked_experiments else "GEO_RUN_RELATION"
+        technical = experiment_facts(experiment, package, "NCBI_SRA", "EXPERIMENT_PACKAGE", package_index, aliases, basis)
         experiments.append((srx, package_index, experiment.get("alias") or "", technical) if include_technical else (srx, package_index, experiment.get("alias") or ""))
         run_set = package.find("RUN_SET")
         if run_set is not None:
@@ -291,6 +299,31 @@ def parse_sra_xml(data, gsm, include_technical=False, linked_experiments=(), lin
                 run_srx = (ref.get("accession") if ref is not None else srx) or ""
                 runs.append((run_srx.strip(), srr, package_index, run_index))
     return experiments, runs
+
+
+def parse_ena_experiment_xml(data, requested_experiment):
+    """Require the exact requested library; sample/project links cannot assign it."""
+    root = ET.fromstring(data)
+    all_records = list(root.iter("EXPERIMENT"))
+    records = [(index, node) for index, node in enumerate(all_records, start=1)
+               if node.get("accession") == requested_experiment]
+    if not records:
+        errors = ["".join(node.itertext()).strip() for node in root.iter() if node.tag.lower() == "error"]
+        if errors:
+            raise MetadataRecordError("; ".join(errors), "API_ERROR")
+        if all_records:
+            raise MetadataRecordError("ENA XML does not contain the requested experiment", "INVALID_RESPONSE")
+        if root.tag != "EXPERIMENT_SET":
+            raise MetadataRecordError("ENA XML lacks an experiment record set", "INVALID_RESPONSE")
+        return []
+    facts = []
+    for index, experiment in records:
+        aliases = [experiment.get("alias") or ""] + [
+            node.text.strip() for node in experiment.findall(".//EXTERNAL_ID[@namespace='GEO']") if node.text
+        ]
+        facts.append(experiment_facts(experiment, experiment, "ENA", "EXPERIMENT", index, aliases,
+                                      "EXPLICIT_EXPERIMENT_RELATION"))
+    return facts
 
 
 def parse_esearch_page(data):
@@ -362,6 +395,38 @@ def series_roster_occurrences(source_file):
     with opener(source_file, "rt", encoding="utf-8", errors="replace") as handle:
         values = [line.split("=", 1)[1].strip() for line in handle if line.startswith("!Series_sample_id") and "=" in line]
     return values
+
+
+def geo_scientific_sources(source_file, evidence, relative_path):
+    """Reuse retained member evidence; admit GPL facts by explicit platform ID."""
+    fields = defaultdict(lambda: defaultdict(list))
+    for row in evidence:
+        name = row.get('field_name', '')
+        if name.startswith('!Sample_'):
+            fields[row['gsm_accession']][name.removeprefix('!Sample_')].append(row.get('value', ''))
+    platforms = defaultdict(lambda: defaultdict(list))
+    series = defaultdict(list)
+    opener = gzip.open if source_file.suffix.lower() == '.gz' else open
+    entity, accession = '', ''
+    with opener(source_file, 'rt', encoding='utf-8', errors='replace') as handle:
+        for raw in handle:
+            if raw.startswith('^') and '=' in raw:
+                entity, accession = [part.strip() for part in raw[1:].split('=', 1)]
+            elif raw.startswith('!') and '=' in raw:
+                name, value = [part.strip() for part in raw[1:].split('=', 1)]
+                if entity == 'PLATFORM' and name in {'Platform_title', 'Platform_technology'}:
+                    platforms[accession][name.removeprefix('Platform_')].append(value)
+                elif entity == 'SERIES' and name in {'Series_title', 'Series_overall_design'}:
+                    series[name.removeprefix('Series_')].append(value)
+    sources = {}
+    for gsm, member in fields.items():
+        for gpl in member.get('platform_id', []):
+            member['platform_title'].extend(platforms[gpl].get('title', []))
+            member['platform_technology'].extend(platforms[gpl].get('technology', []))
+        member['_series_title'].extend(series.get('title', []))
+        member['series_overall_design'].extend(series.get('overall_design', []))
+        sources[gsm] = [('GEO', str(relative_path), dict(member))]
+    return sources
 
 
 def parse_ena_tsv(data):
@@ -474,6 +539,7 @@ def resolve(gse, outdir):
 
     source_relative = discovery[0]["source_file"]
     source_file = outdir / source_relative
+    scientific_sources = geo_scientific_sources(source_file, geo_evidence, source_relative)
     source_sha = sha256_file(source_file)
     roster_occurrences = series_roster_occurrences(source_file)
     final_gsms = sorted(row["gsm_accession"] for row in samples_meta)
@@ -559,6 +625,7 @@ def resolve(gse, outdir):
                                                      observation_kind=observation, observation_note=str(error)))
             continue
         for srx, package_index, alias, technical in experiments:
+            technical['provenance']['evidence_path'] = str(xml_rel)
             sra_srx_by_gsm[gsm].append(srx)
             identity_evidence.append(request_evidence("NCBI_SRA", gsm, efetch_url, retrieved, xml_rel, xml_data, status, "SRX", srx, "EXPERIMENT@accession", package_index, srx))
             sra_technical_by_srx[srx].append(technical)
@@ -601,7 +668,7 @@ def resolve(gse, outdir):
             actual_srx = row.get("experiment_accession", "").strip()
             srr = row.get("run_accession", "").strip()
             ena_srr_by_srx[actual_srx].append(srr)
-            ena_technical_by_srx[actual_srx].append(dict(row, source_system="ENA", provenance={"record_type": "read_run", "record_index": row_index, "requested_srx": requested_srx}))
+            ena_technical_by_srx[actual_srx].append(dict(row, source_system="ENA", provenance={"record_type": "read_run", "record_index": row_index, "requested_srx": requested_srx, "evidence_path": str(ena_rel)}))
             availability_by_srx[actual_srx][srr] = row_states.get(srr, "UNKNOWN")
             layout = row.get("library_layout", "").strip().upper()
             if layout:
@@ -609,6 +676,50 @@ def resolve(gse, outdir):
             edges.append(edge_row("SRX", actual_srx, "HAS_RUN", "SRR", srr, "ENA", ena_rel, f"read_run row {row_index}", row_index, "SUPPORTED"))
             for field_index, field_name in enumerate(ENA_FIELDS, start=1):
                 identity_evidence.append(request_evidence("ENA", requested_srx, ena_url, retrieved, ena_rel, ena_data, status, "SRR", srr, field_name, f"{row_index}.{field_index}", row.get(field_name, "")))
+
+    # A missing NCBI detail record is a source observation, not a reason to
+    # discard the explicitly linked ENA library. Keep XML detail separate from
+    # the portal run/file observation; XML does not manufacture runs or files.
+    for srx in all_srx:
+        if sra_technical_by_srx[srx]:
+            from geo_eligibility import assess_current_library
+            owners = [gsm for gsm in final_gsms if srx in geo_srx_by_gsm[gsm] + sra_srx_by_gsm[gsm]]
+            sources = list(scientific_sources.get(owners[0], [])) if len(owners) == 1 else []
+            sources += [(fact['source_system'], fact['provenance'].get('evidence_path', ''), fact)
+                        for fact in sra_technical_by_srx[srx] + ena_technical_by_srx[srx]]
+            assessment, _ = assess_current_library(srx, sources)
+            if assessment['eligibility_state'] != 'REVIEW_REQUIRED':
+                continue
+        url = ENA_XML_BASE + srx
+        retrieved = utc_now()
+        try:
+            data, status = client.get(url)
+        except RuntimeError as error:
+            _, kind = source_failure_observation(error)
+            identity_evidence.append(_observation_row("ENA", srx, url, retrieved, "EXPERIMENT_DETAIL", srx,
+                                                      "experiment XML", str(error), kind, "bounded retry exhausted"))
+            continue
+        relative = pathlib.Path("source") / "ena" / f"{srx}.experiment.xml"
+        save_response(outdir, relative, data)
+        try:
+            facts = parse_ena_experiment_xml(data, srx)
+        except (ValueError, ET.ParseError) as error:
+            kind = getattr(error, "observation_kind", "INVALID_RESPONSE")
+            identity_evidence.append(request_evidence("ENA", srx, url, retrieved, relative, data, status,
+                                                      "EXPERIMENT_DETAIL", srx, observation_kind=kind,
+                                                      observation_note=str(error)))
+            continue
+        identity_evidence.append(request_evidence("ENA", srx, url, retrieved, relative, data, status,
+                                                  "EXPERIMENT_DETAIL", srx,
+                                                  observation_kind="POSITIVE" if facts else "ABSENT"))
+        ena_technical_by_srx[srx].extend(facts)
+        for fact in facts:
+            fact['provenance']['evidence_path'] = str(relative)
+            index = fact["provenance"]["record_index"]
+            for name, value in fact.items():
+                if name != "source_system":
+                    identity_evidence.append(request_evidence("ENA", srx, url, retrieved, relative, data, status,
+                                                              "SRX_TECHNICAL", srx, name, index, value))
 
     for gsm in final_gsms:
         if not geo_srx_by_gsm[gsm]:
@@ -629,7 +740,7 @@ def resolve(gse, outdir):
     samples = []
     for row in samples_meta:
         gsm = row["gsm_accession"]
-        samples.append({"gsm": gsm, "eligibility": row["eligibility_state"], "geo_srx": geo_srx_by_gsm[gsm], "sra_srx": sra_srx_by_gsm[gsm], "source_status": {"GEO": "SUCCESS", "NCBI_SRA": sra_status_by_gsm.get(gsm, "SUCCESS")}})
+        samples.append({"gsm": gsm, "eligibility": row["eligibility_state"], "geo_srx": geo_srx_by_gsm[gsm], "sra_srx": sra_srx_by_gsm[gsm], "scientific_sources": scientific_sources.get(gsm, []), "source_status": {"GEO": "SUCCESS", "NCBI_SRA": sra_status_by_gsm.get(gsm, "SUCCESS")}})
     experiments = {}
     for srx in sorted(set(all_srx) | set(sra_srr_by_srx) | set(ena_srr_by_srx)):
         experiments[srx] = {
@@ -637,7 +748,7 @@ def resolve(gse, outdir):
             "ena_srr": ena_srr_by_srx[srx],
             "source_status": {"NCBI_SRA": sra_status_by_srx.get(srx, "SUCCESS"), "ENA": ena_status_by_srx.get(srx, "SUCCESS")},
             "technical_facts": sra_technical_by_srx[srx] + ena_technical_by_srx[srx],
-            "asserted_gsm_parents": sorted({parent for fact in sra_technical_by_srx[srx] for parent in fact.get("asserted_gsm_parents", [])}),
+            "asserted_gsm_parents": sorted({parent for fact in sra_technical_by_srx[srx] + ena_technical_by_srx[srx] for parent in fact.get("asserted_gsm_parents", [])}),
             "availability": availability_by_srx[srx],
             "layouts": {srr: ";".join(sorted(values)) for srr, values in layouts_by_srx[srx].items()},
         }
@@ -718,6 +829,13 @@ def write_outputs(outdir, gse, samples_meta, result, edges, evidence, retrieval_
     write_tsv(outdir / "identity_edges.tsv", edge_fields, edge_rows)
 
     evidence_fields = ["schema_version", "source_system", "query_accession", "source_url_or_parameters", "retrieval_utc", "raw_response_path", "response_sha256", "response_bytes", "http_status", "record_type", "record_accession", "field_name", "occurrence_index", "raw_value", "observation_kind", "observation_note"]
+    for srx, record in sorted(result['srx_results'].items()):
+        # Derived scientific evidence is explicitly distinguished from raw
+        # archive responses and retains the matched clauses and their origins.
+        evidence.append(_observation_row('SOP_GEO_002', srx, '', retrieval_started,
+                                         'SCIENTIFIC_ASSESSMENT', srx, 'scoped_three_axis_assessment',
+                                         json.dumps(record['scientific_classification'], ensure_ascii=False, sort_keys=True),
+                                         'DERIVED', 'Product evaluation of retained GEO and exactly linked experiment facts'))
     write_tsv(outdir / "identity_evidence.tsv", evidence_fields, evidence)
 
     node_rows = build_node_rows(gse, result, edges)
