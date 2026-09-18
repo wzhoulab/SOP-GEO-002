@@ -36,6 +36,18 @@ SRA is the SRX/SRR identity authority and ENA is a qualified cross-check. One qu
 
 `identity_edges.tsv` contains positive `GSE → GSM`, `GSM → SRX`, and `SRX → SRR` assertions only. `identity_evidence.tsv` contains source positive, absence/asymmetry, and temporary-unavailable observations plus raw response paths, hashes, statuses, fields, values, and provenance. `identity_nodes.tsv` and `identity_summary.tsv` are derived views. Contradictory positive parentage remains fail-closed (`SRX_MULTIPLE_GSM_PARENTS`, `SRR_MULTIPLE_SRX_PARENTS`).
 
+Stage A development accepts the actual experiment families SRX/ERX/DRX and run
+families SRR/ERR/DRR in these existing level names and their affected Phase II
+consumers. It queries exactly declared GEO experiment/run relations before
+selection and retains the archive experiment's method facts even without a
+mirrored GSM identifier. A run link establishes its experiment through that
+run's official experiment relationship, not a shared BioSample or project.
+An opposing archive GSM parent remains a conflict. Not-public API records and
+invalid/error responses are recorded separately from successful empty results;
+a qualified positive assertion from another source can survive that asymmetry.
+The full Stage A scientific integration is tracked in
+`validation/stage_a/implementation_and_evidence.md` and remains in progress.
+
 ## Approved set and acquisition boundary
 
 `approved_srrs.txt` is sorted, unique, headerless ASCII with an LF after every line. It contains only selected GSM descendants whose relationship identity is confirmed and whose SRX scope is `IN_SCOPE`. Availability/file facts remain orthogonal; absence of public files does not silently remove the selected GSM denominator. If there are no approved SRRs, no execution input is fabricated and the optional acquisition path is not entered.

@@ -7,8 +7,8 @@ import re
 from collections import defaultdict
 
 GSM_RE = re.compile(r"^GSM[0-9]+$")
-SRX_RE = re.compile(r"^SRX[0-9]+$")
-SRR_RE = re.compile(r"^SRR[0-9]+$")
+SRX_RE = re.compile(r"^[SED]RX[0-9]+$")
+SRR_RE = re.compile(r"^[SED]RR[0-9]+$")
 
 IDENTITY_STATES = {"CONFIRMED", "CONFLICT", "MISSING"}
 AVAILABILITY_STATES = {"AVAILABLE", "NOT_AVAILABLE", "UNRESOLVED", "CONFLICT"}
@@ -40,22 +40,36 @@ def _relationship_observation(source_values, source_statuses=None):
     all_values = sorted({value for values in positive.values() for value in values})
     reasons = []
     temporary_sources = sorted(source for source in source_values if _source_status(statuses, source) == SOURCE_TEMPORARY_FAILURE)
+    unresolved_sources = sorted(source for source in source_values if _source_status(statuses, source) in {"INVALID_RESPONSE", "API_ERROR", "UNKNOWN", "RESTRICTED", "WITHDRAWN"})
+    if unresolved_sources:
+        reasons.append("SOURCE_UNRESOLVED:" + ",".join(unresolved_sources))
+    for kind in ("RESTRICTED", "WITHDRAWN"):
+        affected = sorted(source for source in source_values if _source_status(statuses, source) == kind)
+        if affected:
+            reasons.append("SOURCE_" + kind + ":" + ",".join(affected))
+    nonpublic_sources = sorted(source for source in source_values if _source_status(statuses, source) == "NOT_PUBLIC")
+    if nonpublic_sources:
+        reasons.append("SOURCE_NOT_PUBLIC:" + ",".join(nonpublic_sources))
     if temporary_sources:
         reasons.append("SOURCE_TEMPORARY_UNAVAILABLE:" + ",".join(temporary_sources))
-    empty_sources = sorted(source for source in source_values if not source_values[source] and _source_status(statuses, source) in {SOURCE_SUCCESS, SOURCE_EMPTY})
+    empty_sources = sorted(source for source in source_values if not source_values[source] and _source_status(statuses, source) in {SOURCE_SUCCESS, SOURCE_EMPTY, "PERMANENT_NOT_FOUND"})
     if positive and (empty_sources or len(positive) > 1 and len({tuple(values) for values in positive.values()}) > 1):
         reasons.append("SOURCE_ASYMMETRY")
-    if positive and temporary_sources:
+    if positive and (temporary_sources or unresolved_sources or nonpublic_sources):
         reasons.append("SOURCE_ASYMMETRY")
     if not positive:
         if temporary_sources:
             reasons.append("RELATIONSHIP_TEMPORARILY_UNAVAILABLE")
+        elif unresolved_sources:
+            reasons.append("RELATIONSHIP_SOURCE_UNRESOLVED")
+        elif nonpublic_sources:
+            reasons.append("RELATIONSHIP_NOT_PUBLIC")
         else:
             reasons.append("RELATIONSHIP_ABSENT")
         return {
             "values": [],
             "state": "MISSING",
-            "comparison": "TEMPORARY_UNAVAILABLE" if temporary_sources else "MISSING",
+            "comparison": "TEMPORARY_UNAVAILABLE" if temporary_sources else "UNRESOLVED_SOURCE" if unresolved_sources else "MISSING",
             "reasons": sorted(set(reasons)),
             "sources": {},
             "temporary_sources": temporary_sources,
@@ -280,6 +294,12 @@ def reconcile_identity(gse, samples, experiments, selected_gsms=None, selection_
     all_srx = sorted(set(srx_claims) | set(experiments))
     for srx in all_srx:
         record = experiments.get(srx, {}) or {}
+        # Preserve qualified opposing archive parent assertions even when
+        # that GSM is outside this GSE's roster. An exact GEO link does not
+        # erase a positive relationship conflict.
+        for parent in record.get("asserted_gsm_parents", []):
+            if GSM_RE.fullmatch(parent):
+                srx_claims[srx].add(parent)
         run_relation = _relationship_observation(
             {"NCBI_SRA": record.get("sra_srr", []), "ENA": record.get("ena_srr", [])},
             record.get("source_status", {}),
@@ -304,6 +324,7 @@ def reconcile_identity(gse, samples, experiments, selected_gsms=None, selection_
             "sra_srr": normalized(record.get("sra_srr", [])),
             "ena_srr": normalized(record.get("ena_srr", [])),
             "run_observations": run_relation,
+            "source_status": dict(record.get("source_status", {})),
             "availability": dict(record.get("availability", {})),
             "layouts": dict(record.get("layouts", {})),
             "scope_disposition": scope["disposition"],

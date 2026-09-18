@@ -11,8 +11,8 @@ from urllib.parse import urlsplit
 
 from delivery_core import GateError
 
-SRR_RE = re.compile(r"^SRR[0-9]+$")
-SRX_RE = re.compile(r"^SRX[0-9]+$")
+SRR_RE = re.compile(r"^[SED]RR[0-9]+$")
+SRX_RE = re.compile(r"^[SED]RX[0-9]+$")
 
 
 def sha256_file(path):

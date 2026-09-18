@@ -86,7 +86,7 @@ def validate_no_task_retries(trace_path, approved_srrs, process_name=FETCHNGS_PR
     observed = []
     malformed = False
     for row in rows:
-        match = re.search(r"\((SRR[0-9]+)\)$", row.get("name", ""))
+        match = re.search(r"\(([SED]RR[0-9]+)\)$", row.get("name", ""))
         if not match:
             malformed = True
             continue

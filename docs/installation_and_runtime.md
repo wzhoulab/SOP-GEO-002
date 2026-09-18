@@ -31,6 +31,12 @@ caches. GEO-002 does not install, upgrade, or remove host runtimes, host
 package managers, caches, or shared R libraries. It does not ship a runtime
 binary, Conda environment, Nextflow cache, or GNU coreutils.
 
+Stage A development removes the requirement that the host Nextflow cache
+directory already exist. Preflight passes the ordinary host cache location
+(or `SOP_GEO_002_NXF_HOME`) to the resolved host runtime, which may initialize
+its own cache. An existing file at that location is rejected. GEO-002 does
+not precreate a cache, install a framework fallback, or upgrade Nextflow.
+
 Preflight resolves the actual executable or R library path, runs a minimal
 capability probe, records the observed version, and gives an actionable error
 when a required capability is missing. Python's standard library supplies
