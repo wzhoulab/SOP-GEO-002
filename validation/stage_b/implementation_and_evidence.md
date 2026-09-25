@@ -353,3 +353,17 @@ the first. `evidence_refs` is flattened and de-duplicated as tokens.
   (`evidence/retained_gse186775_library_metadata.stage_b.tsv` and
   `evidence/retained_gse186775_library_metadata_projection.json`).
 - R1 and all earlier accepted evidence are retained and not reopened.
+
+### Final localized M1 correction (unknown + explicit absence)
+
+A focused re-review at `8024a68` accepted M2 and the structure fixes but found
+one merge branch: `unknown` combined with an explicit absence fell through to
+`NOT_REPORTED`. `_umi_status` now returns `ABSENT` whenever an absence assertion
+is present and no presence assertion opposes it, so `unknown` (+ `no UMI`) and
+`UMI: unknown` (+ `no UMI`) are `ABSENT`; unknown alone stays `NOT_REPORTED`,
+unknown + present stays `PRESENT_RESOLVED`, and present/absence stays
+`CONFLICT`. Raw context and references are unchanged. Direct
+`_umi_status` and producer-builder regressions were added to
+`test_umi_declarations_merge_by_meaning`; only the affected test
+(`tests/test_v04_readiness.py`) was rerun per the review's proportionate-check
+instruction.

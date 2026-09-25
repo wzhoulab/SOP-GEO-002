@@ -381,7 +381,8 @@ def _umi_status(values):
     presence = {declaration[0] for declaration in declarations}
     if "absent" in presence and "present" in presence:
         return "CONFLICT", context
-    if presence == {"absent"}:
+    if "absent" in presence:
+        # Unknown is not a contrary assertion; an explicit absence stands.
         return "ABSENT", context
     if "present" in presence:
         assertions = []

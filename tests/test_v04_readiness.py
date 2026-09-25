@@ -328,6 +328,24 @@ def test_umi_declarations_merge_by_meaning():
     # A real presence/absence opposition remains a conflict.
     status, _ = _umi_status([("no UMI", "a"), ("R1 8bp UMI", "b")])
     assert status == "CONFLICT"
+    # Unknown is not a contrary assertion: an explicit absence still stands.
+    assert _umi_status([("unknown", "a"), ("no UMI", "b")])[0] == "ABSENT"
+    assert _umi_status([("UMI: unknown", "a"), ("no UMI", "b")])[0] == "ABSENT"
+    # Unknown alone stays unreported; unknown with presence stays present.
+    assert _umi_status([("UMI: unknown", "a")])[0] == "NOT_REPORTED"
+    assert _umi_status([("UMI: unknown", "a"), ("R1 8bp UMI", "b")])[0] == "PRESENT_RESOLVED"
+
+    # Producer-builder extraction path: an explicit GEO absence plus a distinct
+    # unknown GEO declaration must still yield ABSENT.
+    absent = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "UMI: unknown", "occurrence_index": "2"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "UMI: not used", "occurrence_index": "3"},
+        ],
+    )[0]
+    assert absent["molecular_umi_status"] == "ABSENT"
 
 
 def test_stage1_method_selection_and_umi_promotion():

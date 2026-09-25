@@ -168,7 +168,7 @@ length cannot resolve it), each read/length/offset assertion is kept
 individually and incompatible assertions stay conflicting whether they appear in
 one field or several, a structure resolves only with a consistent read and
 length (explicitly unknown components stay unresolved), and an explicit
-presence-unknown does not manufacture presence; and each scoped fragment maps
-back to the retained GEO `metadata_evidence.tsv` row or the SRA/ENA record that
-supplied it, with identical wording keeping every real origin so no locator is
-fabricated or dropped.
+presence-unknown does not manufacture presence or erase an explicit absence;
+and each scoped fragment maps back to the retained GEO `metadata_evidence.tsv`
+row or the SRA/ENA record that supplied it, with identical wording keeping every
+real origin so no locator is fabricated or dropped.
