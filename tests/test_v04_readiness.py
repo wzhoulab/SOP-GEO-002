@@ -397,26 +397,33 @@ test_mixed_organism_source_failure_and_barcode_categories()
 test_expected_roles_must_match_declared_structure()
 test_gse_projection_uses_unique_gse_entity_row_for_all_selected_gsms()
 def test_umi_structure_conflicts_and_unknown_presence():
-    # Incompatible structure declarations stay conflicting instead of resolving.
-    assert _umi_status([("R1 8bp UMI", "a"), ("R1 12bp UMI", "b")])[0] == "CONFLICT"
+    # Presence + length but no read identification is not a resolved structure.
+    assert _umi_status([("R1 8bp UMI", "a")])[0] == "PRESENT_RESOLVED"
+    assert _umi_status([("8bp UMI", "a")])[0] == "PRESENT_UNRESOLVED"
+    assert _umi_status([("UMIs are 8 nt long; their read and position are unknown.", "a")])[0] == "PRESENT_UNRESOLVED"
     # An unrelated sequencing read length does not resolve an unknown UMI length.
     assert _umi_status([("Libraries contain UMIs of unknown length. Read 1 was sequenced for 150 cycles.", "a")])[0] == "PRESENT_UNRESOLVED"
+    # Incompatible length assertions conflict in one field as well as across rows.
+    assert _umi_status([("R1 8bp UMI. R1 12bp UMI.", "a")])[0] == "CONFLICT"
+    assert _umi_status([("R1 8bp UMI", "a"), ("R1 12bp UMI", "b")])[0] == "CONFLICT"
     # An explicit unknown declaration must not manufacture presence.
     assert _umi_status([("UMI: unknown", "a")])[0] == "NOT_REPORTED"
     assert _umi_status([("unknown", "a")])[0] == "NOT_REPORTED"
-    # Presence-unknown does not conflict with a real presence declaration.
+    # Presence-unknown and compatible partial detail do not conflict with a
+    # resolved declaration across fields.
     assert _umi_status([("UMI: unknown", "a"), ("R1 8bp UMI", "b")])[0] == "PRESENT_RESOLVED"
+    assert _umi_status([("R1 8bp UMI", "a"), ("8bp UMI", "b")])[0] == "PRESENT_RESOLVED"
 
     via_protocol = build(
         [("GSM1", "SRX1", "SRR1", "SINGLE")],
         geo=[
             {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
             {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1",
-             "value": "Libraries contain UMIs of unknown length. Read 1 was sequenced for 150 cycles.",
+             "value": "R1 8bp UMI. R1 12bp UMI.",
              "occurrence_index": "2"},
         ],
     )[0]
-    assert via_protocol["molecular_umi_status"] == "PRESENT_UNRESOLVED"
+    assert via_protocol["molecular_umi_status"] == "CONFLICT"
 
 
 def test_scoped_source_refs_resolve_to_the_real_record():
@@ -443,6 +450,32 @@ def test_scoped_source_refs_resolve_to_the_real_record():
     assert poly[0]["strandedness"] == "UNSTRANDED"
     assert "metadata_evidence.tsv:GSM1:!Sample_" not in poly[0]["evidence_refs"]
     assert "NCBI_SRA:EXPERIMENT_PACKAGE:1" in poly[0]["evidence_refs"]
+
+    # The same text deposited in GEO and in a linked SRA fact keeps both real
+    # origins for that evidence; later deduplication must not discard the SRA one.
+    mixed = build_library_metadata(
+        "GSE1",
+        [{"gsm_accession": "GSM1", "organism": "Homo sapiens", "tax_id": "9606"}],
+        [{"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+         {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1", "value": "UMIs are present.", "occurrence_index": "4"}],
+        {"SRX1": facts(extract_protocol_ch1="UMIs are present.")}, {}, [],
+        manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+    )[0]
+    assert "metadata_evidence.tsv:GSM1:!Sample_extract_protocol_ch1:4" in mixed["evidence_refs"]
+    assert "NCBI_SRA:EXPERIMENT_PACKAGE:1" in mixed["evidence_refs"]
+
+    # Two identical GEO occurrences likewise keep both original occurrence ids.
+    duplicated = build_library_metadata(
+        "GSE1",
+        [{"gsm_accession": "GSM1", "organism": "Homo sapiens", "tax_id": "9606"}],
+        [{"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+         {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1", "value": "UMIs are present.", "occurrence_index": "4"},
+         {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1", "value": "UMIs are present.", "occurrence_index": "9"}],
+        {"SRX1": facts()}, {}, [],
+        manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+    )[0]
+    assert "metadata_evidence.tsv:GSM1:!Sample_extract_protocol_ch1:4" in duplicated["evidence_refs"]
+    assert "metadata_evidence.tsv:GSM1:!Sample_extract_protocol_ch1:9" in duplicated["evidence_refs"]
 
 
 test_umi_structure_conflicts_and_unknown_presence()

@@ -127,14 +127,25 @@ def _fact_values(facts, names):
 
 
 def _dedupe_pairs(values):
-    seen = set()
-    result = []
+    """Collapse identical text while keeping every real source reference.
+
+    Duplicate wording is one semantic assertion, but it may have been deposited
+    in several retained records (for example two GEO occurrences and a linked
+    SRA fact).  All origins are retained so a consumer can resolve each one.
+    """
+    order = []
+    refs_by_value = {}
     for value, ref in values:
         key = _clean(value)
-        if key and key not in seen:
-            result.append((key, ref))
-            seen.add(key)
-    return result
+        if not key:
+            continue
+        if key not in refs_by_value:
+            refs_by_value[key] = []
+            order.append(key)
+        for token in str(ref or "").split(";"):
+            if token and token not in refs_by_value[key]:
+                refs_by_value[key].append(token)
+    return [(key, ";".join(sorted(refs_by_value[key]))) for key in order]
 
 
 def _resolve_source_field(primary, supplementary):
@@ -276,6 +287,13 @@ _UMI_READ = re.compile(r"\b(?:r|read\s*)([12])\b", re.I)
 _UMI_OFFSET = re.compile(r"\b(first|last|start|end)\b", re.I)
 
 
+_UMI_UNKNOWN_WORDS = (
+    r"\b(?:unknown|unspecified|undetermined|not\s+(?:reported|specified|known|available)|unreported)\b")
+_UMI_LENGTH_WORDS = r"\b(?:length|size|sequence|nt|bp|bases|nucleotides|barcode)\b"
+_UMI_READ_WORDS = r"\b(?:read|r1|r2)\b"
+_UMI_OFFSET_WORDS = r"\b(?:position|location|offset|first|last|start|end)\b"
+
+
 def _umi_clause(text):
     """Return the clause(s) that actually describe the UMI."""
     text = str(text or "")
@@ -286,39 +304,11 @@ def _umi_clause(text):
             if _UMI_KEYWORD.search(clause)] or [text]
 
 
-def _umi_declaration(value):
-    """Return ``(presence, structure)`` for one UMI statement, or None.
-
-    ``presence`` is ``absent``, ``present`` or ``unknown``.  ``structure`` only
-    binds a read/offset/length that is inside the clause that actually describes
-    the UMI, so an unrelated sequencing read length cannot resolve it.  An
-    explicit presence-unknown (``UMI: unknown``) asserts nothing, while an
-    explicitly unknown length still asserts presence.
-    """
-    text = str(value or "")
-    if _UMI_ANALYSIS_GUARD.search(text):
-        return None
-    if _UMI_ABSENCE_PATTERN.search(text) or _norm_key(text) in _UMI_ABSENCE_TOKENS:
-        return "absent", None
-    if _norm_key(text) in _UMI_UNKNOWN_TOKENS:
-        return "unknown", None
-    if not _UMI_KEYWORD.search(text):
-        # A bare value under a UMI key: it declares this UMI's presence.
+def _umi_structure_assertions(clauses):
+    """Collect per-clause read/length/offset assertions without overwriting."""
+    assertions = []
+    for clause in clauses:
         structure = {}
-        match = _UMI_LENGTH.search(text)
-        if match:
-            structure["length"] = match.group(1)
-        read = _UMI_READ.search(text)
-        if read:
-            structure["read"] = f"R{read.group(1)}"
-        offset = _UMI_OFFSET.search(text)
-        if offset:
-            structure["offset"] = offset.group(1).lower()
-        return "present", (structure or None)
-    if _UMI_UNKNOWN_PRESENCE.search(text) and not _UMI_UNKNOWN_STRUCTURE.search(text):
-        return "unknown", None
-    structure = {}
-    for clause in _umi_clause(text):
         if not _UMI_UNKNOWN_STRUCTURE.search(clause):
             match = _UMI_LENGTH.search(clause)
             if match:
@@ -329,7 +319,49 @@ def _umi_declaration(value):
         offset = _UMI_OFFSET.search(clause)
         if offset:
             structure["offset"] = offset.group(1).lower()
-    return "present", (structure or None)
+        if structure:
+            assertions.append(structure)
+    return assertions
+
+
+def _umi_unknown_dimensions(text):
+    """Dimensions the declaration explicitly leaves unknown, if any."""
+    text = str(text or "")
+    if not re.search(_UMI_UNKNOWN_WORDS, text, re.I):
+        return set()
+    dimensions = set()
+    if re.search(_UMI_LENGTH_WORDS, text, re.I):
+        dimensions.add("length")
+    if re.search(_UMI_READ_WORDS, text, re.I):
+        dimensions.add("read")
+    if re.search(_UMI_OFFSET_WORDS, text, re.I):
+        dimensions.add("offset")
+    return dimensions or {"length", "read", "offset"}
+
+
+def _umi_declaration(value):
+    """Return ``(presence, data)`` for one UMI statement, or None.
+
+    ``presence`` is ``absent``, ``present`` or ``unknown``.  For a present
+    declaration ``data`` carries the individual read/length/offset assertions
+    bound to the clauses that actually describe the UMI, plus any dimension the
+    statement explicitly leaves unknown.  An unrelated sequencing read length
+    outside the UMI clause is never bound.
+    """
+    text = str(value or "")
+    if _UMI_ANALYSIS_GUARD.search(text):
+        return None
+    if _UMI_ABSENCE_PATTERN.search(text) or _norm_key(text) in _UMI_ABSENCE_TOKENS:
+        return "absent", None
+    if _norm_key(text) in _UMI_UNKNOWN_TOKENS:
+        return "unknown", None
+    if not _UMI_KEYWORD.search(text):
+        # A bare value under a UMI key: it declares this UMI's presence.
+        return "present", {"structures": _umi_structure_assertions([text]), "unknown": _umi_unknown_dimensions(text)}
+    if _UMI_UNKNOWN_PRESENCE.search(text) and not _UMI_UNKNOWN_STRUCTURE.search(text):
+        return "unknown", None
+    return "present", {"structures": _umi_structure_assertions(_umi_clause(text)),
+                       "unknown": _umi_unknown_dimensions(text)}
 
 
 def _umi_status(values):
@@ -338,8 +370,9 @@ def _umi_status(values):
     Explicit absence stays separate from a missing statement; different absence
     wordings agree; an explicit ``unknown`` does not manufacture presence; and
     incompatible structure declarations stay conflicting rather than silently
-    resolving.  An analysis-only statement ("no UMI-based deduplication") is not
-    a library declaration.
+    resolving.  Presence with an incomplete or explicitly unknown structure stays
+    ``PRESENT_UNRESOLVED``.  An analysis-only statement ("no UMI-based
+    deduplication") is not a library declaration.
     """
     if not values:
         return "NOT_REPORTED", ""
@@ -351,13 +384,20 @@ def _umi_status(values):
     if presence == {"absent"}:
         return "ABSENT", context
     if "present" in presence:
-        structures = [declaration[1] for declaration in declarations
-                      if declaration[0] == "present" and declaration[1]]
+        assertions = []
+        unknown = set()
+        for declaration in declarations:
+            if declaration[0] != "present" or not declaration[1]:
+                continue
+            assertions.extend(declaration[1].get("structures", []))
+            unknown |= declaration[1].get("unknown", set())
         for dimension in ("length", "read", "offset"):
-            observed = {structure[dimension] for structure in structures if structure.get(dimension)}
+            observed = {assertion[dimension] for assertion in assertions if assertion.get(dimension)}
             if len(observed) > 1:
                 return "CONFLICT", context
-        if any(structure.get("length") for structure in structures):
+        read_known = any(assertion.get("read") for assertion in assertions)
+        length_known = any(assertion.get("length") for assertion in assertions)
+        if read_known and length_known and not ({"read", "length"} & unknown):
             return "PRESENT_RESOLVED", context
         return "PRESENT_UNRESOLVED", context
     return "NOT_REPORTED", context
@@ -488,7 +528,10 @@ def _library_fields(geo_rows, facts, gsm):
         values = merged.setdefault(field, [])
         if normalized not in values:
             values.append(normalized)
-            refs.setdefault(field, {})[len(values)] = ref
+        index = values.index(normalized) + 1
+        bucket = refs.setdefault(field, {}).setdefault(index, [])
+        if ref and ref not in bucket:
+            bucket.append(ref)
     for row in geo_rows:
         name = str(row.get("field_name", ""))
         if name.startswith("!Sample_"):
@@ -517,10 +560,11 @@ def _scoped_pairs(scoped, field_refs, fields, label):
     for field, occurrence, value in scoped:
         if field not in fields:
             continue
-        ref = field_refs.get(field, {}).get(occurrence, "")
+        origins = field_refs.get(field, {}).get(occurrence) or [""]
         for segment in _group_applicable_values(value, label):
             if _clean(segment):
-                pairs.append((_clean(segment), ref))
+                for origin in origins:
+                    pairs.append((_clean(segment), origin))
     return pairs
 
 
@@ -696,7 +740,7 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
             "analysis_read_structure_status": read_status,
             "metadata_resolution_status": "CONFLICT" if reference_status == "CONFLICT" or any(reason.endswith("CONFLICT") for reason in reasons) else "UNRESOLVED" if source_failure_blocks or reference_status in {"MISSING", "MIXED_UNRESOLVED", "SOURCE_FAILURE_UNRESOLVED"} else "RESOLVED",
             "reason_codes": ";".join(ordered_reasons(reasons)),
-            "evidence_refs": ";".join(sorted(set(refs))),
+            "evidence_refs": ";".join(sorted({token for ref in refs for token in str(ref or "").split(";") if token})),
         }
         rows.append(row)
     return rows

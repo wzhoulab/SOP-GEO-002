@@ -164,8 +164,11 @@ while the archive `library_selection` enum is preserved.
 
 A second review round (M1–M2) tightens the same path: UMI structure assertions
 are bound to the clauses that actually describe the UMI (so an unrelated read
-length cannot resolve it), incompatible structure declarations stay conflicting,
-and an explicit presence-unknown does not manufacture presence; and each scoped
-fragment maps back to the retained GEO `metadata_evidence.tsv` row or the
-SRA/ENA record that supplied it, so no locator is fabricated for a
-non-GEO source.
+length cannot resolve it), each read/length/offset assertion is kept
+individually and incompatible assertions stay conflicting whether they appear in
+one field or several, a structure resolves only with a consistent read and
+length (explicitly unknown components stay unresolved), and an explicit
+presence-unknown does not manufacture presence; and each scoped fragment maps
+back to the retained GEO `metadata_evidence.tsv` row or the SRA/ENA record that
+supplied it, with identical wording keeping every real origin so no locator is
+fabricated or dropped.

@@ -302,3 +302,54 @@ keep both. Regression: `test_scoped_source_refs_resolve_to_the_real_record`.
   `evidence/retained_gse186775_library_metadata_projection.json`).
 - R1 is retained and not reopened: its focused regression and the accepted
   `tests/test_v06_recovery.py` behavior are unchanged and still pass.
+
+## 10. Third review round: M1 sufficiency and M2 duplicate origins
+
+Focused re-review at `7af1f02` found the previous M1/M2 repairs incomplete
+(comment
+[#issuecomment-5825638898](https://github.com/wzhoulab/SOP-GEO-002/issues/12#issuecomment-5825638898)).
+The same responsibilities were closed with minimal local changes; no general
+UMI parser or new provenance system was added.
+
+### M1 — conservative structure sufficiency
+
+`_umi_declaration` now returns the individual read/length/offset assertions per
+UMI clause plus the dimensions the statement explicitly leaves unknown, and
+`_umi_status` merges them:
+
+- `R1 8bp UMI` -> `PRESENT_RESOLVED`; `8bp UMI` -> `PRESENT_UNRESOLVED`
+  (presence/length known, read identification missing).
+- `UMIs are 8 nt long; their read and position are unknown.` ->
+  `PRESENT_UNRESOLVED` (explicitly incomplete).
+- `R1 8bp UMI. R1 12bp UMI.` in one field -> `CONFLICT`; earlier per-clause
+  scanning overwrote the first assertion and missed this.
+- `Libraries contain UMIs of unknown length. Read 1 was sequenced for 150
+  cycles.` -> `PRESENT_UNRESOLVED`; the 150 cycles are not bound to the UMI.
+- `UMI: unknown` / `unknown` -> `NOT_REPORTED`; combined with a resolved
+  declaration it stays resolved, and compatible partial detail across fields
+  stays compatible.
+- A structure is `PRESENT_RESOLVED` only with a consistent read and length that
+  are not explicitly unknown; otherwise it remains `PRESENT_UNRESOLVED`.
+  Regressions: `test_umi_structure_conflicts_and_unknown_presence`.
+
+### M2 — duplicate wording keeps every real origin
+
+`_library_fields.add` now keeps a list of origins per merged occurrence, and
+`_dedupe_pairs` merges origins for identical text instead of dropping all but
+the first. `evidence_refs` is flattened and de-duplicated as tokens.
+
+- Mixed GEO occurrence `4` + linked SRA fact for `UMIs are present.` keeps both
+  `metadata_evidence.tsv:GSM1:!Sample_extract_protocol_ch1:4` and
+  `NCBI_SRA:EXPERIMENT_PACKAGE:7`.
+- Two identical GEO occurrences `4` and `9` keep both.
+  Regressions extend `test_scoped_source_refs_resolve_to_the_real_record` with
+  the mixed-source and duplicate-GEO cases.
+
+### Verification
+
+- Full offline suite: 26 files, all exit 0 at the fix source
+  (`evidence/offline_test_results_m1_m2_round3.txt`).
+- Retained real-evidence library-metadata projection re-run after the fixes
+  (`evidence/retained_gse186775_library_metadata.stage_b.tsv` and
+  `evidence/retained_gse186775_library_metadata_projection.json`).
+- R1 and all earlier accepted evidence are retained and not reopened.
