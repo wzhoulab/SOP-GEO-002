@@ -125,6 +125,17 @@ probe_summary=list(csv.DictReader((ctx.candidate/"09_manifest/run_summary.tsv").
 assert probe_summary["acquisition_attempt_count"]=="0" and probe_summary["download_state"]=="NOT_STARTED"
 h.cleanup()
 
+# An attempted-but-failed acquisition must be reported as an incomplete attempt,
+# not as a successful download.
+h,ctx,state,_=run_scenario(codes=(1,))
+assert state==deliver.FAILURE
+failed_readme=(ctx.candidate/"README.md").read_text()
+assert "| Acquisition |" in failed_readme
+assert "did not complete" in failed_readme and "Downloaded the expected FASTQ objects" not in failed_readme, failed_readme
+failed_summary=list(csv.DictReader((ctx.candidate/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
+assert failed_summary["acquisition_attempt_count"]=="1" and failed_summary["download_state"]=="FAILURE"
+h.cleanup()
+
 # Finder metadata can appear after publication rename.  It remains on disk but
 # is not promoted into the canonical artifact inventory.
 finder_bytes = b"finder metadata\x00"

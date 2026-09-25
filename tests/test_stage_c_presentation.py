@@ -114,6 +114,15 @@ def test_readme_projects_execution_and_reason():
     done = render_readme(executed, [])
     assert "| Acquisition |" in done and "Not executed in this run" not in done
 
+    # An attempted-but-failed acquisition is not reported as a completed download.
+    failed = base_summary(top_level_result="FAILURE", acquisition_attempt_count="1", download_state="FAILURE",
+                          delivered_fastq_count="0", expected_fastq_count="1",
+                          delivery_reconciliation_state="NOT_STARTED", publication_state="NOT_STARTED",
+                          primary_reason_code="FETCHNGS_EXIT_NONZERO")
+    failed_readme = render_readme(failed, [])
+    assert "| Acquisition |" in failed_readme and "did not complete" in failed_readme
+    assert "Downloaded the expected FASTQ objects" not in failed_readme
+
 
 def test_maintain_uses_preserved_task_identity_and_tolerates_unreadable():
     with tempfile.TemporaryDirectory() as temporary:

@@ -114,12 +114,13 @@ def _early_failure(records, candidate, fallback):
         row = _one(path)
         if not row:
             return {"stage": stage, "reason": "UNREADABLE_EARLY_RECORD", "evidence": str(path),
-                    "unreadable": True, "workflow": {}}
+                    "unreadable": True, "workflow": {}, "workflow_present": False}
     for path, stage, code in records:
         if path.is_file():
             return {"stage": stage, "reason": _first_code(_one(path).get("reason_codes", ""), code),
-                    "evidence": str(candidate), "unreadable": False, "workflow": {}}
-    return {"stage": "early_stop", "reason": fallback, "evidence": str(candidate), "unreadable": False, "workflow": {}}
+                    "evidence": str(candidate), "unreadable": False, "workflow": {}, "workflow_present": False}
+    return {"stage": "early_stop", "reason": fallback, "evidence": str(candidate),
+            "unreadable": False, "workflow": {}, "workflow_present": False}
 
 
 def _failure_record(candidate):
@@ -130,7 +131,7 @@ def _failure_record(candidate):
         workflow = _one(workflow_path)
         if not workflow:
             return {"stage": "recorded_stage", "reason": "UNREADABLE_WORKFLOW_RECORD",
-                    "evidence": str(workflow_path), "unreadable": True, "workflow": {}}
+                    "evidence": str(workflow_path), "unreadable": True, "workflow": {}, "workflow_present": True}
         if workflow.get("top_level_result") == "SUCCESS":
             return None
         stage = workflow.get("failure_stage") or workflow.get("checkpoint_stage") or "recorded_stage"
@@ -139,7 +140,7 @@ def _failure_record(candidate):
             reason = _one(candidate / "09_manifest" / "run_summary.tsv").get("primary_reason_code", "")
         return {"stage": stage, "reason": reason or "UNKNOWN",
                 "evidence": workflow.get("last_failure_evidence_ref") or str(candidate),
-                "unreadable": False, "workflow": workflow}
+                "unreadable": False, "workflow": workflow, "workflow_present": True}
     discovery = candidate / "01_metadata" / "discovery_summary.tsv"
     identity = candidate / "01_metadata" / "identity_summary.tsv"
     preflight = candidate / "work" / "metadata-validation" / "metadata_validation_summary.tsv"
@@ -151,7 +152,7 @@ def _failure_record(candidate):
     for path, row in ((discovery, discovery_row), (identity, identity_row), (preflight, preflight_row)):
         if path.is_file() and not row:
             return {"stage": "early_stop", "reason": "UNREADABLE_EARLY_RECORD", "evidence": str(path),
-                    "unreadable": True, "workflow": {}}
+                    "unreadable": True, "workflow": {}, "workflow_present": False}
     if discovery_row.get("run_result") and discovery_row["run_result"] != "SUCCESS":
         return _early_failure([(discovery, "geo_discovery", "ELIGIBILITY_REVIEW_REQUIRED")], candidate,
                               "ELIGIBILITY_REVIEW_REQUIRED")
@@ -164,7 +165,9 @@ def _failure_record(candidate):
     return None
 
 
-def _advice(record, classification, resume_selected):
+def _advice(record, classification, resume_selected, discovery_limited=False):
+    if discovery_limited:
+        return "No reliable automatic recovery could be established: the retained recovery records could not all be read. Inspect the evidence location above."
     if record.get("unreadable"):
         return "No reliable automatic recovery: the retained failure record cannot be read. Inspect the evidence location above."
     if classification != "UNFINISHED":
@@ -243,12 +246,18 @@ def main(argv=None):
         return 0
     time, path, record, classification = selected
     resume_selected = False
-    try:
-        selection = select_resumable_candidate(candidates, gse or None)
-        resume_selected = (selection.get("status") == "RESUMABLE"
-                           and selection.get("candidate", {}).get("path") == path)
-    except Exception:
-        resume_selected = False
+    if not discovery_limited:
+        # Recovery advice uses only the original recovery validation/selection
+        # authority; a listing rebuilt after recovery discovery failed must not
+        # become a validated recovery candidate list.
+        try:
+            selection = select_resumable_candidate(candidates, gse or None)
+            resume_selected = (selection.get("status") == "RESUMABLE"
+                               and selection.get("candidate", {}).get("path") == path)
+        except Exception:
+            resume_selected = False
+    else:
+        classification = ""
     print(f"Dataset: {gse or _candidate_gse(path) or 'unknown'}")
     print(f"Retained record: {path}")
     print(f"Recorded: {_recorded_time(path, record.get('workflow', {}))}")
@@ -256,7 +265,9 @@ def main(argv=None):
     print(f"Stage: {record.get('stage', '')}")
     reason = record.get("reason", "UNKNOWN")
     print(f"Cause: {reason} — {CAUSE_TEXT.get(reason, CAUSE_TEXT['UNKNOWN'])}")
-    if not record.get("workflow"):
+    if record.get("workflow_present") and not record.get("workflow"):
+        print("Note: a final workflow manifest exists but could not be read.")
+    elif not record.get("workflow_present"):
         print("Note: no final workflow manifest was recorded; the cause is read from the retained early evidence.")
     if discovery_limited:
         print("Note: the recovery discovery reader could not read all records; unreadable/incomplete diagnostic evidence is present.")
@@ -266,7 +277,7 @@ def main(argv=None):
             print(f"Also noted: a readable retained failure exists at {alternate[1]} "
                   f"(recorded {alternate[0]}; cause {alternate[2].get('reason', 'UNKNOWN')}).")
     print(f"Evidence: {record.get('evidence', path)}")
-    print(f"Next action: {_advice(record, classification, resume_selected)}")
+    print(f"Next action: {_advice(record, classification, resume_selected, discovery_limited)}")
     return 0
 
 

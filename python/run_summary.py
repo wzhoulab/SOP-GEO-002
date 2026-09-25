@@ -266,9 +266,20 @@ def _operations_rows(summary):
     download_state = summary["download_state"] or ""
     acquisition_performed = _attempts(summary) > 0 or download_state in {"SUCCESS", "FAILURE"}
     if acquisition_performed:
+        if reuse:
+            effect = "No new FASTQ objects were downloaded"
+        elif download_state == "SUCCESS" and str(summary["expected_fastq_count"]) not in {"", "0"} \
+                and str(summary["delivered_fastq_count"]) == str(summary["expected_fastq_count"]):
+            effect = "Downloaded the expected FASTQ objects"
+        elif download_state == "FAILURE":
+            effect = (f"The acquisition attempt did not complete; "
+                      f"{summary['delivered_fastq_count'] or '0'} of {summary['expected_fastq_count'] or 'unknown'} "
+                      "expected FASTQ object(s) delivered")
+        else:
+            effect = "The acquisition attempt ran; see the checks and limitations"
         rows.append(("Acquisition",
                      "Reused the previously accepted delivery" if reuse else "Pinned direct-FTP fetchngs projection",
-                     "No new FASTQ objects were downloaded" if reuse else "Downloaded the expected FASTQ objects"))
+                     effect))
     reconciliation = summary["delivery_reconciliation_state"] or ""
     qualification_done = summary["publication_state"] in {"SUCCESS", "FAILURE"} or reconciliation in {"SUCCESS", "FAILURE"}
     if qualification_done:

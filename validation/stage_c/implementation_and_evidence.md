@@ -250,3 +250,42 @@ regressions was inaccurate at that revision (it had layout/links, no-usable and
 maintenance-failure checks). Those assertions now exist, together with the
 controller-generated README regression. Test-count-independent behavior is the
 basis for the claim.
+
+## Third review round: A (doctor tolerant discovery) and B (attempted vs downloaded)
+
+Re-review at `a3acdd8` accepted R4/R5 and found two localized defects
+([comment](https://github.com/wzhoulab/SOP-GEO-002/issues/13#issuecomment-5826596281)).
+
+### A — tolerant discovery must not manufacture recovery eligibility
+When the recovery discovery reader cannot read all records, `doctor` still
+enumerates and reads candidates for diagnosis, but recovery advice is no longer
+derived from that rebuilt listing: `select_resumable_candidate` is consulted
+only when the original recovery discovery succeeded, and the limited path states
+that no reliable automatic recovery could be established. The generic
+`classify_candidate` UNFINISHED meaning is not substituted for validated
+recovery eligibility. The output also distinguishes "a final workflow manifest
+exists but could not be read" from "no final workflow manifest was recorded".
+Regressions: the GSE-filtered doctor path over a readable discovery failure plus
+an unreadable workflow record must not offer resume
+(`tests/test_v06_recovery.py`).
+
+### B — attempted acquisition is not a completed download
+`_operations_rows` now derives the acquisition effect from the recorded
+download state and delivered/expected counts: a failed attempt is reported as
+"the acquisition attempt did not complete; N of M expected FASTQ object(s)
+delivered", and the completed-download wording is used only when the download
+state is SUCCESS and all expected objects were delivered. The
+controller-generated README regression adds the `codes=(1,)` failed-attempt case
+(`tests/test_delivery_controller.py`), and the summary-based projection test
+covers the failed wording (`tests/test_stage_c_presentation.py`).
+
+### Verification
+- Full offline suite, all exit 0 at the fix source
+  (`evidence/offline_test_results_ab_round3.txt`).
+- Direct `doctor.main` on the review fixture: the default path shows the
+  unreadable record with the distinguishing note and no resume advice, and the
+  `--gse GSE1` path shows the readable discovery failure with no resume advice.
+- Controller fixture `run_scenario(codes=(1,))` produces a README whose
+  Acquisition row describes the incomplete attempt (0 of 1 expected objects)
+  rather than a completed download.
+- R4/R5 and the previously accepted R2 behavior are unchanged.

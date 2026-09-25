@@ -315,6 +315,10 @@ def test_doctor_reports_unreadable_record_without_erasing_failure():
         assert "UNREADABLE_WORKFLOW_RECORD" in output, output
         assert "ELIGIBILITY_EVIDENCE_CONFLICT" in output, output
         assert "[Errno" not in output
+        # A listing rebuilt after recovery discovery failed must not offer resume.
+        filtered = _doctor_output(root, "GSE1")
+        assert "Resume the retained occurrence" not in filtered, filtered
+        assert "No reliable automatic recovery" in filtered, filtered
 
 
 if __name__ == "__main__":
