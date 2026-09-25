@@ -54,7 +54,7 @@ def main(argv=None):
     )
     context.approved = {"srrs": sorted(approved_srrs), "manifest": manifest, "summary": {}, "sha256": "", "bytes": b""}
     context.stages["reconciliation_state"] = deliver.SUCCESS
-    deliver._write_published_handoff(context, file_rows, sorted(approved_srrs))
+    deliver._write_published_handoff(context, file_rows, sorted(approved_srrs), deliver.SUCCESS)
     write_run_summary(delivery, metadata)
     deliver.DeliveryController()._inventory(context, file_rows)
     inventory = validate_artifact_inventory(delivery)
