@@ -150,6 +150,30 @@ Stage 2 validation report. MD5 has no numeric lower bound, but the actual
 `config/r_dependencies.tsv`; they are not duplicated in the top-level
 checklist.
 
+### What the product actually checks
+
+The declared floors are the approved support policy, not a claim that every
+minimum is numerically probed at run time. Current behavior:
+
+- **Python** — a numeric `>= 3.11` check is enforced before scientific work.
+- **Rscript, Java, Nextflow, GNU-wget, MD5** — the executable capability is
+  required by preflight and is probed for presence/functional use; a missing
+  capability fails closed. GNU wget compatibility is validated against the
+  frozen transfer constraint at acquisition.
+- **R packages** — loaded through the API probes in `config/r_dependencies.tsv`;
+  missing declared packages may be installed by `--maintain`.
+- The R, Java and Nextflow numeric floors above are documented support floors.
+  They are not independently re-verified as exact minimum versions merely
+  because they are declared. Do not present a declared but unchecked floor as
+  verified, and do not change a support floor to match a development host.
+
+`--maintain` may install missing declared R packages in the active host R
+library and, only when `SOP_GEO_002_MAINTAIN_UPGRADE=1` is set, request updates;
+it also performs an upstream candidate check that needs network access. It does
+not activate a candidate or change the installed release. Its terminal summary
+and the `maintenance_report.tsv` under the printed report root record the actual
+component results, including failures or unavailable checks.
+
 ## Isolated Stage A source verification
 
 The existing R engine source route honors `SOP_GEO_002_ROOT` for modules. It now

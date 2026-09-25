@@ -93,7 +93,8 @@ assert run_summary["delivery_completeness"]=="COMPLETE" and run_summary["deliver
 assert run_summary["brs_handoff_path"]=="02_fastq/BRS001_handoff.tsv" and run_summary["brs_handoff_unit_count"]=="1"
 handoff=list(csv.DictReader((ctx.formal/"02_fastq/BRS001_handoff.tsv").open(),delimiter="\t"))
 assert len(handoff)==1 and handoff[0]["unit_id"]=="SRR1" and handoff[0]["layout"]=="SE" and handoff[0]["fastq_1"]=="SRR1.fastq.gz"
-assert "Final data ready: YES" in (ctx.formal/"README.md").read_text()
+readme_text=(ctx.formal/"README.md").read_text()
+assert "## 1. Run summary" in readme_text and "SUCCESS" in readme_text and "(02_fastq/BRS001_handoff.tsv)" in readme_text
 h.cleanup()
 
 # A failed post-publication verification must not leave an apparently runnable
@@ -108,7 +109,7 @@ assert not (retained/"02_fastq/BRS001_handoff.tsv").exists()
 assert (retained/"09_manifest/run_summary.tsv").is_file()
 run_summary=list(csv.DictReader((retained/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
 assert run_summary["brs_handoff_unit_count"]=="0" and run_summary["brs_handoff_path"]==""
-assert "No runnable handoff" in (retained/"README.md").read_text()
+assert "No runnable FASTQ deliverable was published" in (retained/"README.md").read_text()
 h.cleanup()
 
 # Finder metadata can appear after publication rename.  It remains on disk but
@@ -133,7 +134,8 @@ h,ctx,state,runner=run_scenario(authorized=False); assert state==deliver.FAILURE
 workflow,_=manifests(ctx.candidate); assert "DOWNLOAD_NOT_AUTHORIZED" in workflow["reason_codes"] and workflow["download_authorized"]=="FALSE"
 run_summary=list(csv.DictReader((ctx.candidate/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
 assert run_summary["final_data_ready"]=="NO" and run_summary["primary_reason_code"]=="DOWNLOAD_NOT_AUTHORIZED"
-assert "Formal project published: NO" in (ctx.candidate/"README.md").read_text()
+candidate_readme=(ctx.candidate/"README.md").read_text()
+assert "FAILURE" in candidate_readme and "No runnable FASTQ deliverable was published" in candidate_readme
 h.cleanup()
 
 # The production Linux primitive moves only to an absent target and never clobbers.

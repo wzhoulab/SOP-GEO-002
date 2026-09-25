@@ -223,7 +223,7 @@ with tempfile.TemporaryDirectory() as temporary:
     partial_summary = next(row for row in __import__("csv").DictReader((partial_formal / "09_manifest/run_summary.tsv").open(), delimiter="\t"))
     assert partial_summary["brs_handoff_path"] == "02_fastq/BRS001_handoff.tsv"
     assert partial_summary["brs_handoff_unit_count"] == "1" and partial_summary["brs_handoff_fastq_count"] == "1"
-    assert "## BRS-001 handoff" in (partial_formal / "README.md").read_text()
+    assert "(02_fastq/BRS001_handoff.tsv)" in (partial_formal / "README.md").read_text()
 
     class RetryRunner(PartialRunner):
         def __init__(self): self.count = 0

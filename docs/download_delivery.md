@@ -58,6 +58,13 @@ its own files cannot support. The handoff never changes the approved set,
 expected artifacts, reconciliation, completeness or publication gates; see
 [the BRS-001 handoff field guide](brs_handoff.md).
 
+The published `README.md` is the seven-section Run report (run summary, Methods
+draft, key outputs, next steps, inputs and task scope, processing and
+interpretation, checks and limitations). It is generated from the same
+canonical records and uses relative links, so the report stays readable when the
+whole delivery directory is moved. Detailed logs, manifests and hashes remain
+in their existing diagnostic locations.
+
 ## Runtime boundaries
 
 R, Python, Java, Nextflow, GNU wget, and an MD5 utility are resolved from the

@@ -121,15 +121,14 @@ def run(root: pathlib.Path, report_root: pathlib.Path) -> int:
     report_root = pathlib.Path(report_root).resolve()
     report_root.mkdir(parents=True, exist_ok=True)
     rows = [
-        {"layer": "current_installation_health", "status": "PASS", "detail": "active manifest and R package maintenance completed"},
         {"layer": "current_projection_qualification", "status": "PASS", "detail": ""},
     ]
     try:
         identity = _provenance(root)
         validate_projection(root)
-        rows[1]["detail"] = f"release={identity.get('upstream_release')}; commit={identity.get('upstream_commit')}; projection={identity.get('projection_sha256')}"
+        rows[0]["detail"] = f"release={identity.get('upstream_release')}; commit={identity.get('upstream_commit')}; projection={identity.get('projection_sha256')}"
     except Exception as error:
-        rows[1] = {"layer": "current_projection_qualification", "status": "FAIL", "detail": type(error).__name__ + ":" + str(error)}
+        rows[0] = {"layer": "current_projection_qualification", "status": "FAIL", "detail": type(error).__name__ + ":" + str(error)}
     if os.environ.get("SOP_GEO_002_MAINTENANCE_NO_NETWORK") == "1":
         rows.extend([
             {"layer": "upstream_candidate_check", "status": "UNAVAILABLE", "detail": "network disabled by maintenance test/control"},

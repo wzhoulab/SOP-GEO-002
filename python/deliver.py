@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-import argparse, csv, ctypes, errno, hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys
+import argparse, csv, ctypes, errno, hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys, threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -118,6 +118,72 @@ INVOCATION_OWNERSHIP_MARKER_NAME = ".sop_geo_002_invocation_owner"
 def emit_stage(description):
     """Emit the small human-facing progress surface used by the routine path."""
     print(f"[STAGE] {description}", file=sys.stderr, flush=True)
+
+
+def _expected_progress_files(facts, srrs):
+    """Frozen expected FASTQ files for the executing SRR set (basename -> size)."""
+    wanted = set(srrs)
+    expected = {}
+    for row in facts:
+        if row.get("srr") in wanted and row.get("basename"):
+            try:
+                expected[row["basename"]] = int(row.get("expected_bytes", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+    return expected
+
+
+def _completed_progress_files(fastq_root, expected):
+    """Files whose on-disk size matches the frozen expectation (downloaded)."""
+    root = pathlib.Path(fastq_root)
+    completed = set()
+    for name, size in expected.items():
+        path = root / name
+        try:
+            if path.is_file() and (size <= 0 or path.stat().st_size == size):
+                completed.add(name)
+        except OSError:
+            continue
+    return completed
+
+
+def _emit_file_progress(completed, total):
+    print(f"Downloaded: {completed}/{total} files", file=sys.stderr, flush=True)
+
+
+def _run_acquisition_with_progress(runner, execution_input, attempt_full, attempt_root, expected, interval=5.0):
+    """Run one acquisition attempt and report honest file-level completion.
+
+    A file counts only when its size matches the frozen expected size, so an
+    in-progress partial is never reported complete.  The count is files, not
+    SRRs/GSMs/published units, and it is a display projection only: the existing
+    reconciliation and publication authority is unchanged.  Retries are not
+    double counted because each name is counted at most once.
+    """
+    total = len(expected)
+    if not total:
+        return runner.run_full(execution_input, attempt_full, attempt_root)
+    stop = threading.Event()
+    last = {"count": -1}
+
+    def poll():
+        while not stop.wait(interval):
+            completed = len(_completed_progress_files(attempt_full / "fastq", expected))
+            if completed != last["count"]:
+                last["count"] = completed
+                _emit_file_progress(completed, total)
+
+    worker = threading.Thread(target=poll, daemon=True)
+    worker.start()
+    try:
+        result = runner.run_full(execution_input, attempt_full, attempt_root)
+    finally:
+        stop.set()
+        worker.join()
+    completed = len(_completed_progress_files(attempt_full / "fastq", expected))
+    if completed != last["count"]:
+        _emit_file_progress(completed, total)
+    return result
 
 
 def toolchain_parameter_hash():
@@ -1058,6 +1124,7 @@ class DeliveryController:
                 raise TechnicalFailure(["FRESH_FULL_RUN_ROOT_REQUIRED"])
             runner=self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
             execution_srrs = ctx.delta_srrs or ctx.approved["srrs"]
+            progress_expected = _expected_progress_files(facts, execution_srrs)
             execution_input = input_path
             if ctx.delta_srrs:
                 execution_input = ctx.work/"additive_execution_input.csv"
@@ -1099,7 +1166,7 @@ class DeliveryController:
             ctx.observations = (runner.probe(runtime_root) if hasattr(runner, "probe") else []) + control_observations
             if hasattr(runner, "resume_mode"):
                 runner.resume_mode = ctx.resume_mode
-            emit_stage("FASTQ acquisition")
+            emit_stage("FASTQ acquisition...")
             for attempt in range(1, 4):
                 attempt_root = ctx.work if attempt == 1 else ctx.work / f"attempt-{attempt}"
                 attempt_full = full if attempt == 1 else attempt_root / "full-out"
@@ -1109,7 +1176,7 @@ class DeliveryController:
                 ctx.active_attempt = str(attempt)
                 ctx.attempts.append({"attempt": attempt, "start_utc": "", "end_utc": "", "approved_set_sha256": ctx.approved["sha256"], "expected_artifact_hash": ctx.expected_hash, "physical_input_sha256": ctx.physical_execution_input_hash, "outcome": "STARTED", "retryable": "", "reason": ""})
                 write_workflow_checkpoint(ctx, "ACQUISITION_ATTEMPT_STARTED", top=STOPPED)
-                result = runner.run_full(execution_input, attempt_full, attempt_root)
+                result = _run_acquisition_with_progress(runner, execution_input, attempt_full, attempt_root, progress_expected)
                 code = result["exit_code"]
                 ctx.download_exit = str(code)
                 retryable, retry_reason = (False, "") if code == 0 else classify_acquisition_failure(result)
@@ -1143,7 +1210,7 @@ class DeliveryController:
             validate_wget_runtime_version(full)
             full_resolved,_=parse_resolved_sets(full); set_mismatch("FULL_RUN",execution_srrs,full_resolved); ctx.full_resolved=full_resolved; ctx.stages["download_state"]=SUCCESS
             write_workflow_checkpoint(ctx, "QUALIFICATION_IN_PROGRESS", top=STOPPED)
-            emit_stage("Artifact qualification and reconciliation")
+            emit_stage("Artifact qualification and reconciliation...")
             full_facts=expected_file_facts(full/"samplesheet/samplesheet.csv")
             expected_execution_facts = [row for row in facts if row.get("srr") in set(execution_srrs)]
             if file_fact_signature(full_facts)!=file_fact_signature(expected_execution_facts): raise TechnicalFailure(["FULL_RUN_FILE_FACT_MISMATCH"])
@@ -1212,7 +1279,7 @@ class DeliveryController:
                 self._restore_work_root(ctx, previous_work)
                 raise
             write_workflow_checkpoint(ctx, "PUBLICATION_READY", top=STOPPED)
-            emit_stage("Formal publication")
+            emit_stage("Formal publication...")
             persist_status(ctx,STOPPED,["PUBLICATION_NOT_COMPLETED"],file_rows=candidate_rows)
             identity_relative = None
             try:
@@ -1370,8 +1437,9 @@ class DeliveryController:
                 ctx.runtime_root.mkdir(parents=True, exist_ok=True)
                 ctx.observations = runner.probe(ctx.runtime_root) if hasattr(runner, "probe") else []
                 if hasattr(runner, "resume_mode"): runner.resume_mode = True
-                emit_stage("FASTQ acquisition")
+                emit_stage("FASTQ acquisition...")
                 execution_srrs = [item for item in (physical_input.read_text(encoding="ascii").splitlines()) if item]
+                progress_expected = _expected_progress_files(facts, execution_srrs)
                 for attempt in range(max_attempt + 1, 4):
                     attempt_root = paths["work"] if attempt == 1 else paths["work"] / f"attempt-{attempt}"
                     attempt_full = paths["work"] / "full-out" if attempt == 1 else attempt_root / "full-out"
@@ -1380,7 +1448,7 @@ class DeliveryController:
                     ctx.active_attempt = str(attempt)
                     ctx.attempts.append({"attempt": attempt, "start_utc": "", "end_utc": "", "approved_set_sha256": ctx.approved["sha256"], "expected_artifact_hash": ctx.expected_hash, "physical_input_sha256": ctx.physical_execution_input_hash, "outcome": "STARTED", "retryable": "", "reason": ""})
                     write_workflow_checkpoint(ctx, "ACQUISITION_ATTEMPT_STARTED", top=STOPPED)
-                    result = runner.run_full(physical_input, attempt_full, attempt_root)
+                    result = _run_acquisition_with_progress(runner, physical_input, attempt_full, attempt_root, progress_expected)
                     code = result["exit_code"]; ctx.download_exit = str(code)
                     retryable, retry_reason = (False, "") if code == 0 else classify_acquisition_failure(result)
                     ctx.attempts[-1].update({"start_utc": result.get("start_utc", ""), "end_utc": result.get("end_utc", ""), "outcome": "SUCCESS" if code == 0 else "FAILURE", "retryable": "YES" if retryable else "NO", "reason": "" if code == 0 else retry_reason})
@@ -1411,7 +1479,7 @@ class DeliveryController:
                 self._restore_work_root(ctx, previous_work)
                 raise
             write_workflow_checkpoint(ctx, "PUBLICATION_READY", top=STOPPED)
-            emit_stage("Formal publication")
+            emit_stage("Formal publication...")
             persist_status(ctx, STOPPED, ["PUBLICATION_NOT_COMPLETED"], file_rows=ctx.audit_file_rows)
             self.renamer(candidate, paths["formal"])
             self.boundary(paths["formal"])

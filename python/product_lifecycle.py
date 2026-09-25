@@ -488,11 +488,11 @@ def _post_activation_probe(home: pathlib.Path, manifest: dict) -> None:
     wrapper = home / ".local" / "bin" / PRODUCT
     environment = os.environ.copy()
     environment["HOME"] = str(home)
-    result = subprocess.run([str(wrapper), "--version"], env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    result = subprocess.run([str(wrapper), "--version"], env=environment, cwd=str(home), text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     expected = f"{PRODUCT} {manifest['version']} release_identity={manifest['release_identity']} active_release={manifest['active_release']}"
     if result.returncode != 0 or result.stdout.strip() != expected:
         raise LifecycleError("POST_ACTIVATION_VALIDATION_FAILED", "--version")
-    help_result = subprocess.run([str(wrapper), "--help"], env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    help_result = subprocess.run([str(wrapper), "--help"], env=environment, cwd=str(home), text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     if help_result.returncode != 0 or "--maintain" not in help_result.stdout:
         raise LifecycleError("POST_ACTIVATION_VALIDATION_FAILED", "--help")
 
@@ -807,8 +807,47 @@ def _report_lifecycle_result(result: str) -> None:
     print(result)
 
 
+def _write_tsv(path: pathlib.Path, rows) -> None:
+    fields = ["layer", "status", "detail"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields, delimiter="\t", lineterminator="\n", extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _recent_task_rows(home: pathlib.Path, limit: int = 10):
+    """Summarize retained stopped/failed tasks from existing records (bounded)."""
+    formal_root = pathlib.Path(os.environ.get("SOP_GEO_002_FORMAL_ROOT") or (home / "Lab_Project" / "Public_GEO_RNAseq_FASTQ"))
+    if not formal_root.is_dir():
+        return []
+    import csv as _csv
+    found = []
+    for path in formal_root.glob(".GSE*.candidate.*"):
+        if not path.is_dir():
+            continue
+        workflow = path / "09_manifest" / "workflow_manifest.tsv"
+        row = {}
+        if workflow.is_file():
+            try:
+                with workflow.open(encoding="utf-8", newline="") as handle:
+                    rows = list(_csv.DictReader(handle, delimiter="\t"))
+                row = rows[0] if len(rows) == 1 else {}
+            except (OSError, _csv.Error):
+                row = {}
+        gse = row.get("gse_accession", "") or path.name.split(".candidate.")[0].lstrip(".")
+        stage = row.get("failure_stage") or row.get("checkpoint_stage") or "early_stop"
+        reason = row.get("last_failure_code") or row.get("primary_reason_code") or "UNKNOWN"
+        recorded = row.get("start_utc") or row.get("checkpoint_utc") or ""
+        found.append((str(recorded), gse, stage, reason, str(path)))
+    found.sort(reverse=True)
+    return [{"layer": "retained_task", "status": "STOPPED",
+             "detail": f"{gse}|{stage}|{reason}|{path}" if not recorded else f"{recorded}|{gse}|{stage}|{reason}|{path}"}
+            for recorded, gse, stage, reason, path in found[:limit]]
+
+
 def _maintain(home: pathlib.Path) -> int:
-    """Run active-release maintenance without changing the active release."""
+    """Run active-release maintenance; report actual results and failures."""
     manifest_path = _manifest_path(home)
     if not manifest_path.is_file():
         raise LifecycleError("NO_ACTIVE_INSTALLATION")
@@ -819,30 +858,56 @@ def _maintain(home: pathlib.Path) -> int:
     cache = home / ".cache"
     cache.mkdir(parents=True, exist_ok=True)
     report_root = pathlib.Path(tempfile.mkdtemp(prefix="sop-geo-002-maintain-", dir=str(cache)))
-    command = [shutil.which("Rscript") or "", str(release / f"SOP_GEO_002_v{manifest['version']}.R"), "--maintain"]
-    if not command[0] or not pathlib.Path(command[1]).is_file():
-        raise LifecycleError("MAINTAIN_RSCRIPT_REQUIRED", "Rscript")
     environment = {**os.environ, "SOP_GEO_002_ROOT": str(release), "SOP_GEO_002_PRODUCT_ROOT": str(home / ".local" / "share" / PRODUCT), "SOP_GEO_002_MAINTENANCE_ROOT": str(report_root)}
-    result = subprocess.run(command, cwd=home, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-    (report_root / "r_packages.log").write_text(result.stdout, encoding="utf-8")
-    if result.returncode:
-        raise LifecycleError("MAINTAIN_R_PACKAGE_FAILED", result.stdout[-1000:])
+    rows = []
+
+    rscript = shutil.which("Rscript") or ""
+    engine = release / f"SOP_GEO_002_v{manifest['version']}.R"
+    if not rscript or not engine.is_file():
+        rows.append({"layer": "r_package_maintenance", "status": "UNAVAILABLE", "detail": "Rscript or active release engine is missing"})
+    else:
+        result = subprocess.run([rscript, str(engine), "--maintain"], cwd=home, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        (report_root / "r_packages.log").write_text(result.stdout, encoding="utf-8")
+        detail = "declared R packages are loadable" if result.returncode == 0 else result.stdout[-500:].strip()
+        rows.append({"layer": "r_package_maintenance", "status": "PASS" if result.returncode == 0 else "FAIL", "detail": detail})
+
     python = shutil.which("python3")
     if not python:
-        raise LifecycleError("MAINTAIN_PYTHON_REQUIRED")
-    checked = subprocess.run([python, str(release / "python" / "runtime_preflight.py"), "--maintain", "--release-root", str(release), "--report-root", str(report_root)], cwd=home, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-    (report_root / "runtime_preflight.log").write_text(checked.stdout, encoding="utf-8")
-    if checked.returncode:
-        raise LifecycleError("MAINTAIN_PREFLIGHT_FAILED", checked.stdout[-1000:])
+        rows.append({"layer": "runtime_preflight", "status": "UNAVAILABLE", "detail": "host python3 is missing"})
+    else:
+        checked = subprocess.run([python, str(release / "python" / "runtime_preflight.py"), "--maintain", "--release-root", str(release), "--report-root", str(report_root)], cwd=home, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        (report_root / "runtime_preflight.log").write_text(checked.stdout, encoding="utf-8")
+        rows.append({"layer": "runtime_preflight", "status": "PASS" if checked.returncode == 0 else "FAIL",
+                     "detail": "host capabilities and projection probe completed" if checked.returncode == 0 else checked.stdout[-500:].strip()})
+
     maintenance = release / "python" / "maintenance.py"
-    if not maintenance.is_file():
-        raise LifecycleError("MAINTAIN_CANDIDATE_CHECK_MISSING")
-    candidate = subprocess.run([python, str(maintenance), "--release-root", str(release), "--report-root", str(report_root)], cwd=home, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-    (report_root / "candidate_check.log").write_text(candidate.stdout, encoding="utf-8")
-    if candidate.returncode:
-        raise LifecycleError("MAINTAIN_CANDIDATE_CHECK_FAILED", candidate.stdout[-1000:])
-    print(report_root)
-    return 0
+    if not python or not maintenance.is_file():
+        rows.append({"layer": "upstream_candidate_check", "status": "UNAVAILABLE", "detail": "maintenance component or python3 is missing"})
+    else:
+        candidate = subprocess.run([python, str(maintenance), "--release-root", str(release), "--report-root", str(report_root)], cwd=home, env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        (report_root / "candidate_check.log").write_text(candidate.stdout, encoding="utf-8")
+        component = []
+        component_report = report_root / "maintenance_report.tsv"
+        if component_report.is_file():
+            try:
+                with component_report.open(encoding="utf-8", newline="") as handle:
+                    component = list(csv.DictReader(handle, delimiter="\t"))
+            except (OSError, csv.Error):
+                component = []
+        rows.extend(component)
+        if candidate.returncode:
+            rows.append({"layer": "upstream_candidate_check", "status": "FAIL", "detail": candidate.stdout[-500:].strip()})
+
+    rows.extend(_recent_task_rows(home))
+    _write_tsv(report_root / "maintenance_report.tsv", rows)
+
+    print("SOP-GEO-002 maintenance")
+    print(f"Report: {report_root}")
+    for row in rows:
+        detail = f" — {row.get('detail')}" if row.get("detail") else ""
+        print(f"- {row.get('layer')}: {row.get('status')}{detail}")
+    failed = any(row.get("status") == "FAIL" for row in rows)
+    return 1 if failed else 0
 
 
 def main(argv: list[str] | None = None) -> int:

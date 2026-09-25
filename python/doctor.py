@@ -1,31 +1,49 @@
 #!/usr/bin/env python3
-"""Read-only v0.6 recovery doctor.
+"""Read-only v0.7 recovery doctor.
 
-The doctor consumes recorded lifecycle/workflow facts only.  It intentionally
-does not probe the network, filesystem capacity, executables, subprocesses or
-any scientific source.
+The doctor reports the most recent retained failure/stop record and a brief
+plain-language explanation of its cause, using only existing records.  It does
+not probe the network, filesystem capacity, executables or scientific sources,
+and it never resumes, repairs, reruns, cleans up or rewrites anything.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import pathlib
+import re
 import sys
 
 from runtime_preflight import require_supported_python
 
 require_supported_python()
 
-from snapshot_lifecycle import classify_candidate, discover_resumable_candidates, select_resumable_candidate
-from snapshot_lifecycle import read_tsv
-from run_topology import COMPLETENESS_FIELDS
+from snapshot_lifecycle import classify_candidate, discover_resumable_candidates
 
 
-COMPLETENESS_REQUIRED_CHECKPOINTS = {
-    "QUALIFICATION_COMPLETE", "TERMINAL_RECORDS_COMPLETE", "PUBLICATION_READY",
-    "PUBLICATION_FAILED_CANDIDATE_RETAINED", "ACCEPTED_FORMAL_CLOSE", "TERMINAL_NON_RESUMABLE",
+CAUSE_TEXT = {
+    "ACQUISITION_RETRY_EXHAUSTED": "the bounded acquisition retries were exhausted before the expected files arrived",
+    "FETCHNGS_EXIT_NONZERO": "the acquisition workflow exited before completing the expected files",
+    "DOWNLOAD_NOT_AUTHORIZED": "the run stopped before download authorization",
+    "ACQUISITION_ATTEMPT_FAILED": "an acquisition attempt failed before all expected files arrived",
+    "PUBLICATION_FAILED_CANDIDATE_RETAINED": "publication did not complete; the candidate was retained",
+    "POST_PUBLICATION_VERIFICATION_FAILED": "post-publication verification did not pass",
+    "NO_SELECTED_GSM": "no GSM was selectable after scientific eligibility",
+    "SELECTED_GSM_NOT_ELIGIBLE": "the selected GSM was not final ELIGIBLE",
+    "ELIGIBILITY_REVIEW_REQUIRED": "scientific eligibility needed review before a decision",
+    "ELIGIBILITY_EVIDENCE_CONFLICT": "scientific evidence conflicted for a member",
+    "ELIGIBILITY_EVIDENCE_INCOMPLETE": "scientific evidence was incomplete for a member",
+    "SOURCE_TEMPORARY_UNAVAILABLE": "an official source was temporarily unavailable",
+    "SOURCE_ASYMMETRY": "an official source did not report the same relationship",
+    "SRX_SCOPE_UNRESOLVED": "an experiment's technical scope could not be resolved",
+    "PREFLIGHT_FAILED": "the acquisition preflight did not pass",
+    "CANONICAL_COMPLETENESS_MISSING": "a required completeness record is missing for the recorded stage",
+    "CANONICAL_COMPLETENESS_INVALID": "the recorded completeness cannot be reconciled",
+    "UNKNOWN": "no specific cause was recorded",
 }
-VALID_COMPLETENESS = {"NOT_EVALUATED", "COMPLETE", "PARTIAL", "NONE", "UNRESOLVED"}
+
+CANDIDATE_NAME = re.compile(r"\.(?P<gse>GSE[0-9]+)\.candidate\.(?P<stamp>[0-9]{8}T[0-9]{6}Z)")
 
 
 def parse_args(argv=None):
@@ -35,109 +53,161 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def recorded_projection(candidate, workflow):
-    """Project existing canonical records without recomputing scientific state."""
-    root = pathlib.Path(candidate) / "09_manifest"
-    result = {"completeness": "", "expected_hash": "", "reconciliation_rows": "",
-              "canonical_status": "ABSENT", "next_action": "RESUME", "reason": ""}
-    completeness = root / "delivery_completeness.tsv"
-    if completeness.is_file():
-        try:
-            _, rows = read_tsv(completeness, COMPLETENESS_FIELDS)
-            gse_rows = [item for item in rows if item.get("entity_level") == "GSE"]
-            if len(gse_rows) != 1:
-                raise ValueError("canonical completeness must contain exactly one GSE row")
-            gse_row = gse_rows[0]
-            if gse_row.get("entity_accession", "").upper() != workflow.get("gse_accession", "").upper():
-                raise ValueError("canonical completeness GSE does not match workflow GSE")
-            if any(gse_row.get(field, "") for field in ("parent_gse_accession", "parent_gsm_accession", "parent_srx_accession")):
-                raise ValueError("canonical completeness GSE row has inconsistent parent identity")
-            if gse_row.get("completeness") not in VALID_COMPLETENESS:
-                raise ValueError("canonical completeness has an invalid value")
-            result["completeness"] = gse_row["completeness"]
-            result["canonical_status"] = "COHERENT"
-            workflow_value = workflow.get("delivery_completeness", "")
-            if workflow_value and workflow_value != result["completeness"]:
-                result["next_action"] = "NO_SAFE_ACTION"
-                result["reason"] = "CANONICAL_WORKFLOW_DISAGREEMENT"
-        except (OSError, ValueError):
-            result["completeness"] = "CANONICAL_RECORD_CONFLICT"
-            result["canonical_status"] = "CONFLICT"
-            result["next_action"] = "NO_SAFE_ACTION"
-            result["reason"] = "CANONICAL_COMPLETENESS_INVALID"
-    if not completeness.is_file():
-        if workflow.get("checkpoint_stage") in COMPLETENESS_REQUIRED_CHECKPOINTS:
-            result["completeness"] = "CANONICAL_RECORD_CONFLICT"
-            result["canonical_status"] = "MISSING_REQUIRED"
-            result["next_action"] = "NO_SAFE_ACTION"
-            result["reason"] = "CANONICAL_COMPLETENESS_MISSING"
-        else:
-            result["completeness"] = "NOT_RECORDED"
-    expected_hash = root / "expected_artifacts.sha256"
-    if expected_hash.is_file():
-        try:
-            result["expected_hash"] = expected_hash.read_text(encoding="ascii").strip().split()[0]
-        except (OSError, UnicodeError, IndexError):
-            result["expected_hash"] = "MALFORMED_CANONICAL_RECORD"
-    reconciliation = root / "artifact_reconciliation.tsv"
-    if reconciliation.is_file():
-        try:
-            result["reconciliation_rows"] = str(max(0, len(read_tsv(reconciliation)[1])))
-        except (OSError, ValueError):
-            result["reconciliation_rows"] = "MALFORMED_CANONICAL_RECORD"
-    if not result["expected_hash"]:
-        result["expected_hash"] = workflow.get("expected_artifacts_sha256", "")
-    return result
+def _read_tsv(path):
+    path = pathlib.Path(path)
+    if not path.is_file():
+        return []
+    try:
+        with path.open(encoding="utf-8", newline="") as handle:
+            return list(csv.DictReader(handle, delimiter="\t"))
+    except (OSError, csv.Error):
+        return []
+
+
+def _one(path):
+    rows = _read_tsv(path)
+    return rows[0] if len(rows) == 1 else {}
+
+
+def _candidate_gse(path):
+    match = CANDIDATE_NAME.search(pathlib.Path(path).name)
+    return match.group("gse") if match else ""
+
+
+def _recorded_time(path, workflow):
+    for field in ("start_utc", "checkpoint_utc", "end_utc"):
+        value = str(workflow.get(field, "") or "").strip()
+        if value:
+            return value
+    match = CANDIDATE_NAME.search(pathlib.Path(path).name)
+    if match:
+        stamp = match.group("stamp")
+        return f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]}T{stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}Z"
+    try:
+        return pathlib.Path(path).stat().st_mtime
+    except OSError:
+        return 0
+
+
+def _workflow_of(candidate):
+    return _one(pathlib.Path(candidate) / "09_manifest" / "workflow_manifest.tsv")
+
+
+def _early_cause(candidate):
+    """Recover a preserved earlier cause when no workflow manifest exists."""
+    candidate = pathlib.Path(candidate)
+    discovery = _one(candidate / "01_metadata" / "discovery_summary.tsv")
+    if discovery.get("run_result") and discovery["run_result"] != "SUCCESS":
+        codes = [code for code in str(discovery.get("reason_codes", "")).split(";") if code]
+        return "discovery", (codes[0] if codes else "ELIGIBILITY_REVIEW_REQUIRED")
+    identity = _one(candidate / "01_metadata" / "identity_summary.tsv")
+    if identity.get("top_level_result") and identity["top_level_result"] != "SUCCESS":
+        codes = [code for code in str(identity.get("reason_codes", "")).split(";") if code]
+        return "identity_resolution", (codes[0] if codes else "NO_SELECTED_GSM")
+    preflight = _one(candidate / "work" / "metadata-validation" / "metadata_validation_summary.tsv")
+    if preflight and preflight.get("validation_state") not in {None, "", "PASS"}:
+        codes = [code for code in str(preflight.get("reason_codes", "")).split(";") if code]
+        return "acquisition_preflight", (codes[0] if codes else "PREFLIGHT_FAILED")
+    return "early_stop", "UNKNOWN"
+
+
+def _describe(candidate):
+    candidate = pathlib.Path(candidate)
+    workflow = _workflow_of(candidate)
+    if workflow:
+        stage = workflow.get("failure_stage") or workflow.get("checkpoint_stage") or "recorded_stage"
+        reason = workflow.get("last_failure_code") or ""
+        if not reason:
+            summary = _one(candidate / "09_manifest" / "run_summary.tsv")
+            reason = summary.get("primary_reason_code", "")
+        evidence = workflow.get("last_failure_evidence_ref") or str(candidate)
+        return workflow, stage, reason or "UNKNOWN", evidence
+    stage, reason = _early_cause(candidate)
+    return {}, stage, reason, str(candidate)
+
+
+def _advice(candidate, workflow, classification):
+    if not workflow:
+        if classification in {"UNFINISHED", "FAILED_OR_STOPPED"}:
+            return "No recovery manifest was recorded; the run stopped before a durable checkpoint. Inspect the retained early evidence above."
+        return "No reliable next action: the retained record is incomplete or ambiguous. Inspect the evidence location above."
+    completeness = workflow.get("delivery_completeness", "")
+    publication = workflow.get("publication_state", "")
+    try:
+        delivered = int(workflow.get("delivered_srr_count", "0") or 0)
+        approved = int(workflow.get("approved_srr_count", "0") or 0)
+        last = int(workflow.get("last_attempt", "0") or 0)
+        maximum = int(workflow.get("max_acquisition_attempts", "3") or 3)
+    except (TypeError, ValueError):
+        return "Inspect the evidence above; recorded attempt or count fields are unreadable."
+    gse = workflow.get("gse_accession", "")
+    if completeness in {"COMPLETE", "PARTIAL"} and publication != "SUCCESS":
+        return f"Resume can complete validation/publication of the already delivered files: cd ~; SOP-GEO-002 {gse} --resume"
+    if approved and delivered >= approved:
+        return f"The approved units are already complete; resume can finish validation/publication: cd ~; SOP-GEO-002 {gse} --resume"
+    if last and maximum and last >= maximum:
+        return "No usable further acquisition: the retained retry budget is exhausted. The evidence above is the recorded outcome; no new run is implied."
+    return f"Resume the retained occurrence: cd ~; SOP-GEO-002 {gse} --resume"
+
+
+def _select_latest_failure(candidates, gse):
+    selected = None
+    for item in candidates:
+        path = item.get("path", "")
+        if gse and _candidate_gse(path) != gse:
+            continue
+        time = _recorded_time(path, _workflow_of(path))
+        if selected is None or str(time) > str(selected[0]):
+            selected = (time, item)
+    return selected[1] if selected else None
 
 
 def main(argv=None):
     args = parse_args(argv)
     root = pathlib.Path(args.formal_root).expanduser().resolve()
-    candidates = discover_resumable_candidates(root, args.gse or None)
-    selection = select_resumable_candidate(candidates, args.gse or None)
+    gse = args.gse.upper() if args.gse else ""
+    print("SOP-GEO-002 Doctor")
+    print(f"Formal root: {root}")
+    try:
+        candidates = discover_resumable_candidates(root, gse or None)
+    except Exception:
+        candidates = []
     formal = None
-    if args.gse:
-        formal_path = root / args.gse.upper()
+    if gse:
+        formal_path = root / gse
         if formal_path.is_dir():
-            formal = classify_candidate(formal_path, args.gse.upper())
-    print(f"formal_root={root}")
-    if formal is not None:
-        print("formal_target=" + str(formal.get("path", formal_path)) +
-              "\tclassification=" + formal.get("classification", "") +
-              "\tgse=" + formal.get("gse_accession", "") +
-              "\treason=" + formal.get("reason_code", ""))
-    else:
-        print("formal_target=ABSENT")
-    print(f"candidate_count={len(candidates)}")
-    for item in candidates:
-        row = item.get("record", {}).get("row", {})
-        projection = recorded_projection(item.get("path", ""), row) if item.get("classification") == "UNFINISHED" else {"completeness": "", "expected_hash": "", "reconciliation_rows": "", "next_action": "", "reason": ""}
-        print("candidate=" + item.get("path", "") +
-              "\tclassification=" + item.get("classification", "") +
-              "\tgse=" + row.get("gse_accession", "") +
-              "\tcheckpoint=" + row.get("checkpoint_stage", "") +
-              "\tlast_attempt=" + row.get("last_attempt", "") +
-              "\tcompleteness=" + projection["completeness"] +
-              "\treconciliation_rows=" + projection["reconciliation_rows"] +
-              "\texpected_hash=" + projection["expected_hash"] +
-              "\treason=" + (projection.get("reason") or item.get("reason", "")))
-    print("fact_precedence=CANONICAL_RECORDS>WORKFLOW_MANIFEST>COMMAND_RUNTIME_CONFIG>SUMMARY")
+            try:
+                formal = classify_candidate(formal_path, gse)
+            except Exception:
+                formal = {"path": formal_path, "classification": "AMBIGUOUS", "gse_accession": gse}
     if formal is not None and formal.get("classification") == "ACCEPTED_FORMAL":
-        print("formal_status=SUCCESS")
-        print("next_action=NONE")
-        print("next_action_reason=FORMAL_SUCCESS_AUTHORITATIVE")
+        print(f"Dataset: {gse}")
+        print(f"Accepted formal delivery: {formal.get('path', root / gse)}")
+        print("Status: SUCCESS")
+        print("Next action: none — the accepted formal result is authoritative.")
         return 0
-    if selection["status"] == "RESUMABLE":
-        candidate = selection["candidate"]
-        row = candidate["record"]["row"]
-        projection = recorded_projection(candidate["path"], row)
-        print("next_action=" + projection.get("next_action", "RESUME"))
-        print("next_action_reason=" + projection.get("reason", ""))
-        if projection.get("next_action") == "RESUME":
-            print(f"resume_gse={row.get('gse_accession', '')}")
+    selected = _select_latest_failure(candidates, gse)
+    if selected is None:
+        if formal is not None:
+            print(f"Dataset: {gse}")
+            print("No retained failure record found; the formal target is not an accepted success.")
+        else:
+            print("No retained failure record found.")
+        print("Next action: none")
         return 0
-    print(f"next_action={selection['status']}")
-    print(f"next_action_reason={selection.get('reason', '')}")
+    candidate = selected.get("path", "")
+    classification = selected.get("classification", "")
+    workflow, stage, reason, evidence = _describe(candidate)
+    print(f"Dataset: {gse or _candidate_gse(candidate) or 'unknown'}")
+    print(f"Retained record: {candidate}")
+    print(f"Recorded: {_recorded_time(candidate, workflow)}")
+    print(f"Classification: {classification}")
+    print(f"Stage: {stage}")
+    print(f"Cause: {reason} — {CAUSE_TEXT.get(reason, CAUSE_TEXT['UNKNOWN'])}")
+    if not workflow:
+        print("Note: no final workflow manifest was recorded; the cause is read from the retained early evidence.")
+    print(f"Evidence: {evidence}")
+    print(f"Next action: {_advice(candidate, workflow, classification)}")
     return 0
 
 

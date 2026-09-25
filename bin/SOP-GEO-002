@@ -15,24 +15,40 @@ Purpose:
   Select and deliver public direct-archive FASTQ objects from one NCBI GEO Series.
   Scientific selection stops at GSM; downstream analysis is not included.
 
-Routine usage:
+Routine usage (run from your home directory):
   SOP-GEO-002 GSE<number>
   SOP-GEO-002 GSE<number> --resume
   SOP-GEO-002 GSE<number> --doctor
+  SOP-GEO-002 --doctor
 
-Lifecycle:
-  SOP-GEO-002 --install
+Information and lifecycle:
+  SOP-GEO-002 --help
+  SOP-GEO-002 --version
+  SOP-GEO-002 --maintain
   SOP-GEO-002 --upgrade
   SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
-  SOP-GEO-002 --maintain
   SOP-GEO-002 --uninstall
 
-The default upgrade search reads only the current directory. --from requires
-an absolute archive path. Runtime tools and R packages are host-provided.
---maintain performs explicit maintenance without a GSE accession. User data
-and shared libraries remain outside the product-owned installation.
+Installation is handled by the extracted bundle entrypoint, not this installed
+command: run ./SOP-GEO-002 --install from the extracted bundle directory.
+
+--help, --version and --doctor are accepted only from your home directory.
+--maintain performs explicit maintenance without a GSE accession; it may install
+missing declared R packages in the host library and optionally check upstream
+candidates over the network. User data and shared libraries remain outside the
+product-owned installation.
 EOF
 }
+
+require_home() {
+  caller="$(pwd -P 2>/dev/null || pwd)"
+  home="$(cd "$HOME_DIR" && pwd -P)"
+  if [ "$caller" != "$home" ]; then
+    echo "$PRODUCT: run from your home directory; cd ~ and retry" >&2
+    exit 2
+  fi
+}
+
 
 json_value() {
   key="$1"
@@ -46,10 +62,12 @@ if [ -z "$python3_path" ] || [ ! -x "$python3_path" ]; then
 fi
 
 if [ "${1-}" = "--help" ]; then
+  require_home
   usage
   exit 0
 fi
 if [ "${1-}" = "--version" ]; then
+  require_home
   if [ -f "$MANIFEST" ]; then
     printf '%s %s release_identity=%s active_release=%s\n' "$PRODUCT" "$(json_value version)" "$(json_value release_identity)" "$(json_value active_release)"
   else
@@ -84,6 +102,7 @@ if [ "${1-}" = "--maintain" ]; then
 fi
 
 [ -f "$MANIFEST" ] || { echo "$PRODUCT: no active installation; run the bundle with --install" >&2; exit 2; }
+require_home
 active_release="$(json_value active_release)"
 active_path="$(json_value active_release_path)"
 release_identity="$(json_value release_identity)"

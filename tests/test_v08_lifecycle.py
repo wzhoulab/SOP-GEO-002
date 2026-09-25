@@ -63,7 +63,7 @@ class PortableLifecycleTests(unittest.TestCase):
         self.assertEqual(manifest["schema_version"], lifecycle.INSTALL_SCHEMA)
         result = subprocess.run(
             [str(home / ".local/bin/SOP-GEO-002"), "--version"],
-            env={**os.environ, "HOME": str(home)}, text=True,
+            env={**os.environ, "HOME": str(home)}, cwd=str(home), text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout)

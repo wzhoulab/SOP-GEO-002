@@ -34,11 +34,22 @@ them. User data remain under ~/Lab_Project and are never removed by uninstall.
 EOF
 }
 
+require_home() {
+  caller="$(pwd -P 2>/dev/null || pwd)"
+  home="$(cd "${HOME:?HOME is required}" && pwd -P)"
+  if [ "$caller" != "$home" ]; then
+    echo "SOP-GEO-002: run from your home directory; cd ~ and retry" >&2
+    exit 2
+  fi
+}
+
 if [ "${1-}" = "--help" ]; then
+  require_home
   usage
   exit 0
 fi
 if [ "${1-}" = "--version" ]; then
+  require_home
   printf 'SOP-GEO-002 %s\n' "$PRODUCT_VERSION"
   exit 0
 fi

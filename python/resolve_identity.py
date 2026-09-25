@@ -477,7 +477,7 @@ def _observation_row(source_system, query, url, retrieved, record_type, accessio
 
 
 def prompt_selection(gse, roster, eligible, input_fn=input, output_fn=print):
-    print("[STAGE] GSM selection", file=sys.stderr)
+    print("[STAGE] GSM selection...", file=sys.stderr)
     output_fn("")
     output_fn("Final ELIGIBLE GSM accessions: " + (" ".join(sorted(eligible)) if eligible else "none"))
     output_fn("Eligibility requires bulk, conventional transcriptome and short-read evidence; public FASTQ availability is evaluated separately.")
@@ -491,9 +491,17 @@ def prompt_selection(gse, roster, eligible, input_fn=input, output_fn=print):
         except EOFError:
             return {"mode": "EOF", "selected_gsms": []}
         try:
-            return parse_gsm_selection(response, roster, eligible)
+            result = parse_gsm_selection(response, roster, eligible)
         except SelectionError as error:
             output_fn("Rejected selection: " + str(error))
+            continue
+        if result["mode"] == "QUIT":
+            output_fn("Selection ended: Quit (no acquisition authorized).")
+        elif result["mode"] == "ALL":
+            output_fn(f"Selected GSM scope: All eligible GSMs ({len(result['selected_gsms'])}).")
+        else:
+            output_fn("Selected GSM scope: " + " ".join(result["selected_gsms"]))
+        return result
 
 
 def main(argv=None):

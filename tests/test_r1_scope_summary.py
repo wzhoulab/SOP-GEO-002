@@ -145,8 +145,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert summary["layout_summary"] == "SINGLE=1" and summary["expected_fastq_count"] == "1"
     assert summary["partial_delivery_state"] == "NOT_APPLICABLE"
     readme = (metadata / "README.md").read_text()
-    assert "GSM2: NOT_ELIGIBLE (OUTSIDE_SUPPORTED_ASSAY_SCOPE)" in readme
-    assert "is not a partial delivery" in readme and "Final data ready: NO" in readme
+    assert "GSM2 (NOT_ELIGIBLE: OUTSIDE_SUPPORTED_ASSAY_SCOPE)" in readme
 
     # TEST F, stopped result: unresolved object and primary reason come directly
     # from discovery facts; no approved or formal result is invented.

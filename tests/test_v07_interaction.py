@@ -23,13 +23,17 @@ assert parse_gsm_selection("A", ["GSM1", "GSM2"], ["GSM1"])["mode"] == "ALL"
 assert parse_gsm_selection("GSM2 GSM1", ["GSM1", "GSM2"], ["GSM1", "GSM2"])["selected_gsms"] == ["GSM1", "GSM2"]
 assert parse_gsm_selection("GSM1  GSM2", ["GSM1", "GSM2"], ["GSM1", "GSM2"])["selected_gsms"] == ["GSM1", "GSM2"]
 assert parse_gsm_selection("GSM1   GSM2    GSM3", ["GSM1", "GSM2", "GSM3"], ["GSM1", "GSM2", "GSM3"])["selected_gsms"] == ["GSM1", "GSM2", "GSM3"]
-for invalid in ("ALL", "all", "a", "QUIT", "quit", "q", "GSM1,GSM2", "GSM1\tGSM2", "\tGSM1", "GSM1\t", "A GSM1", "SRR1"):
+for invalid in ("GSM1,GSM2", "GSM1\tGSM2", "\tGSM1", "GSM1\t", "A GSM1", "SRR1"):
     try:
         parse_gsm_selection(invalid, ["GSM1", "GSM2"], ["GSM1", "GSM2"])
     except SelectionError:
         pass
     else:
         raise AssertionError(f"v0.7 accepted invalid selection: {invalid!r}")
+# Advertised control words are case-insensitive; accession grammar stays uppercase.
+for control, mode in (("All", "ALL"), ("A", "ALL"), ("all", "ALL"), ("a", "ALL"),
+                      ("Quit", "QUIT"), ("Q", "QUIT"), ("quit", "QUIT"), ("q", "QUIT")):
+    assert parse_gsm_selection(control, ["GSM1", "GSM2"], ["GSM1", "GSM2"])["mode"] == mode
 
 def prompt_case(responses):
     messages = []
@@ -70,11 +74,11 @@ summary = collections.defaultdict(str, {
     "top_level_result": "SUCCESS",
 })
 readme = render_readme(summary, [])
-assert "## Methods" in readme
-methods = readme.split("## Methods\n\n", 1)[1].split("\n\n", 1)[0]
-assert methods.count(".") == 3
+assert "## 2. Methods draft" in readme
+methods = readme.split("## 2. Methods draft\n\n", 1)[1].split("\n\n", 1)[1].split("\n\n", 1)[0].strip()
+assert methods.count(".") == 2
 assert "QC" not in methods and "alignment" not in methods and "quantification" not in methods
-assert "GSE1" in methods and "2 approved SRR(s)" in methods
+assert "GSE1" in methods
 
 with tempfile.TemporaryDirectory() as temporary:
     base = pathlib.Path(temporary)

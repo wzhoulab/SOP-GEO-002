@@ -169,91 +169,211 @@ def readiness_facts(root):
     }
 
 
-def render_readme(summary, objects):
-    lines = [
-        f"# {summary['gse_accession']} SOP-GEO-002 Run Summary", "",
-        "## Run identity", "",
-        f"- SOP version: {summary['sop_version']}",
-        f"- Run identity: {summary['run_identifier']}",
-        f"- Run mode: {summary['run_mode']}", "",
-        f"- Routine command: `SOP-GEO-002 {summary['gse_accession']}`", "",
-        "## Methods", "",
-        f"SOP-GEO-002 evaluated {summary['gse_accession']} with {summary['selected_gsm_count']} selected GSM(s) under the recorded GSM selection authority.",
-        f"Source identity reconciliation froze {summary['approved_srr_count']} approved SRR(s) for the supported public direct FASTQ route.",
-        f"Expected-artifact and delivery records report {summary['expected_fastq_count'] or 'an unknown number of'} expected FASTQ object(s) and delivery completeness {summary['delivery_completeness']}.", "",
-        "## Archive lifecycle", "",
-        f"- Change class: {summary['archive_change_class'] or 'not evaluated'}",
-        f"- Acquisition action: {summary['acquisition_action'] or 'not evaluated'}",
-        f"- Previous snapshot: {summary['previous_snapshot_id'] or 'none'}",
-        f"- Snapshot identity: {summary['snapshot_id'] or 'none'}",
-        f"- Comparison: {summary['snapshot_comparison_id'] or 'none'}", "",
-        "## Sample eligibility", "",
-        f"- Total GSM: {summary['total_gsm_count']}",
-        f"- ELIGIBLE: {summary['eligible_gsm_count']}",
-        f"- NOT_ELIGIBLE: {summary['not_eligible_gsm_count']}",
-        f"- REVIEW_REQUIRED: {summary['review_required_gsm_count']}",
-    ]
-    if objects:
-        lines.extend(["", "Excluded or unresolved GSMs:", ""])
-        for item in objects:
-            explanation = f" — {item['explanation']}" if item["explanation"] else ""
-            lines.append(f"- {item['gsm']}: {item['state']} ({item['code']}){explanation}")
-    lines.extend([
-        "", "A `NOT_ELIGIBLE` GSM is excluded before approval and is not a partial delivery.", "",
-        "## Expected scientific and delivery population", "",
-        f"- Final ELIGIBLE GSM: {summary['final_eligible_gsm_count']}",
-        f"- Selected GSM: {summary['selected_gsm_count']} ({summary['selection_mode'] or 'none'})",
-        f"- Selected SRX: {summary['selected_srx_count']}",
-        f"- Selected SRR: {summary['selected_srr_count']}",
-        f"- Approved GSM: {summary['approved_gsm_count']}",
-        f"- Approved SRX: {summary['approved_srx_count']}",
-        f"- Approved SRR: {summary['approved_srr_count']}",
-        f"- Layout summary: {summary['layout_summary'] or 'not yet resolved'}",
-        f"- Expected FASTQ: {summary['expected_fastq_count'] or 'not yet known'}", "",
-        "## Actual delivery", "",
-        f"- Delivered SRR / expected SRR: {summary['delivered_srr_count']} / {summary['approved_srr_count']}",
-        f"- Delivered FASTQ / expected FASTQ: {summary['delivered_fastq_count']} / {summary['expected_fastq_count'] or 'not yet known'}", "",
-        f"- Delivery completeness: {summary['delivery_completeness']}",
-        f"- Analysis FASTQ ready: {summary['analysis_fastq_ready']}", "",
-        "## Producer-side downstream readiness", "",
-        f"- Readiness profile: {summary['producer_readiness_profile'] or 'not evaluated'}",
-        f"- BRS_READY YES: {summary['selected_brs_ready_count']}",
-        f"- BRS_READY NO: {summary['selected_brs_not_ready_count']}",
-        f"- Readiness reasons: {summary['producer_readiness_reason_codes'] or 'none'}",
-        "- BRS_READY is a GEO-002 producer-side conclusion, not formal SOP-BRS intake acceptance.",
-        f"- Molecular UMI limitations (presence without a resolved structure or conflicting sources): {summary['producer_readiness_umi_limited_count']}. These do not block start-up and BRS verifies them on the actual FASTQs.",
-        "",
-        "## BRS-001 handoff", "",
-    ])
+def _outcome_line(summary):
+    top = summary["top_level_result"] or "NOT_EVALUATED"
+    completeness = summary["delivery_completeness"] or "NOT_EVALUATED"
+    if top == "SUCCESS" and completeness == "COMPLETE":
+        return "SUCCESS — the selected short-read FASTQ delivery is complete and published."
+    if top == "SUCCESS" and completeness == "PARTIAL":
+        return "SUCCESS (PARTIAL delivery) — some selected scope was delivered; remaining selected scope was withheld."
+    if top == "SUCCESS" and completeness == "NONE":
+        return "SUCCESS (no usable FASTQ) — the run completed but published no usable FASTQ deliverable."
+    if top == "SUCCESS":
+        return "SUCCESS — the run completed without a published FASTQ delivery."
+    if top == "STOPPED_FOR_REVIEW":
+        return "STOPPED_FOR_REVIEW — the run stopped for scientific/product review before an accepted delivery."
+    return "FAILURE — the run did not produce an accepted delivery."
+
+
+def _main_limitation(summary):
+    completeness = summary["delivery_completeness"] or ""
+    if completeness == "PARTIAL":
+        return "Some selected scope was withheld. See 09_manifest/delivery_completeness.tsv for the withheld SRRs and reasons."
+    if completeness == "NONE":
+        return "No usable FASTQ deliverable was published for the selected scope."
+    if completeness == "UNRESOLVED":
+        return "Delivery completeness is unresolved; see 09_manifest/delivery_completeness.tsv."
+    umi = summary["producer_readiness_umi_limited_count"]
+    if str(umi) not in {"", "0"}:
+        return f"Present UMI structure was not resolved for {umi} selected GSM(s); BRS verifies it on the actual FASTQs."
+    if (summary["top_level_result"] or "") != "SUCCESS":
+        return "The run did not complete; inspect the retained evidence with the Doctor command."
+    return "No additional run-specific limitation was recorded."
+
+
+def _methods_text(summary):
+    top = summary["top_level_result"] or ""
+    completeness = summary["delivery_completeness"] or ""
+    if not (top == "SUCCESS" and completeness in {"COMPLETE", "PARTIAL"}):
+        return "No Methods draft is provided because this run produced no accepted scientific result."
+    gse = summary["gse_accession"]
+    return (f"SOP-GEO-002 retrieved the public short-read FASTQ objects for the selected GSM(s) of {gse} from the "
+            "NCBI GEO/SRA/ENA archives through the supported direct-FTP route. It verified the linked GEO/SRA/ENA "
+            "identities and delivered-file integrity, organized the approved sequencing runs into complete SE/PE "
+            "units, and published them with relative per-unit metadata and a BRS-001 handoff table.")
+
+
+def _key_output_rows(summary, handoff_rows):
+    rows = []
     handoff_path = summary["brs_handoff_path"]
     if handoff_path:
+        rows.append(("BRS-001 handoff", f"[{handoff_path}]({handoff_path})",
+                     "One complete physical SE/PE unit per row with GEO/SRA/ENA identities.",
+                     "Primary file for routine SOP-BRS intake."))
+    for index, row in enumerate(sorted(handoff_rows or [], key=lambda item: item.get("unit_id", "")), start=1):
+        unit = row.get("unit_id", "")
+        files = []
+        for mate in ("fastq_1", "fastq_2"):
+            name = row.get(mate, "")
+            if name:
+                files.append(f"[{name}](02_fastq/{name})")
+        rows.append((f"FASTQ unit {unit}", " ".join(files) if files else "(no file)",
+                     f"{row.get('layout', '')} unit; sample {row.get('sample_id', '')}; run {row.get('source_run', '')}.",
+                     "Sequencing reads to hand to BRS-001; R1/R2 are one paired unit."))
+    metadata = "01_metadata/library_metadata.tsv"
+    rows.append(("Library metadata", f"[{metadata}]({metadata})",
+                 "Scoped library/strand/UMI declarations with evidence references.",
+                 "Downstream library context; not a delivered read object."))
+    return rows
+
+
+def render_readme(summary, objects, handoff_rows=None):
+    gse = summary["gse_accession"]
+    top = summary["top_level_result"] or "NOT_EVALUATED"
+    completeness = summary["delivery_completeness"] or "NOT_EVALUATED"
+    mode = summary["run_mode"] or "NOT_EVALUATED"
+    unit_count = summary["brs_handoff_unit_count"]
+    handoff_path = summary["brs_handoff_path"]
+    location = summary["formal_project_location"]
+    accepted = top == "SUCCESS" and completeness in {"COMPLETE", "PARTIAL"}
+    usable_units = str(unit_count) not in {"", "0"}
+    lines = [
+        f"# {gse} — Run report",
+        "",
+        f"**SOP:** SOP-GEO-002 {summary['sop_version']}  ",
+        f"**Run:** {summary['run_identifier']} · **Mode:** {mode}",
+        "",
+        "## 1. Run summary",
+        "",
+        f"**Outcome: {_outcome_line(summary)}**",
+        "",
+        (f"SOP-GEO-002 processed {gse}: it selected {summary['selected_gsm_count'] or '0'} GSM(s), approved "
+         f"{summary['approved_srr_count'] or '0'} SRR(s) and expected {summary['expected_fastq_count'] or '0'} FASTQ object(s)."),
+        "",
+        f"- **Delivered:** {summary['delivered_fastq_count']} of {summary['expected_fastq_count'] or 'unknown'} expected FASTQ object(s) "
+        f"({summary['delivered_srr_count']} of {summary['approved_srr_count']} approved SRR(s)); {unit_count or '0'} runnable handoff unit(s).",
+        f"- **Coverage:** delivery completeness {completeness} for the selected scope (selection mode {summary['selection_mode'] or 'none'}).",
+        f"- **Main limitation:** {_main_limitation(summary)}",
+    ]
+    if usable_units:
+        lines.append(f"- **Start here:** [{handoff_path}]({handoff_path}) — the per-unit handoff table.")
+    elif accepted:
+        lines.append("- **Start here:** none — no runnable FASTQ unit was published; see section 3.")
+    else:
+        lines.append("- **Start here:** none — this run produced no usable accepted deliverable.")
+    if location:
+        lines.append(f"- **Result location:** `{location}`")
+    lines.extend([
+        "",
+        "## 2. Methods draft",
+        "",
+        "*Suggested wording for researcher review and adaptation.*",
+        "",
+        _methods_text(summary),
+        "",
+        "## 3. Key outputs",
+        "",
+    ])
+    if usable_units:
+        lines.append("Open the handoff table first; the FASTQ files are the delivered sequencing reads.")
+        lines.extend(["", "| Output | File or location | Contents | Intended use |", "| --- | --- | --- | --- |"])
+        for label, target, contents, use in _key_output_rows(summary, handoff_rows):
+            lines.append(f"| {label} | {target} | {contents} | {use} |")
+    else:
+        lines.append("No runnable FASTQ deliverable was published for this run. The retained records below explain the outcome:")
+        lines.append("")
+        lines.append("- `09_manifest/delivery_completeness.tsv` — selected/expected/completed/withheld scope and reasons.")
+        lines.append("- `09_manifest/workflow_manifest.tsv` — recorded stage, attempts and failure reason, when present.")
+        lines.append("- `01_metadata/` — discovery, eligibility and identity records when they were retained.")
+    lines.extend([
+        "",
+        "## 4. Next steps",
+        "",
+    ])
+    if usable_units:
         lines.extend([
-            f"- Handoff table: {handoff_path} (paths are relative to that file's directory)",
-            f"- Runnable units: {summary['brs_handoff_unit_count']}",
-            f"- Delivered FASTQ objects referenced: {summary['brs_handoff_fastq_count']}",
-            "- Each row is one complete physical sequencing unit (SE: one FASTQ; PE: one corresponding R1/R2 pair), not automatically one GSM or one SRR.",
-            "- Columns: " + "; ".join(f"{name} ({meaning})" for name, meaning in HANDOFF_COLUMNS),
-            "- What BRS can do next: read the handoff table, then choose the analysis reference, processing and parameters, checking pairing, read lengths, adapters, strandedness and quality on the delivered FASTQs.",
+            f"1. Open `{handoff_path}` and hand the FASTQ units to SOP-BRS-001 for its reference/processing decisions.",
+            "2. Check the sample/run/read-role relationship in section 6 before analysis.",
+            f"3. Resolve the current limitation: {_main_limitation(summary)}",
+        ])
+    elif accepted:
+        lines.extend([
+            "1. Treat this run as having no usable FASTQ deliverable.",
+            "2. Review `09_manifest/delivery_completeness.tsv` for the recorded scope and reasons.",
+            "3. Re-run only if a supported input change is available; no recovery is implied by this report.",
         ])
     else:
-        lines.append("- No runnable handoff was published because this delivery has no complete delivered short-read unit.")
+        lines.extend([
+            "1. Inspect the retained evidence with the Doctor command from Home (`SOP-GEO-002 --doctor`).",
+            "2. Read `09_manifest/workflow_manifest.tsv` when present for the recorded stopping stage and reason.",
+            "3. Do not treat any candidate directory as an accepted delivery.",
+        ])
     lines.extend([
-        "- Withheld or incomplete selected scope, and its reasons, remain in 09_manifest/delivery_completeness.tsv, 09_manifest/sample_readiness.tsv and the sections above; a missing or partial unit is never a runnable row.",
         "",
-        "## Control states", "",
-        f"- Identity reconciliation: {summary['identity_reconciliation_state']}",
-        f"- Read authorization: {summary['authorization_state']} (download authorized: {summary['download_authorized']})",
-        f"- File integrity: {summary['file_integrity_state']}",
-        f"- Delivery reconciliation: {summary['delivery_reconciliation_state']}",
-        f"- Publication: {summary['publication_state']}", "",
-        "## Final conclusion", "",
-        f"- Final data ready: {summary['final_data_ready']}",
-        f"- Top-level result: {summary['top_level_result']}",
-        f"- Primary reason: {summary['primary_reason_code'] or 'none'}",
-        f"- Formal project published: {summary['formal_project_published']}",
+        "## 5. Inputs and task scope",
+        "",
+        f"- **Data source and input:** one NCBI GEO Series, {gse}.",
+        f"- **Selected task:** GSM-level selection ({summary['selection_mode'] or 'none'}); the delivery unit is a complete physical sequencing unit (one SE FASTQ or one R1/R2 pair).",
+        "",
+        "| Scope | Count and unit | Meaning |",
+        "| --- | --- | --- |",
+        f"| Selected for this task | {summary['selected_gsm_count'] or '0'} GSM | Final ELIGIBLE GSMs selected by the user or All. |",
+        f"| Expected delivery | {summary['approved_srr_count'] or '0'} SRR / {summary['expected_fastq_count'] or '0'} FASTQ object | Approved public runs and their expected files. |",
+        f"| Accepted or delivered | {summary['delivered_srr_count']} SRR / {summary['delivered_fastq_count']} FASTQ object | Complete, integrity-checked delivered objects. |",
+        f"| Excluded before selection | {summary['not_eligible_gsm_count']} GSM | Scientific exclusions; not incomplete delivery. |",
+        f"| Not completed | {summary['none_selected_gsm_count']} GSM | Selected scope with no completed unit, when recorded. |",
+        f"| Unresolved scope | {summary['unresolved_selected_gsm_count']} GSM | Scope not established; affects interpretation. |",
+        "",
+        f"- **Final ELIGIBLE population:** {summary['final_eligible_gsm_count']} GSM; REVIEW_REQUIRED: {summary['review_required_gsm_count']} GSM.",
     ])
-    if summary["formal_project_location"]:
-        lines.append(f"- Formal project location: {summary['formal_project_location']}")
+    if objects:
+        lines.append("- Excluded or review-required GSMs: " + "; ".join(f"{item['gsm']} ({item['state']}: {item['code']})" for item in objects))
+    lines.extend([
+        "",
+        "## 6. Processing and interpretation",
+        "",
+        "SOP-GEO-002 performed archive retrieval and delivery organization; it did not perform sequencing, alignment, quantification or other downstream analysis.",
+        "",
+        "| Operation performed in this run | Actual method or choice | Effect on the delivered result |",
+        "| --- | --- | --- |",
+        "| GEO discovery and eligibility | GEO Series SOFT roster with scoped member/library evidence | Defines the ELIGIBLE GSM population |",
+        "| Identity resolution | Linked GEO/SRA/ENA experiment/run/file facts | Freezes the approved SRR set |",
+        "| Directed selection | GSM-level user selection | Fixes the selected denominator |",
+        "| Acquisition | Pinned direct-FTP fetchngs projection | Downloads the expected FASTQ objects |",
+        "| Qualification and publication | Checksum, gzip, mate and completeness gates | Publishes only complete, qualified units |",
+        "",
+        f"- **Reference used:** none — GEO-002 does not align or quantify; downstream reference choice belongs to SOP-BRS-001.",
+        f"- **Data organization:** one complete SE/PE unit per handoff row; FASTQ names combine the experiment and run accessions.",
+        f"- **Archive lifecycle:** change class {summary['archive_change_class'] or 'not evaluated'}; acquisition action {summary['acquisition_action'] or 'not evaluated'}.",
+        f"- **Outside this run's scope:** QC/alignment/quantification and BRS acceptance; producer readiness is not BRS intake acceptance.",
+        "",
+        "## 7. Checks and limitations",
+        "",
+        "| Check relevant to using this result | Observed outcome | Meaning for the researcher |",
+        "| --- | --- | --- |",
+        f"| Identity reconciliation | {summary['identity_reconciliation_state']} | Archive identity relationship state. |",
+        f"| File integrity (checksum/gzip/mate) | {summary['file_integrity_state']} | Delivered-object integrity, not biological quality. |",
+        f"| Delivery completeness | {completeness} | Selected-scope completeness; distinguishes partial and no-result. |",
+        f"| Publication | {summary['publication_state']} | Whether an accepted formal project was published. |",
+        f"| Producer BRS readiness | {summary['selected_brs_ready_count']} ready / {summary['selected_brs_not_ready_count']} not ready | Producer-side conclusion, not BRS acceptance. |",
+        "| Biological / downstream QC | NOT_EVALUATED | No QC, alignment or quantification was performed. |",
+        "",
+    ])
+    lines.extend([f"**Limitations affecting use**", "", f"- {_main_limitation(summary)}"])
+    umi = summary["producer_readiness_umi_limited_count"]
+    if str(umi) not in {"", "0"}:
+        lines.append(f"- Present UMI structure unresolved for {umi} selected GSM(s); BRS must verify it on the actual FASTQs.")
+    lines.append("- UNKNOWN/CONFLICT strandedness is not a resolved direction and must be tested by BRS on the reads.")
     lines.extend(["", "Metadata PASS alone is not delivery SUCCESS. Technical integrity checks are not biological or downstream-analysis QC.", ""])
     return "\n".join(lines)
 
@@ -462,7 +582,7 @@ def write_run_summary(root, identity_root=None):
     temporary.replace(target)
     readme = root / "README.md"
     temporary_readme = readme.with_name(readme.name + ".tmp")
-    temporary_readme.write_text(render_readme(summary, objects), encoding="utf-8")
+    temporary_readme.write_text(render_readme(summary, objects, handoff_facts(root)["rows"]), encoding="utf-8")
     temporary_readme.replace(readme)
     return summary
 

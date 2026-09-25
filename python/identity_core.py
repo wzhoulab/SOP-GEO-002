@@ -163,9 +163,12 @@ def parse_gsm_selection(response, roster, eligible):
     if any(character in raw_text for character in "\t\r\n"):
         raise SelectionError("SELECTION_ACCEPTS_ASCII_SPACES_ONLY")
     text = raw_text.strip()
-    if text in {"Quit", "Q"}:
+    # Advertised control words are accepted case-insensitively; accession
+    # grammar below stays uppercase GSM and ASCII-space separated.
+    control = text.lower()
+    if control in {"quit", "q"}:
         return {"mode": "QUIT", "selected_gsms": []}
-    if text in {"All", "A"}:
+    if control in {"all", "a"}:
         return {"mode": "ALL", "selected_gsms": sorted(eligible_set)}
     if not text or "," in text or not re.fullmatch(r"GSM[0-9]+(?: +GSM[0-9]+)*", text):
         raise SelectionError("SELECTION_ACCEPTS_GSM_ACCESSIONS_ONLY")

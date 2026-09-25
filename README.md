@@ -107,9 +107,9 @@ Run installed commands from `~` unless a command says otherwise.
 | `SOP-GEO-002 GSE<number>` | Discover, resolve, acquire, reconcile, and publish one GSE. |
 | `SOP-GEO-002 GSE<number> --resume` | Resume one validated unfinished occurrence. |
 | `SOP-GEO-002 --resume` | Resume when the retained occurrence identifies the GSE. |
-| `SOP-GEO-002 --doctor` | Inspect retained unfinished or failed-occurrence evidence read-only. |
-| `SOP-GEO-002 GSE<number> --doctor` | Inspect evidence for one GSE. |
-| `SOP-GEO-002 --maintain` | Check the current installation, host capabilities, R packages, and projection without a GSE. |
+| `SOP-GEO-002 --doctor` | Show the most recent retained failure/stop and a brief cause, read-only. |
+| `SOP-GEO-002 GSE<number> --doctor` | Show the most recent retained failure for one GSE. |
+| `SOP-GEO-002 --maintain` | Run installation/runtime checks, R-package maintenance, an upstream candidate check, and a recent-stop summary; prints a readable result and report location. |
 | `SOP-GEO-002 --upgrade` | Upgrade from the single newer archive found in the current directory. |
 | `SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz` | Upgrade from one explicitly selected absolute-path archive; it must have a higher version than the active release. |
 | `SOP-GEO-002 --version` | Show the installed version and identity when available. |
@@ -123,9 +123,12 @@ The bundle-root and installed launchers have separate responsibilities:
 | `./SOP-GEO-002` at the extracted bundle root | Validate and install the bundle with `--install`. |
 | `$HOME/.local/bin/SOP-GEO-002` | Run acquisition, resume, Doctor, maintenance, upgrade, version/help, and uninstall operations against the installed release. |
 
-`--maintain` may install missing declared R packages and may update declared
-packages only under its explicit maintenance authorization. It does not
-upgrade R, change the Bioconductor release line, or run a GSE acquisition.
+`--help`, `--version` and `--doctor` are accepted only from your home
+directory; run `cd ~` first. `--maintain` may install missing declared R
+packages in the active host R library (and requests updates only when
+`SOP_GEO_002_MAINTAIN_UPGRADE=1` is set); it also performs a network upstream
+candidate check. It does not upgrade R, change the Bioconductor release line,
+activate a candidate, or run a GSE acquisition.
 `--upgrade --from` requires an absolute path and a single higher-version
 unified archive; the transaction remains manifest-controlled.
 

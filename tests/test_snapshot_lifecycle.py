@@ -202,9 +202,8 @@ def test_macos_ds_store_is_noncanonical_but_other_files_remain_fail_closed():
         with contextlib.redirect_stdout(output):
             assert doctor.main(["--formal-root", str(formal_root), "--gse", "GSE1"]) == 0
         report = output.getvalue()
-        assert "formal_status=SUCCESS" in report
-        assert "next_action=NONE" in report
-        assert "next_action_reason=FORMAL_SUCCESS_AUTHORITATIVE" in report
+        assert "Status: SUCCESS" in report
+        assert "accepted formal result is authoritative" in report
         assert before == {path: path.read_bytes() for path in before}
 
         for foreign_name in ("foreign.txt", ".other-dotfile"):
