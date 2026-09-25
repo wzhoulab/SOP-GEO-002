@@ -96,6 +96,21 @@ assert len(handoff)==1 and handoff[0]["unit_id"]=="SRR1" and handoff[0]["layout"
 assert "Final data ready: YES" in (ctx.formal/"README.md").read_text()
 h.cleanup()
 
+# A failed post-publication verification must not leave an apparently runnable
+# handoff beside invalid files, and the summary must not advertise units.
+def corrupt_boundary(root):
+    (pathlib.Path(root)/"02_fastq/SRR1.fastq.gz").write_bytes(b"corrupted")
+    raise OSError("post-publication corruption")
+h,ctx,state,_=run_scenario(codes=(0,),boundary=corrupt_boundary)
+assert state==deliver.FAILURE
+retained=ctx.candidate if ctx.candidate.exists() else pathlib.Path(h.name)/".GSE1.recovery"
+assert not (retained/"02_fastq/BRS001_handoff.tsv").exists()
+assert (retained/"09_manifest/run_summary.tsv").is_file()
+run_summary=list(csv.DictReader((retained/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
+assert run_summary["brs_handoff_unit_count"]=="0" and run_summary["brs_handoff_path"]==""
+assert "No runnable handoff" in (retained/"README.md").read_text()
+h.cleanup()
+
 # Finder metadata can appear after publication rename.  It remains on disk but
 # is not promoted into the canonical artifact inventory.
 finder_bytes = b"finder metadata\x00"

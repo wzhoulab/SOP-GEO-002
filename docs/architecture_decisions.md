@@ -148,3 +148,16 @@ readiness rejection. Explicit strand direction declarations are read from
 scoped protocol text with guards for synthesis state and unselected either/or
 workflows, and opposing declarations stay `CONFLICT` with both sources. No BRS
 algorithm, reference choice, or intake acceptance is introduced.
+
+Stage B review fixes tighten three areas without changing the contract. The
+handoff is written only while the candidate is on a valid publication path and
+is removed on failed, invalidated or recovered candidates, so a run that loses
+post-publication verification cannot advertise runnable units. Strand merge
+keeps strand use distinct from orientation (a strand-use declaration is
+compatible with one explicit orientation, and opposing assertions in the same
+field are both retained); UMI presence merges by meaning, so different absence
+wordings agree and only a present/absent opposition is a conflict. Scoped GEO
+protocol text is read through the accepted current-library branch resolution
+plus an explicit group-header guard, and the independently supported method and
+RNA selection are promoted into `library_prep_text` and `rna_selection_context`
+while the archive `library_selection` enum is preserved.

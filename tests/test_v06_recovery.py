@@ -117,11 +117,15 @@ def test_manifest_and_publication_recovery():
         record = validate_recovery_manifest(candidate, base); row = record["row"]
         assert row["checkpoint_stage"] == "PUBLICATION_FAILED_CANDIDATE_RETAINED" and row["expected_artifacts_sha256"] == expected_hash
         assert "state" not in (candidate / "09_manifest/expected_artifacts.tsv").read_text().splitlines()[0].split("\t")
+        # A retained failed candidate must not advertise a runnable handoff.
+        assert not (candidate / "02_fastq/BRS001_handoff.tsv").exists()
         assert len(runner.probe_roots) == 1 and runner.run_roots == [work]
         assert discover_resumable_candidates(base)[0]["classification"] == "UNFINISHED"
         assert select_resumable_candidate(discover_resumable_candidates(base))["status"] == "RESUMABLE"
         assert deliver.DeliveryController(workflow_runner=runner).resume(base, ROOT, "GSE1", base / "tools") == deliver.SUCCESS
         assert formal.is_dir() and not candidate.exists()
+        # Successful supported recovery publishes the handoff beside the files.
+        assert (formal / "02_fastq/BRS001_handoff.tsv").is_file()
         workflow = list(csv.DictReader((formal / "09_manifest/workflow_manifest.tsv").open(), delimiter="\t"))[0]
         assert workflow["schema_version"] == "0.6.0-dev" and workflow["checkpoint_stage"] == "ACCEPTED_FORMAL_CLOSE" and workflow["run_mode"] == "RESUME"
 

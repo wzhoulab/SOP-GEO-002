@@ -1,14 +1,18 @@
 # Stage B implementation and evidence
 
-**Status: Stage B complete for the authorized scope** (issue
-[#12](https://github.com/wzhoulab/SOP-GEO-002/issues/12)). This implements the
-producer archive-metadata handoff and the verified GEO-002 → BRS-001 handoff for
-actually delivered short-read FASTQs, and aligns the producer `BRS_READY`
-summary with the settled conditional UMI/strand semantics. No Stage C
-(result-surface redesign, `--doctor`/`--maintain`/BENEDICT alignment) or Stage D
-(overall v1.5.0 revalidation/version closeout) work was started. No merge, tag,
-release, Formal installation/identity change, or independent handoff release was
-performed.
+**Status: Stage B implemented, then repaired in response to review comment
+[#issuecomment-5825390421](https://github.com/wzhoulab/SOP-GEO-002/issues/12#issuecomment-5825390421);
+submitted for re-review (issue
+[#12](https://github.com/wzhoulab/SOP-GEO-002/issues/12)).** The original
+submission was not accepted (`b226e5a`); sections 1–7 record the initial
+implementation and review fixes R1–R3 are recorded in section 8. This implements
+the producer archive-metadata handoff and the verified GEO-002 → BRS-001 handoff
+for actually delivered short-read FASTQs, and aligns the producer metadata and
+`BRS_READY` summary with the settled conditional UMI/strand/method semantics. No
+Stage C (result-surface redesign, `--doctor`/`--maintain`/BENEDICT alignment) or
+Stage D (overall v1.5.0 revalidation/version closeout) work was started. No
+merge, tag, release, Formal installation/identity change, or independent handoff
+release was performed.
 
 ## 1. Object and boundary
 
@@ -74,7 +78,7 @@ Observations that shaped the implementation:
 | `python/brs_handoff.py` (new) | `build_handoff_rows`, `complete_unit_srrs`, `validate_handoff_rows`, `write_handoff`, `handoff_facts`. One row per complete physical unit; fixed `unit_id`/`sample_id`/`source_experiment`/`source_run`; organism+mixed context; assay/selection; SE/PE; `fastq_1`/`fastq_2` relative to the handoff directory. |
 | `python/deliver.py` | Calls `_write_published_handoff` from `persist_status` during the existing atomic publication, only when all published units are complete/delivered and no negative object exists. |
 | `python/run_summary.py` | Adds `brs_handoff_path`, `brs_handoff_unit_count`, `brs_handoff_fastq_count`, `producer_readiness_umi_limited_count` and a delivery README "BRS-001 handoff" section with a compact column guide and next-step note. |
-| `python/v04_readiness.py` | Distinct `ABSENT` UMI state (guarded against analysis-only statements); declared strand-direction extraction with synthesis-state and either/or guards; UMI structure no longer globally blocks `BRS_READY`. |
+| `python/v04_readiness.py` | Distinct `ABSENT` UMI state merged by meaning; declared strand direction with synthesis-state/either-or guards and strand-use/orientation separation; scoped method and RNA-selection promotion (`library_prep_text`, `rna_selection_context`); UMI structure no longer globally blocks `BRS_READY`. |
 | `docs/brs_handoff.md` (new) | Field guide, unit-of-row definition, SE/PE/same-GSM examples, limits BRS owns. |
 | `docs/scientific_contract.md`, `docs/download_delivery.md`, `docs/architecture_decisions.md`, `README.md` | Document the handoff and the revised conditional readiness/strand semantics. |
 | Tests | `tests/test_stage_b_handoff.py` (new); updated `tests/test_v04_readiness.py`, `tests/test_v03_delivery_contract.py`, `tests/test_delivery_controller.py`; repaired stale Stage A fixtures in `tests/test_r1_scope_summary.py`. |
@@ -173,3 +177,83 @@ Authorized by issue #12 for Stage B: commit and push exactly `dev/v1.5.0-stage-b
 and read back the remote SHA, then comment on the issue. No PR, merge, tag,
 release or Formal change is performed, and the issue is left open for review.
 The local/remote SHA read-back and the issue comment are recorded in issue #12.
+
+## 8. Review fixes R1–R3
+
+Review comment
+[#issuecomment-5825390421](https://github.com/wzhoulab/SOP-GEO-002/issues/12#issuecomment-5825390421)
+found three issues in the initial submission. All three are repaired on the same
+branch; the prior section records the initial implementation and is superseded by
+this one where they differ.
+
+### R1 — failed/recovered publication retained a misleading handoff
+
+`deliver._write_published_handoff` now writes the handoff only while the
+candidate is on a valid publication path (reconciliation `SUCCESS`, no
+negative/extra object, every published unit complete and delivered,
+`publication_state != FAILURE`, terminal state `STOPPED`/`SUCCESS`). On any
+other state it removes a previously written `02_fastq/BRS001_handoff.tsv`, so a
+candidate that fails rename, boundary or post-publication verification cannot
+advertise runnable units, and the run summary (which reads the handoff) reflects
+that. Atomic publication and valid partial deliveries are unchanged.
+
+Regression: `tests/test_delivery_controller.py` reproduces the review's
+`corrupt_boundary` injection (`state=FAILURE`, corrupt 9-byte FASTQ); it now
+asserts the handoff is absent, `brs_handoff_unit_count=0`,
+`brs_handoff_path=""`, and the README reports no runnable handoff.
+`tests/test_v06_recovery.py` asserts the retained failed-rename candidate has no
+handoff and successful supported resume publishes it.
+
+### R2 — strand/UMI merging
+
+`v04_readiness._normalize_strandedness` now keeps strand use distinct from
+orientation: a bare stranded/directional/strand-specific declaration is
+compatible with exactly one explicit orientation, and only opposing definite
+orientations or an explicit unstranded declaration opposed by a stranded use are
+`CONFLICT`. `_declared_strand_direction` retains both assertions in the same
+field value (negative scan plus positive scan on the negative-cleaned text), so
+`"TruSeq stranded mRNA kit; strandedness: unstranded"` is `CONFLICT` regardless
+of field boundaries. `_umi_status` merges presence by meaning: different
+explicit-absence wordings agree (`ABSENT`), and only a present/absence
+opposition is `CONFLICT`. Regressions:
+`test_strand_use_and_orientation_merge_by_meaning`,
+`test_umi_declarations_merge_by_meaning`.
+
+### R3 — Stage 1 method/selection/UMI inheritance and applicability
+
+`build_library_metadata` now scopes deposited protocol text through the accepted
+current-library branch resolution (`geo_eligibility.scoped_task_rows` over a
+merged GEO/SRA/ENA field map) plus an explicit group-header guard
+(`For tissue samples,` / `For cell-line samples,`): a declaration is used only
+when the current library's own label uniquely selects its branch, otherwise it
+is unassigned and not borrowed. The independently supported method and RNA
+selection are promoted into `library_prep_text` and the new
+`rna_selection_context` field while the archive `library_selection` enum is
+preserved. UMI text statements without a leading key (for example "Libraries
+contain a 10 nt UMI at the start of read 1.") are now read, giving
+`PRESENT_RESOLVED` with the original sentence. Regressions:
+`test_stage1_method_selection_and_umi_promotion`,
+`test_shared_branch_protocol_is_not_borrowed_without_applicability`.
+
+Retained-original verification for the named survey cases (GSE330098,
+GSE309133, GSE325526, GSE316548, GSE313261) is not available in this WSL copy:
+the large survey source archives are absent, as already recorded in Stage A, and
+no fresh acquisition was authorized. The accepted survey semantics remain
+unchanged and were re-run from the pinned tree
+(`SOP-GEO-003` `20bcbe6`, `stage1/tests/test_metadata_semantics.py`, 15 tests
+OK). The real retained GSE186775 GEO evidence was run through the Stage B
+producer builder
+(`validation/stage_b/project_retained_library_metadata.py`), which now promotes
+the rRNA-removal RNA selection and the library-construction method for the
+selected unit with their source refs.
+
+### R1–R3 verification
+
+- Full offline suite: 26 test files, all exit 0 (`evidence/offline_test_results.txt`
+  bound to the pre-fix source; re-run at the review-fix source below).
+- Retained real-facts handoff projection re-verified after the fixes
+  (`evidence/retained_gse186775_handoff_projection.json`).
+- Retained real-evidence library-metadata projection:
+  `evidence/retained_gse186775_library_metadata.stage_b.tsv` and
+  `..._library_metadata_projection.json`.
+- Survey semantics re-run from the pinned tree: 15 tests OK.

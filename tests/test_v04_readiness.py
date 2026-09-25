@@ -11,6 +11,7 @@ from v04_readiness import (
     LIBRARY_METADATA_FIELDS,
     READINESS_FIELDS,
     READINESS_PROFILE,
+    _umi_status,
     build_library_metadata,
     build_sample_readiness,
     write_sample_readiness,
@@ -297,11 +298,99 @@ def test_expected_roles_must_match_declared_structure():
     assert "ANALYSIS_FASTQ_ROLE_INCOMPLETE" in readiness[0]["reason_codes"]
 
 
+def test_strand_use_and_orientation_merge_by_meaning():
+    # A strand-use declaration is compatible with an explicit orientation.
+    compatible = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1", "value": "Strand-specific RNA-seq libraries were prepared.", "occurrence_index": "2"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "strandedness: reverse", "occurrence_index": "3"},
+        ],
+    )[0]
+    assert compatible["strandedness"] == "REVERSE"
+
+    # Opposing declarations in the same field are retained, not dropped by
+    # whichever assertion happens to be parsed first.
+    same_field = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1", "value": "TruSeq stranded mRNA kit; strandedness: unstranded", "occurrence_index": "2"},
+        ],
+    )[0]
+    assert same_field["strandedness"] == "CONFLICT"
+
+
+def test_umi_declarations_merge_by_meaning():
+    # Different absence wordings agree instead of becoming a false conflict.
+    assert _umi_status([("no UMI", "a"), ("not used", "b")]) == ("ABSENT", "no UMI;not used")
+    # A real presence/absence opposition remains a conflict.
+    status, _ = _umi_status([("no UMI", "a"), ("R1 8bp UMI", "b")])
+    assert status == "CONFLICT"
+
+
+def test_stage1_method_selection_and_umi_promotion():
+    method = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1",
+             "value": "Poly(A)+ mRNA was enriched from total RNA and used to generate non-directional Illumina-compatible sequencing libraries according to Novogene standard protocols.",
+             "occurrence_index": "2"},
+        ],
+    )[0]
+    # The archive enum is preserved while the scoped method and RNA selection
+    # are exposed as usable producer facts.
+    assert method["library_selection"] == "cDNA"
+    assert "Poly(A)+ mRNA was enriched" in method["library_prep_text"]
+    assert "non-directional" in method["rna_selection_context"]
+    assert method["strandedness"] == "UNSTRANDED"
+
+    umi = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1",
+             "value": "Libraries contain a 10 nt UMI at the start of read 1.", "occurrence_index": "2"},
+        ],
+    )[0]
+    # A clear non-key/value UMI statement must not disappear.
+    assert umi["molecular_umi_status"] == "PRESENT_RESOLVED"
+    assert "10 nt UMI" in umi["molecular_umi_context"]
+
+
+def test_shared_branch_protocol_is_not_borrowed_without_applicability():
+    shared = "For tissue samples, directional QuantSeq libraries were prepared. For cell-line samples, non-directional libraries were prepared."
+
+    def evaluate(sample):
+        return build_library_metadata(
+            "GSE1",
+            [{"gsm_accession": "GSM1", "organism": "Homo sapiens", "tax_id": "9606", **sample}],
+            [{"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+             {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1", "value": shared, "occurrence_index": "2"}],
+            {"SRX1": facts()}, {}, [], manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+        )[0]
+
+    # Without a uniquely established applicable branch, the sibling declaration
+    # is not borrowed and no direction is asserted.
+    neutral = evaluate({"title": "RNA sample"})
+    assert neutral["strandedness"] == "UNKNOWN"
+    assert neutral["library_prep_text"] == ""
+    # An established current branch selects only its own declaration.
+    cell_line = evaluate({"title": "cell line sample"})
+    assert cell_line["strandedness"] == "UNSTRANDED"
+
+
 test_single_complete_and_missing_optional_facts()
 test_resolved_umi_and_pe_roles()
 test_unresolved_umi_does_not_block_and_organism_conflict_does()
 test_umi_absence_is_distinct_from_not_reported()
 test_declared_strand_direction_keeps_conflicts_and_ignores_synthesis_state()
+test_strand_use_and_orientation_merge_by_meaning()
+test_umi_declarations_merge_by_meaning()
+test_stage1_method_selection_and_umi_promotion()
+test_shared_branch_protocol_is_not_borrowed_without_applicability()
 test_multi_srx_and_unsupported_analysis_roles()
 test_delivery_is_orthogonal_and_non_selected_is_excluded()
 test_mixed_organism_source_failure_and_barcode_categories()
