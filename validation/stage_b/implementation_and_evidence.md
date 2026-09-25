@@ -257,3 +257,48 @@ selected unit with their source refs.
   `evidence/retained_gse186775_library_metadata.stage_b.tsv` and
   `..._library_metadata_projection.json`.
 - Survey semantics re-run from the pinned tree: 15 tests OK.
+
+## 9. Second review round M1–M2
+
+Re-review at `7314ee5` accepted R1 and found two local metadata correctness
+issues in the changed path (comment
+[#issuecomment-5825538382](https://github.com/wzhoulab/SOP-GEO-002/issues/12#issuecomment-5825538382)).
+
+### M1 — UMI presence merging hid structure conflicts and overstated resolution
+
+`v04_readiness._umi_declaration`/`_umi_status` now separate presence from
+structure. Each declaration yields `absent`, `present` or `unknown` presence plus
+an optional structure bound only to the clause that actually describes the UMI:
+
+- `R1 8bp UMI` + `R1 12bp UMI` -> `CONFLICT` (incompatible lengths), not
+  `PRESENT_RESOLVED`.
+- `Libraries contain UMIs of unknown length. Read 1 was sequenced for 150
+  cycles.` -> `PRESENT_UNRESOLVED`; the 150 cycles bind to the sequencing read,
+  not the UMI.
+- `UMI: unknown` / `unknown` -> `NOT_REPORTED`; an explicit presence-unknown no
+  longer manufactures presence, and it does not conflict with a real presence
+  declaration.
+- Synonymous absence still merges to `ABSENT`; a genuine present/absence
+  opposition stays `CONFLICT`. Regressions:
+  `test_umi_structure_conflicts_and_unknown_presence`.
+
+### M2 — scoped merged text was attributed to nonexistent GEO records
+
+`v04_readiness._library_fields` now builds the merged field map together with a
+per-occurrence source ref that mirrors `merge_fields` order exactly (GEO values
+first, then SRA/ENA facts), and `_scoped_pairs` uses that map instead of
+synthesizing a GEO locator. GEO fragments reference their real
+`metadata_evidence.tsv` row; SRA/ENA fragments reference the actual
+`{source}:{record_type}:{record_index}`. GEO-only, SRA/ENA-only and mixed-source
+assertions resolve to the retained source, and compatible duplicate statements
+keep both. Regression: `test_scoped_source_refs_resolve_to_the_real_record`.
+
+### M1–M2 verification
+
+- Full offline suite: 26 files, all exit 0 at the fix source
+  (`evidence/offline_test_results_m1_m2.txt`).
+- Retained real-evidence library-metadata projection re-run after the fixes
+  (`evidence/retained_gse186775_library_metadata.stage_b.tsv` and
+  `evidence/retained_gse186775_library_metadata_projection.json`).
+- R1 is retained and not reopened: its focused regression and the accepted
+  `tests/test_v06_recovery.py` behavior are unchanged and still pass.

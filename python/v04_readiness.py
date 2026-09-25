@@ -264,50 +264,103 @@ _UMI_ABSENCE_PATTERN = re.compile(
 _UMI_ANALYSIS_GUARD = re.compile(
     r"\bno\s+umi[\s-]*(?:based|dedup|extract|trim|collaps|process|analys|filter|remov)", re.I)
 _UMI_KEYWORD = re.compile(r"\bumis?\b|unique molecular (?:identifier|barcode)s?|molecular barcode", re.I)
+_UMI_UNKNOWN_TOKENS = {"unknown", "not_reported", "unreported", "unspecified", "not_specified",
+                       "undetermined", "not_available", "na", "n_a"}
+_UMI_UNKNOWN_PRESENCE = re.compile(
+    r"\bumis?\b\s*[:=]?\s*(?:unknown|unspecified|undetermined|not (?:reported|specified|available)|unreported)\b", re.I)
+_UMI_UNKNOWN_STRUCTURE = re.compile(
+    r"\bunknown\s+(?:length|size|position|sequence|structure|sequence context|barcode)\b", re.I)
+_UMI_PRESENT_TOKENS = {"present", "yes", "true", "detected", "included", "used", "added", "incorporated"}
+_UMI_LENGTH = re.compile(r"\b(\d+)\s*(?:bp|base|bases|nt|nucleotides|cycles)\b", re.I)
+_UMI_READ = re.compile(r"\b(?:r|read\s*)([12])\b", re.I)
+_UMI_OFFSET = re.compile(r"\b(first|last|start|end)\b", re.I)
 
 
-def _umi_value_state(value):
-    """Classify one declared UMI statement, or None for analysis-only text.
+def _umi_clause(text):
+    """Return the clause(s) that actually describe the UMI."""
+    text = str(text or "")
+    if not _UMI_KEYWORD.search(text):
+        # A bare value under a UMI key (``present``/``unknown``/``R1 8bp``).
+        return [text]
+    return [clause for clause in re.split(r"(?<=[.;])\s+|\n+", text)
+            if _UMI_KEYWORD.search(clause)] or [text]
 
-    Explicit-absence wording is merged by meaning, so different absence phrasings
-    from different sources agree instead of becoming a false conflict.  A genuine
-    conflict is an absent declaration opposed by a present declaration.
+
+def _umi_declaration(value):
+    """Return ``(presence, structure)`` for one UMI statement, or None.
+
+    ``presence`` is ``absent``, ``present`` or ``unknown``.  ``structure`` only
+    binds a read/offset/length that is inside the clause that actually describes
+    the UMI, so an unrelated sequencing read length cannot resolve it.  An
+    explicit presence-unknown (``UMI: unknown``) asserts nothing, while an
+    explicitly unknown length still asserts presence.
     """
     text = str(value or "")
     if _UMI_ANALYSIS_GUARD.search(text):
         return None
     if _UMI_ABSENCE_PATTERN.search(text) or _norm_key(text) in _UMI_ABSENCE_TOKENS:
-        return "ABSENT"
-    resolved = bool(re.search(r"\b(r1|r2|read\s*[12])\b", text, re.I)
-                   and re.search(r"\b\d+\s*(?:bp|base|bases|nt|cycle|cycles)\b", text, re.I))
-    if not _UMI_KEYWORD.search(text) and resolved:
-        return "PRESENT_RESOLVED"
-    if _UMI_KEYWORD.search(text):
-        return "PRESENT_RESOLVED" if resolved else "PRESENT_UNRESOLVED"
-    return "PRESENT_UNRESOLVED"
+        return "absent", None
+    if _norm_key(text) in _UMI_UNKNOWN_TOKENS:
+        return "unknown", None
+    if not _UMI_KEYWORD.search(text):
+        # A bare value under a UMI key: it declares this UMI's presence.
+        structure = {}
+        match = _UMI_LENGTH.search(text)
+        if match:
+            structure["length"] = match.group(1)
+        read = _UMI_READ.search(text)
+        if read:
+            structure["read"] = f"R{read.group(1)}"
+        offset = _UMI_OFFSET.search(text)
+        if offset:
+            structure["offset"] = offset.group(1).lower()
+        return "present", (structure or None)
+    if _UMI_UNKNOWN_PRESENCE.search(text) and not _UMI_UNKNOWN_STRUCTURE.search(text):
+        return "unknown", None
+    structure = {}
+    for clause in _umi_clause(text):
+        if not _UMI_UNKNOWN_STRUCTURE.search(clause):
+            match = _UMI_LENGTH.search(clause)
+            if match:
+                structure["length"] = match.group(1)
+        read = _UMI_READ.search(clause)
+        if read:
+            structure["read"] = f"R{read.group(1)}"
+        offset = _UMI_OFFSET.search(clause)
+        if offset:
+            structure["offset"] = offset.group(1).lower()
+    return "present", (structure or None)
 
 
 def _umi_status(values):
-    """Classify declared UMI facts into distinct presence states.
+    """Classify declared UMI facts into distinct presence and structure states.
 
-    Returned states keep explicit absence (``ABSENT``) separate from a missing
-    statement (``NOT_REPORTED``) and from a genuine presence/absence conflict.
-    An analysis-only statement ("no UMI-based deduplication") describes
-    processing, not the physical library, so it must not collapse to absence.
+    Explicit absence stays separate from a missing statement; different absence
+    wordings agree; an explicit ``unknown`` does not manufacture presence; and
+    incompatible structure declarations stay conflicting rather than silently
+    resolving.  An analysis-only statement ("no UMI-based deduplication") is not
+    a library declaration.
     """
     if not values:
         return "NOT_REPORTED", ""
     context = _join(value for value, _ in values)
-    states = {state for state in (_umi_value_state(value) for value, _ in values) if state}
-    if not states:
-        return "NOT_REPORTED", context
-    if "ABSENT" in states and states & {"PRESENT_RESOLVED", "PRESENT_UNRESOLVED"}:
+    declarations = [declaration for declaration in (_umi_declaration(value) for value, _ in values) if declaration]
+    presence = {declaration[0] for declaration in declarations}
+    if "absent" in presence and "present" in presence:
         return "CONFLICT", context
-    if states == {"ABSENT"}:
+    if presence == {"absent"}:
         return "ABSENT", context
-    if "PRESENT_RESOLVED" in states:
-        return "PRESENT_RESOLVED", context
-    return "PRESENT_UNRESOLVED", context
+    if "present" in presence:
+        structures = [declaration[1] for declaration in declarations
+                      if declaration[0] == "present" and declaration[1]]
+        for dimension in ("length", "read", "offset"):
+            observed = {structure[dimension] for structure in structures if structure.get(dimension)}
+            if len(observed) > 1:
+                return "CONFLICT", context
+        if any(structure.get("length") for structure in structures):
+            return "PRESENT_RESOLVED", context
+        return "PRESENT_UNRESOLVED", context
+    return "NOT_REPORTED", context
 
 
 _STRAND_ALTERNATIVE = re.compile(
@@ -417,30 +470,54 @@ def _group_applicable_values(value, label):
     return segments
 
 
-def _library_fields(geo_rows, facts):
-    """Build the merged field map used by the accepted library-branch scoping."""
-    from geo_eligibility import merge_fields, scientific_fields
-    geo_fields = defaultdict(list)
+def _library_fields(geo_rows, facts, gsm):
+    """Build the merged field map plus a resolvable source ref per occurrence.
+
+    The merged field order mirrors ``geo_eligibility.merge_fields`` exactly
+    (GEO values first, then SRA/ENA facts), so the ``field, occurrence`` index
+    returned by the scope evaluator maps back to the retained record that
+    actually supplied the text.
+    """
+    from geo_eligibility import norm, scientific_fields
+    merged = {}
+    refs = {}
+    def add(field, value, ref):
+        normalized = norm(value)
+        if not normalized:
+            return
+        values = merged.setdefault(field, [])
+        if normalized not in values:
+            values.append(normalized)
+            refs.setdefault(field, {})[len(values)] = ref
     for row in geo_rows:
         name = str(row.get("field_name", ""))
         if name.startswith("!Sample_"):
-            geo_fields[name[len("!Sample_"):]].append(row.get("value", ""))
-    fact_fields = [scientific_fields(fact) for fact in facts]
-    return merge_fields(dict(geo_fields), *fact_fields) if fact_fields else merge_fields(dict(geo_fields))
+            add(name[len("!Sample_"):], row.get("value", ""),
+                f"metadata_evidence.tsv:{gsm}:{name}:{row.get('occurrence_index','')}")
+    for fact in facts:
+        source = fact.get("source_system", "UNKNOWN")
+        provenance = fact.get("provenance", {})
+        record = provenance.get("record_type", "technical")
+        record_ref = f"{source}:{record}:{provenance.get('record_index','')}"
+        for field, values in scientific_fields(fact).items():
+            for value in values:
+                add(field, value, record_ref)
+    return merged, refs
 
 
-def _scoped_rows(geo, facts):
-    """Apply the accepted current-library branch resolution to deposited text."""
+def _scoped_rows(geo, facts, gsm):
+    """Apply the accepted current-library branch resolution with source refs."""
     from geo_eligibility import scoped_task_rows
-    return scoped_task_rows(_library_fields(geo, facts))
+    fields, refs = _library_fields(geo, facts, gsm)
+    return scoped_task_rows(fields), refs
 
 
-def _scoped_pairs(scoped, gsm, fields, label):
+def _scoped_pairs(scoped, field_refs, fields, label):
     pairs = []
     for field, occurrence, value in scoped:
         if field not in fields:
             continue
-        ref = f"metadata_evidence.tsv:{gsm}:!Sample_{field}:{occurrence}"
+        ref = field_refs.get(field, {}).get(occurrence, "")
         for segment in _group_applicable_values(value, label):
             if _clean(segment):
                 pairs.append((_clean(segment), ref))
@@ -532,14 +609,14 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
             reasons.append("ANALYSIS_READ_STRUCTURE_CONFLICT")
         refs.extend(ref for _, ref in strategy_evidence + source_evidence + selection_evidence)
 
-        scoped = _scoped_rows(geo, all_facts)
+        scoped, scoped_refs = _scoped_rows(geo, all_facts, gsm)
         label_values = [str(sample.get(key, "")) for key in ("title", "source_name", "sample_type", "extracted_molecule")]
         label_values += [value for field, _, value in scoped if field in _LABEL_FIELDS]
         label = " ".join(label_values)
 
         prep_values = _explicit_values(geo, ("library_prep", "library_preparation", "library_construction"))
         prep_values += _fact_values(sra + ena, ("library_prep", "library_preparation", "library_construction_protocol"))
-        prep_text = _scoped_pairs(scoped, gsm, _PREP_FIELDS, label)
+        prep_text = _scoped_pairs(scoped, scoped_refs, _PREP_FIELDS, label)
         prep_values += [(value, ref) for value, ref in prep_text if _library_method_context(value)[0]]
         rna_selection_values = [(value, ref) for value, ref in prep_text if _selection_declaration(value)]
         rna_selection_values += _explicit_values(geo, ("selection", "rna_selection", "rna_selection_process"))
@@ -569,7 +646,7 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
         sample_index = _explicit_values(geo, ("sample_index", "sample_indices", "index_barcode"))
         umi_values = _explicit_values(geo, ("umi", "molecular_umi", "molecular_barcode"))
         umi_values += _fact_values(all_facts, ("umi", "molecular_umi", "molecular_barcode"))
-        umi_values += [(value, ref) for value, ref in _scoped_pairs(scoped, gsm, _UMI_TEXT_FIELDS, label)
+        umi_values += [(value, ref) for value, ref in _scoped_pairs(scoped, scoped_refs, _UMI_TEXT_FIELDS, label)
                        if _UMI_KEYWORD.search(value)]
         umi_values = _dedupe_pairs(umi_values)
         cell_barcode = _explicit_values(geo, ("cell_barcode", "cell_barcode_sequence"))

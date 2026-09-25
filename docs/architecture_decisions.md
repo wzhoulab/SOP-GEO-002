@@ -161,3 +161,11 @@ protocol text is read through the accepted current-library branch resolution
 plus an explicit group-header guard, and the independently supported method and
 RNA selection are promoted into `library_prep_text` and `rna_selection_context`
 while the archive `library_selection` enum is preserved.
+
+A second review round (M1–M2) tightens the same path: UMI structure assertions
+are bound to the clauses that actually describe the UMI (so an unrelated read
+length cannot resolve it), incompatible structure declarations stay conflicting,
+and an explicit presence-unknown does not manufacture presence; and each scoped
+fragment maps back to the retained GEO `metadata_evidence.tsv` row or the
+SRA/ENA record that supplied it, so no locator is fabricated for a
+non-GEO source.

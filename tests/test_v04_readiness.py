@@ -396,4 +396,55 @@ test_delivery_is_orthogonal_and_non_selected_is_excluded()
 test_mixed_organism_source_failure_and_barcode_categories()
 test_expected_roles_must_match_declared_structure()
 test_gse_projection_uses_unique_gse_entity_row_for_all_selected_gsms()
+def test_umi_structure_conflicts_and_unknown_presence():
+    # Incompatible structure declarations stay conflicting instead of resolving.
+    assert _umi_status([("R1 8bp UMI", "a"), ("R1 12bp UMI", "b")])[0] == "CONFLICT"
+    # An unrelated sequencing read length does not resolve an unknown UMI length.
+    assert _umi_status([("Libraries contain UMIs of unknown length. Read 1 was sequenced for 150 cycles.", "a")])[0] == "PRESENT_UNRESOLVED"
+    # An explicit unknown declaration must not manufacture presence.
+    assert _umi_status([("UMI: unknown", "a")])[0] == "NOT_REPORTED"
+    assert _umi_status([("unknown", "a")])[0] == "NOT_REPORTED"
+    # Presence-unknown does not conflict with a real presence declaration.
+    assert _umi_status([("UMI: unknown", "a"), ("R1 8bp UMI", "b")])[0] == "PRESENT_RESOLVED"
+
+    via_protocol = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1",
+             "value": "Libraries contain UMIs of unknown length. Read 1 was sequenced for 150 cycles.",
+             "occurrence_index": "2"},
+        ],
+    )[0]
+    assert via_protocol["molecular_umi_status"] == "PRESENT_UNRESOLVED"
+
+
+def test_scoped_source_refs_resolve_to_the_real_record():
+    rows = build_library_metadata(
+        "GSE1",
+        [{"gsm_accession": "GSM1", "organism": "Homo sapiens", "tax_id": "9606"}],
+        [],
+        {"SRX1": facts(library_construction_protocol="Libraries contain a 10 nt UMI at the start of read 1.")},
+        {}, [],
+        manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+    )
+    assert rows[0]["molecular_umi_status"] == "PRESENT_RESOLVED"
+    assert "NCBI_SRA:EXPERIMENT_PACKAGE:1" in rows[0]["evidence_refs"]
+    assert "metadata_evidence.tsv:GSM1:!Sample_library_construction_protocol" not in rows[0]["evidence_refs"]
+
+    poly = build_library_metadata(
+        "GSE1",
+        [{"gsm_accession": "GSM1", "organism": "Homo sapiens", "tax_id": "9606"}],
+        [],
+        {"SRX1": facts(library_construction_protocol="Poly(A)+ mRNA was enriched from total RNA and non-directional libraries were prepared.")},
+        {}, [],
+        manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+    )
+    assert poly[0]["strandedness"] == "UNSTRANDED"
+    assert "metadata_evidence.tsv:GSM1:!Sample_" not in poly[0]["evidence_refs"]
+    assert "NCBI_SRA:EXPERIMENT_PACKAGE:1" in poly[0]["evidence_refs"]
+
+
+test_umi_structure_conflicts_and_unknown_presence()
+test_scoped_source_refs_resolve_to_the_real_record()
 print("PASS: v0.4 producer metadata and readiness contract")
