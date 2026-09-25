@@ -126,6 +126,30 @@ def _fact_values(facts, names):
     return result
 
 
+def _text_values(geo_rows, facts, fields):
+    """Read raw deposited text for explicit-declaration scanning.
+
+    Unlike ``_explicit_values`` this keeps the whole sentence, so a direction
+    declaration embedded in a preparation protocol is visible without treating
+    a bare kit name as knowledge.
+    """
+    aliases = {_norm_key(field) for field in fields}
+    result = []
+    for row in geo_rows:
+        if _field_key(row.get("field_name", "")) in aliases:
+            raw = _clean(row.get("value", ""))
+            if raw:
+                result.append((raw, f"metadata_evidence.tsv:{row.get('gsm_accession','')}:{row.get('field_name','')}:{row.get('occurrence_index','')}"))
+    for fact in facts:
+        provenance = fact.get("provenance", {})
+        source = fact.get("source_system", "UNKNOWN")
+        record = provenance.get("record_type", "technical")
+        for key, value in fact.items():
+            if _norm_key(key) in aliases and _clean(value):
+                result.append((_clean(value), f"{source}:{record}:{provenance.get('record_index','')}"))
+    return result
+
+
 def _dedupe_pairs(values):
     seen = set()
     result = []
@@ -238,16 +262,70 @@ def _normalize_ffpe(values):
 
 
 def _umi_status(values):
+    """Classify declared UMI facts into distinct presence states.
+
+    Returned states keep explicit absence (``ABSENT``) separate from a missing
+    statement (``NOT_REPORTED``) and from a genuine conflicting declaration, as
+    required by the settled producer semantics.  An analysis-only statement
+    ("no UMI-based deduplication") describes processing, not the physical
+    library, so it must not collapse to explicit absence.
+    """
     if not values:
         return "NOT_REPORTED", ""
     normalized = {_norm_key(value) for value, _ in values}
     if len(normalized) > 1:
         return "CONFLICT", _join(value for value, _ in values)
     text = " ".join(value.lower() for value, _ in values)
-    if any(token in text for token in ("no umi", "without umi", "umi absent", "no molecular barcode")):
+    if re.search(r"\bno\s+umi[\s-]*(?:based|dedup|extract|trim|collaps|process|analys|filter|remov)", text):
         return "NOT_REPORTED", _join(value for value, _ in values)
+    absence = (
+        _norm_key(text) in {"not_used", "no", "none", "absent", "false", "not_present", "without", "no_umi", "without_umi", "umi_absent", "umi_not_used"}
+        or re.search(r"\b(?:no|without|absent|none)\b[^.;:]{0,24}\b(?:umi|molecular\s*barcode|molecular\s*umi)\b", text)
+        or re.search(r"\b(?:umi|molecular\s*barcode|molecular\s*umi)\b[^.;:]{0,24}\b(?:absent|none|no|not\s+used|not\s+present|without|false)\b", text)
+    )
+    if absence:
+        return "ABSENT", _join(value for value, _ in values)
     resolved = bool(re.search(r"\b(r1|r2|read\s*[12])\b", text) and re.search(r"\b\d+\s*(bp|base|bases|nt|cycle|cycles)\b", text))
     return ("PRESENT_RESOLVED" if resolved else "PRESENT_UNRESOLVED", _join(value for value, _ in values))
+
+
+_STRAND_ALTERNATIVE = re.compile(
+    r"\beither\b.{0,120}\b(?:directional|stranded)\b.{0,80}\bor\b.{0,120}\b(?:directional|stranded)\b", re.I)
+_STRAND_NEGATIVE = re.compile(
+    r"\b(?:unstranded|non[- ]?(?:stranded|directional|strand[- ]specific)|not\s+(?:stranded|directional|strand[- ]specific))\b", re.I)
+_STRAND_POSITIVE = re.compile(r"\b(?:stranded|strand[- ]specific|directional)\b", re.I)
+_STRAND_TEXT_FIELDS = ("extract_protocol_ch1", "sample_protocol", "treatment_protocol_ch1",
+                       "growth_protocol_ch1", "description", "library_prep",
+                       "library_construction_protocol", "design_description", "title")
+_STRAND_DUTP_PROCESS = re.compile(
+    r"\bsecond[- ]strand\b.{0,90}\bdUTP\b|\bdUTP\b.{0,90}\bsecond[- ]strand\b", re.I)
+_STRAND_UDG_PROCESS = re.compile(
+    r"\b(?:treated\s+with\s+(?:the\s+)?UDG|uracil[- ]DNA\s+glycosylase|UDG\s+(?:treatment|digestion))\b"
+    r"|\b(?:dUTP|uracil)[- ](?:marked|containing)\b.{0,100}\b(?:not\s+amplif|degrad|digest|remov)", re.I)
+
+
+def _declared_strand_direction(values):
+    """Expand declared direction text into canonical direction tokens.
+
+    Only explicit direction declarations count.  ``single/double-stranded``
+    describes a synthesis state, not library direction; an unselected
+    either/or directional-versus-non-directional workflow is not two asserted
+    declarations; and a kit name alone never assigns forward/reverse.  A
+    stranded declaration without an explicit forward/reverse convention stays
+    an unresolved orientation, which normalizes to ``UNKNOWN`` downstream.
+    """
+    result = []
+    for value, ref in values:
+        text = re.sub(r"\b(?:single|double)[ -]+stranded\b", "DNA synthesis state", str(value or ""), flags=re.I)
+        if _STRAND_ALTERNATIVE.search(text):
+            continue
+        if _STRAND_NEGATIVE.search(text):
+            result.append(("unstranded", ref))
+        elif _STRAND_POSITIVE.search(text):
+            result.append(("stranded", ref))
+        elif _STRAND_DUTP_PROCESS.search(text) and _STRAND_UDG_PROCESS.search(text):
+            result.append(("stranded", ref))
+    return result
 
 
 def _layout_facts(manifest_rows, srx, facts):
@@ -316,7 +394,9 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
         prep_values = _explicit_values(geo, ("library_prep", "library_preparation", "library_construction"))
         prep_values += _fact_values(sra + ena, ("library_prep", "library_preparation", "library_construction_protocol"))
         stranded_values = _explicit_values(geo, ("strandedness", "strand_specificity", "strand"))
-        strandedness, stranded_refs = _normalize_strandedness(stranded_values + _fact_values(all_facts, ("strandedness", "strand_specificity")))
+        stranded_values += _fact_values(all_facts, ("strandedness", "strand_specificity"))
+        stranded_text = _text_values(geo, all_facts, _STRAND_TEXT_FIELDS)
+        strandedness, stranded_refs = _normalize_strandedness(stranded_values + _declared_strand_direction(stranded_text))
         refs.extend(stranded_refs)
 
         layout, roles, read_status = _layout_facts(manifest_rows, srx, all_facts)
@@ -485,10 +565,18 @@ def build_sample_readiness(selected_gsms, library_rows, completeness_rows, expec
                 umi_status = "PRESENT_UNRESOLVED"
             elif "PRESENT_RESOLVED" in umi_statuses:
                 umi_status = "PRESENT_RESOLVED"
+            elif umi_statuses == {"ABSENT"}:
+                umi_status = "ABSENT"
+            elif umi_statuses == {"NOT_REPORTED"}:
+                umi_status = "NOT_REPORTED"
+            elif umi_statuses <= {"ABSENT", "NOT_REPORTED"}:
+                umi_status = "MIXED_ABSENT_AND_NOT_REPORTED"
             else:
                 umi_status = "NOT_REPORTED"
-            if umi_status in {"CONFLICT", "PRESENT_UNRESOLVED"}:
-                reasons.append("MOLECULAR_UMI_STRUCTURE_UNRESOLVED")
+            # A present-but-unresolved UMI structure is a per-unit limitation
+            # reported in molecular_umi_context_status, not a universal BRS
+            # start-up rejection: unrelated complete units stay READY and BRS
+            # verifies the structure on the actual FASTQs.
         if completeness == "COMPLETE" and expected_by_gsm.get(gsm):
             expected_roles_by_srx = defaultdict(set)
             for expected in expected_by_gsm[gsm]:

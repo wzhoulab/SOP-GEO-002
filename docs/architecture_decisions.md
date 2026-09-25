@@ -125,3 +125,26 @@ HTTP failures and checksum failures retain precedence over network retry.
 The actual retained log classifies as transient with this repair; delivery
 contract, controller fault-injection, and recovery tests pass. No retry count,
 scientific scope, file identity, checksum gate, or resume policy is changed.
+
+## Stage B producer handoff and readiness alignment
+
+Stage B projects the already published delivery facts into
+`02_fastq/BRS001_handoff.tsv` at publication time. The projection lives in a
+small dedicated module and is invoked from the existing controller
+`persist_status` path, so it runs inside the same atomic candidate build and
+no-clobber publication as the FASTQs, the inventory and the Run README. It never
+re-derives eligibility, identity, expected artifacts, qualification or
+completeness; it consumes the canonical records and refuses to write a handoff
+whose units are not all complete and delivered. The inventory enumerates the
+handoff as an ordinary project file, and the run summary records its path and
+unit/FASTQ counts. This adds no second fact source, status framework, schema
+registry, or alternate acquisition path.
+
+The same Stage B work aligns the producer `BRS_READY` summary with the settled
+conditional semantics: explicit UMI absence is distinguished from
+unreported, and a present-but-structurally-unresolved UMI is a per-unit
+limitation carried in `molecular_umi_context_status` rather than a universal
+readiness rejection. Explicit strand direction declarations are read from
+scoped protocol text with guards for synthesis state and unselected either/or
+workflows, and opposing declarations stay `CONFLICT` with both sources. No BRS
+algorithm, reference choice, or intake acceptance is introduced.

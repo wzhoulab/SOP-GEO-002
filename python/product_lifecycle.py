@@ -103,6 +103,7 @@ RELEASE_DOCUMENTS = (
     "docs/geo_discovery.md",
     "docs/identity_resolution.md",
     "docs/download_delivery.md",
+    "docs/brs_handoff.md",
     "docs/architecture_decisions.md",
     "docs/installation_and_runtime.md",
 )

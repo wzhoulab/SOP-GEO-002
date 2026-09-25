@@ -116,7 +116,7 @@ def test_resolved_umi_and_pe_roles():
     assert readiness[0]["brs_ready"] == "YES"
 
 
-def test_unresolved_umi_and_organism_conflict_block_only_readiness():
+def test_unresolved_umi_does_not_block_and_organism_conflict_does():
     umi_rows = build(
         [("GSM1", "SRX1", "SRR1", "SINGLE")],
         geo=[
@@ -124,9 +124,15 @@ def test_unresolved_umi_and_organism_conflict_block_only_readiness():
             {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "molecular UMI: present", "occurrence_index": "2"},
         ],
     )
+    assert umi_rows[0]["molecular_umi_status"] == "PRESENT_UNRESOLVED"
+    assert "MOLECULAR_UMI_STRUCTURE_UNRESOLVED" in umi_rows[0]["reason_codes"]
     readiness = build_sample_readiness(["GSM1"], umi_rows, completeness("GSM1"), [{"gsm_accession": "GSM1", "artifact_role": "SINGLE"}])
-    assert readiness[0]["brs_ready"] == "NO"
-    assert "MOLECULAR_UMI_STRUCTURE_UNRESOLVED" in readiness[0]["reason_codes"]
+    # A present-but-structurally-unresolved UMI is a per-unit limitation, not a
+    # universal BRS start-up rejection.
+    assert readiness[0]["brs_ready"] == "YES"
+    assert readiness[0]["molecular_umi_context_status"] == "PRESENT_UNRESOLVED"
+    assert "MOLECULAR_UMI_STRUCTURE_UNRESOLVED" not in readiness[0]["reason_codes"]
+    assert readiness[0]["reason_codes"] == "NONE"
 
     conflict = build(
         [("GSM1", "SRX1", "SRR1", "SINGLE")],
@@ -139,6 +145,76 @@ def test_unresolved_umi_and_organism_conflict_block_only_readiness():
     conflict_readiness = build_sample_readiness(["GSM1"], conflict, completeness("GSM1"), [{"gsm_accession": "GSM1", "artifact_role": "SINGLE"}])
     assert conflict_readiness[0]["brs_ready"] == "NO"
     assert "ORGANISM_CONTEXT_CONFLICT" in conflict_readiness[0]["reason_codes"]
+
+
+def test_umi_absence_is_distinct_from_not_reported():
+    absent = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "molecular UMI: not used", "occurrence_index": "2"},
+        ],
+    )
+    assert absent[0]["molecular_umi_status"] == "ABSENT"
+    readiness = build_sample_readiness(["GSM1"], absent, completeness("GSM1"), [{"gsm_accession": "GSM1", "artifact_role": "SINGLE"}])
+    assert readiness[0]["brs_ready"] == "YES"
+    assert readiness[0]["molecular_umi_context_status"] == "ABSENT"
+
+    # An analysis-only statement is not a library declaration of absence.
+    dedup = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "umi: No UMI-based deduplication was performed.", "occurrence_index": "2"},
+        ],
+    )
+    assert dedup[0]["molecular_umi_status"] == "NOT_REPORTED"
+
+
+def test_declared_strand_direction_keeps_conflicts_and_ignores_synthesis_state():
+    def stranded(text, field="!Sample_extract_protocol_ch1"):
+        return build(
+            [("GSM1", "SRX1", "SRR1", "SINGLE")],
+            geo=[
+                {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+                {"gsm_accession": "GSM1", "field_name": field, "value": text, "occurrence_index": "2"},
+            ],
+        )[0]["strandedness"]
+
+    # double-stranded describes a synthesis state, never library direction.
+    assert stranded("double-stranded cDNA was purified") == "UNKNOWN"
+    assert stranded("single stranded DNA library") == "UNKNOWN"
+    # An explicit non-directional declaration in an ordinary enriched protocol.
+    assert stranded("Poly(A)+ mRNA was enriched from total RNA and used to generate non-directional Illumina-compatible sequencing libraries.") == "UNSTRANDED"
+    # An unselected either/or workflow is not two asserted declarations.
+    assert stranded("Second strand cDNA synthesis using either dUTP for directional library or dTTP for non-directional library.") == "UNKNOWN"
+    # A stranded kit name opposed by an explicit unstranded declaration keeps both.
+    assert stranded("TruSeq stranded mRNA kit", field="!Sample_library_prep") == "UNKNOWN"
+
+    conflict = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1", "value": "TruSeq stranded mRNA kit", "occurrence_index": "2"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "strandedness: unstranded", "occurrence_index": "3"},
+        ],
+    )[0]
+    assert conflict["strandedness"] == "CONFLICT"
+    assert conflict["reference_context_status"] == "RESOLVED"
+    assert "library_prep" in conflict["evidence_refs"] or "extract_protocol_ch1" in conflict["evidence_refs"]
+
+    # Explicit dUTP/UDG process context keeps a stranded use without inventing
+    # a forward/reverse convention.
+    assert stranded("Second-strand cDNA synthesis with dUTP incorporation. Double-stranded cDNA was treated with UDG enzyme before PCR amplification.") == "UNKNOWN"
+    # An explicit forward declaration is preserved as FORWARD.
+    forward = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "strandedness: forward", "occurrence_index": "2"},
+        ],
+    )[0]
+    assert forward["strandedness"] == "FORWARD"
 
 
 def test_multi_srx_and_unsupported_analysis_roles():
@@ -223,7 +299,9 @@ def test_expected_roles_must_match_declared_structure():
 
 test_single_complete_and_missing_optional_facts()
 test_resolved_umi_and_pe_roles()
-test_unresolved_umi_and_organism_conflict_block_only_readiness()
+test_unresolved_umi_does_not_block_and_organism_conflict_does()
+test_umi_absence_is_distinct_from_not_reported()
+test_declared_strand_direction_keeps_conflicts_and_ignores_synthesis_state()
 test_multi_srx_and_unsupported_analysis_roles()
 test_delivery_is_orthogonal_and_non_selected_is_excluded()
 test_mixed_organism_source_failure_and_barcode_categories()

@@ -1,13 +1,15 @@
-# SOP-GEO-002 scientific contract: Stage A development
+# SOP-GEO-002 scientific contract: Stage B development
 
 The installed Formal v1.2.0 contract and historical evidence remain identified
 by their accepted source/release identities. This development contract implements
-issue #11 and the 2026-09-18 conversation PDF and inheritance addendum; it is not
-release or acceptance evidence. Stage A replaces the old GEO-only biological
-judgment and preliminary-result lock-in. Acquisition formats, exact approved
-sets, artifact integrity, completeness and recovery responsibilities remain in
-force. Stages B–D, version assignment and Formal modification are not authorized
-by this Stage.
+issues #11 (Stage A) and #12 (Stage B) and the 2026-09-18 conversation PDF and
+inheritance addendum; it is not release or acceptance evidence. Stage A replaces
+the old GEO-only biological judgment and preliminary-result lock-in. Stage B adds
+the automatic producer BRS-001 handoff beside delivered supported short-read
+FASTQs and aligns the producer `BRS_READY` summary with the conditional UMI and
+strand semantics. Acquisition formats, exact approved sets, artifact integrity,
+completeness and recovery responsibilities remain in force. Stages C–D, version
+assignment and Formal modification are not authorized by this Stage.
 
 ## Population and eligibility
 
@@ -98,11 +100,15 @@ v0.6 adds `--resume` and the read-only `--doctor` product modes. Recovery consum
 
 ## Producer metadata and readiness
 
-v0.4 preserves explicit deposited organism/taxon, reference context, library, instrument, read-structure, preservation, barcode, adapter, and UMI facts without sequence inspection or scientific inference from filenames, kit names, platform conventions, or FASTQ content. Missing, unreported, source-failure, and positive-conflict observations remain distinct. Strandedness uses `FORWARD`, `REVERSE`, `UNSTRANDED`, `UNKNOWN`, or `CONFLICT`; `UNKNOWN` is not `UNSTRANDED`.
+v0.4 preserves explicit deposited organism/taxon, reference context, library, instrument, read-structure, preservation, barcode, adapter, and UMI facts without sequence inspection or scientific inference from filenames, kit names, platform conventions, or FASTQ content. Missing, unreported, source-failure, and positive-conflict observations remain distinct. Strandedness uses `FORWARD`, `REVERSE`, `UNSTRANDED`, `UNKNOWN`, or `CONFLICT`; `UNKNOWN` is not `UNSTRANDED`. Explicit direction declarations are read from scoped protocol text: a single/double-stranded synthesis state is not library direction, an unselected either/or directional-versus-non-directional workflow stays unresolved rather than two asserted declarations, and opposing current-library stranded and unstranded declarations retain both sources as `CONFLICT`. Molecular UMI uses `NOT_REPORTED`, `ABSENT`, `PRESENT_RESOLVED`, `PRESENT_UNRESOLVED`, or `CONFLICT`; explicit absence such as `UMI: not used` is not `NOT_REPORTED`, and an analysis-only statement such as `no UMI-based deduplication` does not declare library absence.
 
-`library_metadata.tsv` contains one normalized row per selected GSM and confirmed in-scope SRX. `sample_readiness.tsv` contains one row per selected GSM and is the sole canonical authority for `BRS_READY`. Its fixed profile is `SOP_GEO_002_PRODUCER_READINESS_V0.4`; `BRS_READY` is only `YES` or `NO` with deterministic reasons. A selected GSM is `YES` only when its delivery completeness is `COMPLETE`, its organism/reference context is resolved, every in-scope SRX has supported analysis-read structure, all required analysis FASTQ roles are qualified, and any explicitly present molecular UMI is structurally resolved.
+`library_metadata.tsv` contains one normalized row per selected GSM and confirmed in-scope SRX. `sample_readiness.tsv` contains one row per selected GSM and is the sole canonical authority for `BRS_READY`. Its fixed profile is `SOP_GEO_002_PRODUCER_READINESS_V0.4`; `BRS_READY` is only `YES` or `NO` with deterministic reasons. A selected GSM is `YES` only when its delivery completeness is `COMPLETE`, its organism/reference context is resolved, every in-scope SRX has supported analysis-read structure, and all required analysis FASTQ roles are qualified.
 
-Exact assembly, strandedness, library-prep details, instrument, FFPE/preservation, read length, adapter context, and unreported UMI do not independently block readiness. Explicit unresolved molecular UMI, missing/conflicting organism context, unsupported analysis-read structure, and non-complete delivery do block readiness. `BRS_READY=NO` never changes eligibility, identity, delivery completeness, top-level acquisition status, or formal FASTQ publication. I1/I2 and technical/demultiplexing-only reads are recorded as context only and never enter `expected_artifacts.tsv`. v0.4 does not create `read_structure.tsv`, a BRS schema, or a formal BRS handoff.
+Exact assembly, strandedness, library-prep details, instrument, FFPE/preservation, read length, adapter context, unreported UMI, and a present-but-structurally-unresolved UMI do not independently block readiness. A `BRS_READY=NO` remains a producer conclusion: missing/conflicting organism context, unsupported analysis-read structure, and non-complete delivery do block readiness; a present-but-unresolved or conflicting UMI is carried in `molecular_umi_context_status` as a per-unit limitation that BRS verifies on the actual FASTQs and is not a universal start-up rejection. `BRS_READY=NO` never changes eligibility, identity, delivery completeness, top-level acquisition status, or formal FASTQ publication. I1/I2 and technical/demultiplexing-only reads are recorded as context only and never enter `expected_artifacts.tsv`.
+
+## BRS-001 handoff
+
+At publication, GEO-002 automatically writes `02_fastq/BRS001_handoff.tsv` alongside the delivered, integrity-checked short-read FASTQs of a run that has at least one complete physical unit. One row is one complete physical sequencing unit: one FASTQ for SE, one explicitly corresponding R1/R2 pair for PE. A row is not automatically one GSM, one biological replicate, one SRX or one SRR. The four frozen identifiers are `unit_id` (unique in the delivery), `sample_id` (the actual GSM for GEO data), `source_experiment` (the explicitly linked SRX/ERX/DRX) and `source_run` (the actual SRR/ERR/DRR origin(s), preserving all origins of a real merge). The table also carries organism and known mixed-background context, the declared assay/library selection, the actual SE/PE layout, and `fastq_1`/`fastq_2` relative to the handoff file's own directory. Only complete, delivered, checked units become rows; a withheld or incomplete mate is never recast as SE or as a usable pair and no physical FASTQ is duplicated across rows. The handoff is projected from the published facts, so its rows, the artifact inventory and the run report agree; a failed or partial candidate never carries a handoff its own files cannot support. Withheld and incomplete selected scope remains in `delivery_completeness.tsv`, `sample_readiness.tsv` and the Run README. The field guide and examples are in `docs/brs_handoff.md`.
 
 ## Archive snapshot lifecycle
 

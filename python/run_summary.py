@@ -8,6 +8,8 @@ import csv
 import pathlib
 from collections import Counter
 
+from brs_handoff import handoff_facts
+
 SCHEMA = "0.5.0-dev"
 
 
@@ -18,6 +20,21 @@ def product_version():
 
 PRODUCT_VERSION = product_version()
 ELIGIBILITY_STATES = ("ELIGIBLE", "NOT_ELIGIBLE", "REVIEW_REQUIRED")
+# Compact field guide for the delivery README; the full guide and examples live
+# in docs/brs_handoff.md.  Keep names aligned with brs_handoff.HANDOFF_FIELDS.
+HANDOFF_COLUMNS = (
+    ("unit_id", "unique complete physical unit in this delivery"),
+    ("sample_id", "the actual GSM for GEO data"),
+    ("source_experiment", "the explicitly linked SRX/ERX/DRX"),
+    ("source_run", "the actual SRR/ERR/DRR origin(s)"),
+    ("organism", "declared organism of the unit's library"),
+    ("organism_context", "RESOLVED/CONFLICT/MIXED_UNRESOLVED/MISSING"),
+    ("assay", "declared library strategy, e.g. RNA-Seq"),
+    ("library_selection", "declared library selection"),
+    ("layout", "SE or PE"),
+    ("fastq_1", "single/left FASTQ path relative to the handoff file"),
+    ("fastq_2", "right FASTQ path for PE; empty for SE"),
+)
 SUMMARY_FIELDS = [
     "schema_version", "gse_accession", "sop_version", "run_identifier", "run_mode",
     "total_gsm_count", "eligible_gsm_count", "not_eligible_gsm_count", "review_required_gsm_count",
@@ -29,9 +46,10 @@ SUMMARY_FIELDS = [
     "partial_selected_gsm_count", "none_selected_gsm_count", "unresolved_selected_gsm_count",
     "published_complete_srr_count", "withheld_srr_count", "analysis_fastq_ready",
     "producer_readiness_profile", "selected_brs_ready_count", "selected_brs_not_ready_count",
-    "producer_readiness_reason_codes",
+    "producer_readiness_reason_codes", "producer_readiness_umi_limited_count",
     "final_data_ready", "formal_project_published", "formal_project_location",
     "archive_change_class", "acquisition_action", "previous_snapshot_id", "snapshot_id", "snapshot_comparison_id",
+    "brs_handoff_path", "brs_handoff_unit_count", "brs_handoff_fastq_count",
 ]
 
 
@@ -131,7 +149,7 @@ def readiness_facts(root):
     """Read the canonical sample readiness projection without recomputing it."""
     path = pathlib.Path(root) / "09_manifest" / "sample_readiness.tsv"
     if not path.is_file():
-        return {"profile": "", "yes": 0, "no": 0, "reasons": ""}
+        return {"profile": "", "yes": 0, "no": 0, "reasons": "", "umi_limited": 0}
     rows = read_tsv(path)
     if len({row.get("gsm_accession", "") for row in rows}) != len(rows):
         raise ValueError("sample readiness contains duplicate GSM rows")
@@ -141,11 +159,13 @@ def readiness_facts(root):
     if len(profiles) > 1:
         raise ValueError("sample readiness contains multiple profiles")
     counts = Counter(code for row in rows for code in row.get("reason_codes", "").split(";") if code and code != "NONE")
+    umi_limited = sum(row.get("molecular_umi_context_status", "") in {"PRESENT_UNRESOLVED", "CONFLICT"} for row in rows)
     return {
         "profile": next(iter(profiles), ""),
         "yes": sum(row.get("brs_ready") == "YES" for row in rows),
         "no": sum(row.get("brs_ready") == "NO" for row in rows),
         "reasons": ";".join(f"{code}={counts[code]}" for code in sorted(counts)),
+        "umi_limited": umi_limited,
     }
 
 
@@ -200,7 +220,26 @@ def render_readme(summary, objects):
         f"- BRS_READY YES: {summary['selected_brs_ready_count']}",
         f"- BRS_READY NO: {summary['selected_brs_not_ready_count']}",
         f"- Readiness reasons: {summary['producer_readiness_reason_codes'] or 'none'}",
-        "- BRS_READY is a GEO-002 producer-side conclusion, not formal SOP-BRS intake acceptance.", "",
+        "- BRS_READY is a GEO-002 producer-side conclusion, not formal SOP-BRS intake acceptance.",
+        f"- Molecular UMI limitations (presence without a resolved structure or conflicting sources): {summary['producer_readiness_umi_limited_count']}. These do not block start-up and BRS verifies them on the actual FASTQs.",
+        "",
+        "## BRS-001 handoff", "",
+    ])
+    handoff_path = summary["brs_handoff_path"]
+    if handoff_path:
+        lines.extend([
+            f"- Handoff table: {handoff_path} (paths are relative to that file's directory)",
+            f"- Runnable units: {summary['brs_handoff_unit_count']}",
+            f"- Delivered FASTQ objects referenced: {summary['brs_handoff_fastq_count']}",
+            "- Each row is one complete physical sequencing unit (SE: one FASTQ; PE: one corresponding R1/R2 pair), not automatically one GSM or one SRR.",
+            "- Columns: " + "; ".join(f"{name} ({meaning})" for name, meaning in HANDOFF_COLUMNS),
+            "- What BRS can do next: read the handoff table, then choose the analysis reference, processing and parameters, checking pairing, read lengths, adapters, strandedness and quality on the delivered FASTQs.",
+        ])
+    else:
+        lines.append("- No runnable handoff was published because this delivery has no complete delivered short-read unit.")
+    lines.extend([
+        "- Withheld or incomplete selected scope, and its reasons, remain in 09_manifest/delivery_completeness.tsv, 09_manifest/sample_readiness.tsv and the sections above; a missing or partial unit is never a runnable row.",
+        "",
         "## Control states", "",
         f"- Identity reconciliation: {summary['identity_reconciliation_state']}",
         f"- Read authorization: {summary['authorization_state']} (download authorized: {summary['download_authorized']})",
@@ -362,7 +401,9 @@ def build_summary(root, identity_root=None):
                       "COMPLETE" if completeness == "COMPLETE" else
                       "PARTIAL" if completeness == "PARTIAL" else
                       "NO" if completeness == "NONE" else "UNRESOLVED")
-    readiness = readiness_facts(root) if delivery_mode else {"profile": "", "yes": 0, "no": 0, "reasons": ""}
+    readiness = readiness_facts(root) if delivery_mode else {"profile": "", "yes": 0, "no": 0, "reasons": "", "umi_limited": 0}
+    handoff = handoff_facts(root) if delivery_mode else {"relative_path": "", "rows": []}
+    handoff_fastq_count = sum(1 for row in handoff["rows"] for value in (row.get("fastq_1", ""), row.get("fastq_2", "")) if value)
 
     affected = [item["gsm"] for item in objects]
     if delivery_mode:
@@ -393,6 +434,7 @@ def build_summary(root, identity_root=None):
         "selected_brs_ready_count": readiness["yes"],
         "selected_brs_not_ready_count": readiness["no"],
         "producer_readiness_reason_codes": readiness["reasons"],
+        "producer_readiness_umi_limited_count": readiness["umi_limited"],
         "final_data_ready": "YES" if final_ready else "NO", "formal_project_published": "YES" if final_ready else "NO",
         "formal_project_location": str(root) if final_ready else "",
         "archive_change_class": controller.get("archive_change_class", ""),
@@ -400,6 +442,9 @@ def build_summary(root, identity_root=None):
         "previous_snapshot_id": controller.get("previous_snapshot_id", ""),
         "snapshot_id": controller.get("snapshot_id", ""),
         "snapshot_comparison_id": controller.get("snapshot_comparison_id", ""),
+        "brs_handoff_path": handoff["relative_path"],
+        "brs_handoff_unit_count": len(handoff["rows"]),
+        "brs_handoff_fastq_count": handoff_fastq_count,
     }
     return row, objects
 

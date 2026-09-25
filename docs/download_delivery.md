@@ -49,6 +49,15 @@ expected objects qualify for the frozen direct-FTP route, with one `SINGLE` or
 those records. No supplementary file, SRA object, or filename inference can
 enter the expected or published set.
 
+When a candidate publishes at least one complete short-read unit, the controller
+also writes `02_fastq/BRS001_handoff.tsv` from those published facts before the
+atomic rename, so its rows, the final inventory and the Run README agree. Only
+complete delivered units are rows; an incomplete or withheld mate is excluded
+rather than recast, and a failed or partial candidate never publishes a handoff
+its own files cannot support. The handoff never changes the approved set,
+expected artifacts, reconciliation, completeness or publication gates; see
+[the BRS-001 handoff field guide](brs_handoff.md).
+
 ## Runtime boundaries
 
 R, Python, Java, Nextflow, GNU wget, and an MD5 utility are resolved from the

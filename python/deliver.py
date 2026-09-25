@@ -18,6 +18,7 @@ from delivery_core import (RECONCILIATION_FIELDS, SCHEMA, GateError, artifact_re
                            canonical_project_files, complete_delivered_srrs, expected_file_facts, expansion_gate,
                            parse_resolved_sets, read_expected_artifacts, reconcile_files,
                            validate_approved, write_execution_input)
+from brs_handoff import build_handoff_rows, complete_unit_srrs, write_handoff
 from run_summary import PRODUCT_VERSION, write_run_summary
 from run_topology import delivery_completeness_rows, write_delivery_completeness
 from v04_readiness import build_sample_readiness, write_sample_readiness
@@ -713,6 +714,30 @@ def accession_rows(approved, stages, negative=None, file_rows=None):
     return sorted(rows,key=lambda row:(row.get("srr_accession",""),row.get("approval_state","")!="APPROVED",row.get("negative_object_relative_path",""),row.get("gsm_accession","")))
 
 
+def _write_published_handoff(ctx, audit_file_rows, publication_srrs):
+    """Project delivered complete units into the BRS-001 handoff.
+
+    Runs only after reconciliation reached SUCCESS and every published unit is
+    structurally complete and delivered, so a failed or partial candidate never
+    carries a handoff that its own files cannot support.
+    """
+    approved_srrs = sorted(set((ctx.approved or {}).get("srrs", []) or []))
+    published = sorted(set(publication_srrs or []))
+    if not approved_srrs or not published:
+        return
+    if ctx.stages.get("reconciliation_state") != SUCCESS:
+        return
+    if any(row.get("object_role") == "NEGATIVE_OBJECT" or row.get("state") == "EXTRA" for row in audit_file_rows):
+        return
+    if complete_unit_srrs(published, audit_file_rows) != published:
+        return
+    library_path = ctx.identity / "library_metadata.tsv"
+    library_rows = read_tsv(library_path) if library_path.is_file() else []
+    rows = build_handoff_rows(ctx.gse, (ctx.approved or {}).get("manifest", []), audit_file_rows, library_rows, published)
+    if rows:
+        write_handoff(ctx.candidate / "02_fastq", rows)
+
+
 def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     manifests=ctx.candidate/"09_manifest"; manifests.mkdir(parents=True,exist_ok=True)
     if ctx.lifecycle_rows:
@@ -768,6 +793,7 @@ def persist_status(ctx, top, reasons, negative=None, file_rows=None):
     if branches: write_tsv(manifests/"branch_delivery.tsv",list(branches[0]),branches)
     observations=ctx.observations or [{"schema_version":SCHEMA,"component":"runtime_probe","expected":"COMPLETE","observed":"NOT_COMPLETED","executable_path":"","probe_exit_code":"","sanitized_raw_evidence":""}]
     write_tsv(manifests/"configuration_snapshot.tsv",list(observations[0]),observations)
+    _write_published_handoff(ctx, audit_file_rows, publication_srrs)
     write_run_summary(ctx.candidate, ctx.identity)
 
 

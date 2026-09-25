@@ -90,6 +90,9 @@ run_summary=list(csv.DictReader((ctx.formal/"09_manifest/run_summary.tsv").open(
 assert run_summary["final_data_ready"]==run_summary["formal_project_published"]=="YES"
 assert run_summary["approved_srr_count"]==run_summary["delivered_srr_count"]=="1"
 assert run_summary["delivery_completeness"]=="COMPLETE" and run_summary["delivered_fastq_count"]=="1"
+assert run_summary["brs_handoff_path"]=="02_fastq/BRS001_handoff.tsv" and run_summary["brs_handoff_unit_count"]=="1"
+handoff=list(csv.DictReader((ctx.formal/"02_fastq/BRS001_handoff.tsv").open(),delimiter="\t"))
+assert len(handoff)==1 and handoff[0]["unit_id"]=="SRR1" and handoff[0]["layout"]=="SE" and handoff[0]["fastq_1"]=="SRR1.fastq.gz"
 assert "Final data ready: YES" in (ctx.formal/"README.md").read_text()
 h.cleanup()
 

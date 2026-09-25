@@ -1,11 +1,15 @@
 # SOP-GEO-002 v1.2.0
 
-This development branch implements Stage A of issue #11. It is not a new release
-or scientific acceptance. Current eligibility uses scoped member/library evidence
+This development branch implements Stage B of issue #12. It is not a new release
+or scientific acceptance. Stage A added scoped member/library evidence
 for bulk observation, conventional transcriptome measurement and short reads,
-including precisely linked official SRA/ENA facts before selection. Eligibility
-does not guarantee public FASTQs. See the [scientific contract](docs/scientific_contract.md)
-and [Stage A evidence](validation/stage_a/implementation_and_evidence.md).
+including precisely linked official SRA/ENA facts before selection. Stage B adds
+the automatic producer BRS-001 handoff beside delivered supported short-read
+FASTQs and aligns the producer readiness summary with the conditional UMI and
+strand semantics. Eligibility does not guarantee public FASTQs. See the
+[scientific contract](docs/scientific_contract.md),
+[Stage A evidence](validation/stage_a/implementation_and_evidence.md) and the
+[BRS-001 handoff field guide](docs/brs_handoff.md).
 The installed Formal v1.2.0 and its historical support claims remain separate.
 
 ## 1. What SOP-GEO-002 does
@@ -139,7 +143,7 @@ Each formal result uses these six directories:
 | --- | --- |
 | `00_source/` | Retained source and metadata-validation evidence, including machine command records when present. |
 | `01_metadata/` | GEO metadata, GSM selection, identity observations, identity projections, and library metadata. |
-| `02_fastq/` | Published FASTQ delivery objects. |
+| `02_fastq/` | Published FASTQ delivery objects and the `BRS001_handoff.tsv` producer handoff. |
 | `07_reports/` | Runtime and delivery reports. |
 | `08_logs/` | Attempt logs, Nextflow logs, and execution configuration evidence. |
 | `09_manifest/` | Approved-set, accession, expected-artifact, reconciliation, completeness, readiness, workflow, configuration, and run-summary records. |
@@ -180,23 +184,29 @@ The primary machine records use these relative paths:
 - `09_manifest/workflow_manifest.tsv`
 - `09_manifest/configuration_snapshot.tsv`
 - `09_manifest/run_summary.tsv`
+- `02_fastq/BRS001_handoff.tsv`
 - `README.md`
 
 `COMPLETE`, `PARTIAL`, `NONE`, and `UNRESOLVED` are delivery conclusions
 recorded by the formal completeness and manifest records. `BRS_READY` is a
 producer-readiness projection derived from the retained producer metadata and
 delivery evidence; it is not BRS intake acceptance and does not alter FASTQ
-publication. A published FASTQ is a delivered data object, not a QC,
-alignment, or quantification result.
+publication. `02_fastq/BRS001_handoff.tsv` is the producer handoff to SOP-BRS-001:
+one row per complete delivered physical unit, with the actual files, linked
+GEO/SRA/ENA identities, declared organism/assay, and SE/PE layout. Its columns
+and examples are documented in the [field guide](docs/brs_handoff.md). A
+published FASTQ is a delivered data object, not a QC, alignment, or
+quantification result.
 
 ## 7. More help and version identity
 
-The six bundled user documents are:
+The bundled user documents are:
 
 - [Scientific contract](docs/scientific_contract.md)
 - [GEO discovery](docs/geo_discovery.md)
 - [Identity resolution](docs/identity_resolution.md)
 - [Download and delivery](docs/download_delivery.md)
+- [BRS-001 handoff](docs/brs_handoff.md)
 - [Architecture decisions](docs/architecture_decisions.md)
 - [Installation and runtime](docs/installation_and_runtime.md)
 
