@@ -21,7 +21,7 @@ from runtime_preflight import require_supported_python
 
 require_supported_python()
 
-from snapshot_lifecycle import discover_resumable_candidates, select_resumable_candidate
+from snapshot_lifecycle import classify_candidate, discover_resumable_candidates, select_resumable_candidate
 
 
 CAUSE_TEXT = {
@@ -65,7 +65,7 @@ def _read_tsv(path):
     try:
         with path.open(encoding="utf-8", newline="") as handle:
             return list(csv.DictReader(handle, delimiter="\t"))
-    except (OSError, csv.Error):
+    except (OSError, csv.Error, UnicodeError):
         return []
 
 
@@ -192,19 +192,38 @@ def _advice(record, classification, resume_selected):
     return f"Resume the retained occurrence: cd ~; SOP-GEO-002 {gse} --resume"
 
 
-def _latest_failure(candidates, gse):
+def _latest_failure(candidates, gse, require_readable=False):
     selected = None
     for item in candidates:
         path = item.get("path", "")
         if gse and _candidate_gse(path) != gse:
             continue
         record = _failure_record(path)
-        if record is None:
+        if record is None or (require_readable and record.get("unreadable")):
             continue
         time = _recorded_time(path, record.get("workflow", {}))
         if selected is None or str(time) > str(selected[0]):
             selected = (time, path, record, item.get("classification", ""))
     return selected
+
+
+def _enumerate_tolerant(root, gse):
+    """Enumerate retained candidates, tolerating one unreadable record."""
+    try:
+        return discover_resumable_candidates(root, gse or None), False
+    except Exception:
+        paths = sorted((path for path in root.glob(".GSE*.candidate.*") if path.is_dir()),
+                       key=lambda path: path.name)
+        if gse:
+            paths = [path for path in paths if _candidate_gse(str(path)) == gse]
+        items = []
+        for path in paths:
+            try:
+                classification = classify_candidate(path, gse or _candidate_gse(str(path))).get("classification", "")
+            except Exception:
+                classification = ""
+            items.append({"path": str(path), "classification": classification})
+        return items, True
 
 
 def main(argv=None):
@@ -213,13 +232,13 @@ def main(argv=None):
     gse = args.gse.upper() if args.gse else ""
     print("SOP-GEO-002 Doctor")
     print(f"Formal root: {root}")
-    try:
-        candidates = discover_resumable_candidates(root, gse or None)
-    except Exception:
-        candidates = []
+    candidates, discovery_limited = _enumerate_tolerant(root, gse)
     selected = _latest_failure(candidates, gse)
     if selected is None:
-        print("No retained failure record found.")
+        if discovery_limited:
+            print("No reliably readable retained failure record was found; some retained diagnostic evidence could not be read.")
+        else:
+            print("No retained failure record found.")
         print("Next action: none")
         return 0
     time, path, record, classification = selected
@@ -239,6 +258,13 @@ def main(argv=None):
     print(f"Cause: {reason} — {CAUSE_TEXT.get(reason, CAUSE_TEXT['UNKNOWN'])}")
     if not record.get("workflow"):
         print("Note: no final workflow manifest was recorded; the cause is read from the retained early evidence.")
+    if discovery_limited:
+        print("Note: the recovery discovery reader could not read all records; unreadable/incomplete diagnostic evidence is present.")
+    if record.get("unreadable"):
+        alternate = _latest_failure(candidates, gse, require_readable=True)
+        if alternate is not None and alternate[1] != path:
+            print(f"Also noted: a readable retained failure exists at {alternate[1]} "
+                  f"(recorded {alternate[0]}; cause {alternate[2].get('reason', 'UNKNOWN')}).")
     print(f"Evidence: {record.get('evidence', path)}")
     print(f"Next action: {_advice(record, classification, resume_selected)}")
     return 0

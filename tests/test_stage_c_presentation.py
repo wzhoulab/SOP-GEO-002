@@ -93,7 +93,54 @@ def test_maintain_reports_failure_path_readably():
         assert "r_package_maintenance\tFAIL" in rows
 
 
+def test_readme_projects_execution_and_reason():
+    # Authorization succeeded but no acquisition attempt ran: the operation must
+    # not be reported as performed, and the direct reason must appear.
+    not_run = base_summary(top_level_result="FAILURE", delivery_completeness="NOT_EVALUATED",
+                           authorization_state="SUCCESS", download_authorized="TRUE",
+                           acquisition_attempt_count="0", download_state="NOT_STARTED",
+                           delivery_reconciliation_state="NOT_STARTED", publication_state="NOT_STARTED",
+                           primary_reason_code="RUNTIME_VERSION_MISMATCH", brs_handoff_unit_count="0",
+                           brs_handoff_path="", formal_project_location="")
+    readme = render_readme(not_run, [])
+    assert "| Acquisition |" not in readme
+    assert "FASTQ acquisition was authorized but did not start" in readme
+    assert "RUNTIME_VERSION_MISMATCH" in readme
+
+    # An executed acquisition and publication are listed, with no Not-executed line.
+    executed = base_summary(acquisition_attempt_count="1", download_state="SUCCESS",
+                            delivery_reconciliation_state="SUCCESS", publication_state="SUCCESS",
+                            authorization_state="SUCCESS", download_authorized="TRUE")
+    done = render_readme(executed, [])
+    assert "| Acquisition |" in done and "Not executed in this run" not in done
+
+
+def test_maintain_uses_preserved_task_identity_and_tolerates_unreadable():
+    with tempfile.TemporaryDirectory() as temporary:
+        home = pathlib.Path(temporary)
+        formal_root = home / "formal"
+        candidate = formal_root / ".GSE1.candidate.20260101T000000Z-1-sop-geo-invocation-old"
+        (candidate / "09_manifest").mkdir(parents=True)
+        (candidate / "09_manifest/workflow_manifest.tsv").write_text(
+            "gse_accession\ttop_level_result\tfailure_stage\tlast_failure_code\tstart_utc\n"
+            "GSE1\tFAILURE\tdownload_state\tFETCHNGS_EXIT_NONZERO\t2026-01-01T00:00:00Z\n", encoding="utf-8")
+        (candidate / "09_manifest/run_summary.tsv").write_text(
+            "gse_accession\tsop_version\tprimary_reason_code\nGSE1\t1.2.0\tFETCHNGS_EXIT_NONZERO\n", encoding="utf-8")
+        with mock.patch.dict("os.environ", {"SOP_GEO_002_FORMAL_ROOT": str(formal_root)}):
+            rows = product_lifecycle._recent_task_rows(home)
+        assert rows and "1.2.0" in rows[0]["detail"] and "1.5.0" not in rows[0]["detail"], rows
+        # An unreadable retained record is isolated, not raised, and retained as a limitation.
+        broken = formal_root / ".GSE2.candidate.20260202T000000Z-2-sop-geo-invocation-bad"
+        (broken / "01_metadata").mkdir(parents=True)
+        (broken / "01_metadata/discovery_summary.tsv").write_bytes(b"run_result\xff\n")
+        with mock.patch.dict("os.environ", {"SOP_GEO_002_FORMAL_ROOT": str(formal_root)}):
+            rows = product_lifecycle._recent_task_rows(home)
+        assert any(row["status"] == "UNREADABLE" for row in rows), rows
+
+
 test_readme_seven_sections_and_links()
 test_readme_no_usable_result()
 test_maintain_reports_failure_path_readably()
+test_readme_projects_execution_and_reason()
+test_maintain_uses_preserved_task_identity_and_tolerates_unreadable()
 print("PASS: Stage C terminal/report/maintain presentation")

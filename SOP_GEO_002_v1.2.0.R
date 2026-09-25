@@ -328,11 +328,18 @@ run_resume_or_doctor <- function(args, python, formal_root) {
   status <- as.integer(system2(python, args = resume_args))
   resolved_gse <- if (nzchar(args$gse)) toupper(args$gse) else gse_from_path(target)
   result_root <- ""
-  if (nzchar(resolved_gse)) {
-    formal_candidate <- file.path(formal_root, resolved_gse)
-    if (dir.exists(formal_candidate)) result_root <- formal_candidate
+  if (identical(status, 0L)) {
+    # Success: render the delivered result for this invocation.
+    if (nzchar(resolved_gse)) {
+      formal_candidate <- file.path(formal_root, resolved_gse)
+      if (dir.exists(formal_candidate)) result_root <- formal_candidate
+    }
+    if (!nzchar(result_root) && nzchar(target) && dir.exists(target)) result_root <- target
+  } else if (nzchar(target) && dir.exists(target)) {
+    # Failure/stop: render only this occurrence's retained result, never an
+    # unrelated existing formal summary.
+    result_root <- target
   }
-  if (!nzchar(result_root) && nzchar(target) && dir.exists(target)) result_root <- target
   has_summary <- nzchar(result_root) && file.exists(file.path(result_root, "09_manifest", "run_summary.tsv"))
   if (has_summary) {
     emit_final_result(result_root)

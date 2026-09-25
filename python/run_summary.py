@@ -41,6 +41,7 @@ SUMMARY_FIELDS = [
     "excluded_or_unresolved_objects", "final_eligible_gsm_count", "selected_gsm_count", "selected_srx_count", "selected_srr_count", "selection_mode", "selection_utc", "approved_gsm_count", "approved_srx_count", "approved_srr_count",
     "layout_summary", "expected_fastq_count", "delivered_srr_count", "delivered_fastq_count",
     "identity_reconciliation_state", "authorization_state", "download_authorized", "file_integrity_state", "delivery_reconciliation_state", "publication_state",
+    "download_state", "acquisition_attempt_count",
     "top_level_result", "primary_reason_code", "reason_codes", "affected_objects", "partial_delivery_state",
     "delivery_completeness", "expected_artifact_hash", "complete_selected_gsm_count",
     "partial_selected_gsm_count", "none_selected_gsm_count", "unresolved_selected_gsm_count",
@@ -243,6 +244,13 @@ def _key_output_rows(summary, handoff_rows):
     return rows
 
 
+def _attempts(summary):
+    try:
+        return int(summary["acquisition_attempt_count"] or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _operations_rows(summary):
     """Project only the steps actually executed, from authoritative facts."""
     rows = []
@@ -255,29 +263,32 @@ def _operations_rows(summary):
     elif mode == "DISCOVERY_ONLY":
         rows.append(("GEO discovery and eligibility", "GEO Series SOFT roster", "Defines the preliminary roster"))
     reuse = summary["acquisition_action"] == "REUSED_EXISTING" or (summary["archive_change_class"] or "") == "UNCHANGED"
-    acquisition_done = summary["download_authorized"] == "TRUE" and summary["authorization_state"] == "SUCCESS"
-    if acquisition_done:
+    download_state = summary["download_state"] or ""
+    acquisition_performed = _attempts(summary) > 0 or download_state in {"SUCCESS", "FAILURE"}
+    if acquisition_performed:
         rows.append(("Acquisition",
                      "Reused the previously accepted delivery" if reuse else "Pinned direct-FTP fetchngs projection",
-                     "No new FASTQ objects were downloaded" if reuse else "Downloads the expected FASTQ objects"))
-    publication_done = summary["publication_state"] in {"SUCCESS", "FAILURE"}
-    qualification_done = publication_done or summary["file_integrity_state"] in {"PASS", "FAILURE"} or \
-        (summary["delivery_completeness"] or "") not in {"", "NOT_EVALUATED"}
+                     "No new FASTQ objects were downloaded" if reuse else "Downloaded the expected FASTQ objects"))
+    reconciliation = summary["delivery_reconciliation_state"] or ""
+    qualification_done = summary["publication_state"] in {"SUCCESS", "FAILURE"} or reconciliation in {"SUCCESS", "FAILURE"}
     if qualification_done:
         rows.append(("Qualification and publication", "Checksum, gzip, mate and completeness gates",
-                     "Published only complete, qualified units" if publication_done and summary["publication_state"] == "SUCCESS"
+                     "Published only complete, qualified units" if summary["publication_state"] == "SUCCESS"
                      else "Qualification/publication was attempted; see the checks and limitations"))
     return rows
 
 
 def _not_executed(summary):
     steps = []
-    if not (summary["download_authorized"] == "TRUE" and summary["authorization_state"] == "SUCCESS"):
-        steps.append("FASTQ acquisition was not authorized or not started")
-    if summary["publication_state"] not in {"SUCCESS", "FAILURE"}:
-        steps.append("formal publication did not run")
-    if (summary["delivery_completeness"] or "") in {"", "NOT_EVALUATED"}:
-        steps.append("delivery completeness was not evaluated")
+    download_state = summary["download_state"] or ""
+    if _attempts(summary) == 0 and download_state not in {"SUCCESS", "FAILURE"}:
+        if summary["download_authorized"] == "TRUE" and summary["authorization_state"] == "SUCCESS":
+            steps.append("FASTQ acquisition was authorized but did not start")
+        else:
+            steps.append("FASTQ acquisition was not authorized or not started")
+    reconciliation = summary["delivery_reconciliation_state"] or ""
+    if summary["publication_state"] not in {"SUCCESS", "FAILURE"} and reconciliation not in {"SUCCESS", "FAILURE"}:
+        steps.append("qualification and formal publication did not run")
     return steps
 
 
@@ -455,6 +466,11 @@ def build_summary(root, identity_root=None):
         download_authorized = controller.get("download_authorized", "FALSE")
         delivery_state = controller.get("reconciliation_state", "NOT_RUN")
         publication_state = controller.get("publication_state", "NOT_RUN")
+        download_state = controller.get("download_state", "")
+        try:
+            attempt_count = int(controller.get("acquisition_attempt_count") or 0)
+        except (TypeError, ValueError):
+            attempt_count = 0
         expected_fastq = integer(controller.get("expected_file_count"), "expected_file_count")
         delivered_srr = integer(controller.get("delivered_srr_count"), "delivered_srr_count")
         delivered_fastq = integer(controller.get("delivered_file_count"), "delivered_file_count")
@@ -485,6 +501,8 @@ def build_summary(root, identity_root=None):
         authorization_state, download_authorized = "NOT_AUTHORIZED", "FALSE"
         delivery_state = "NOT_RUN"
         publication_state = "NOT_RUN"
+        download_state = ""
+        attempt_count = 0
         expected_fastq = controller.get("expected_fastq_count", "")
         delivered_srr = delivered_fastq = 0
         integrity_state = "NOT_RUN"
@@ -502,6 +520,8 @@ def build_summary(root, identity_root=None):
         reasons = split_codes(controller.get("reason_codes"))
         run_identifier = f"{controller.get('gse_accession', '')}|{controller.get('retrieval_utc', '')}"
         identity_state = delivery_state = publication_state = integrity_state = "NOT_RUN"
+        download_state = ""
+        attempt_count = 0
         authorization_state, download_authorized = "NOT_AUTHORIZED", "FALSE"
         expected_fastq = ""
         delivered_srr = delivered_fastq = 0
@@ -593,6 +613,7 @@ def build_summary(root, identity_root=None):
         "identity_reconciliation_state": identity_state, "authorization_state": authorization_state, "download_authorized": download_authorized,
         "file_integrity_state": integrity_state,
         "delivery_reconciliation_state": delivery_state, "publication_state": publication_state,
+        "download_state": download_state, "acquisition_attempt_count": attempt_count,
         "top_level_result": top, "primary_reason_code": reasons[0] if reasons else "", "reason_codes": ";".join(reasons),
         "affected_objects": ";".join(affected), "partial_delivery_state": partial_state,
         "delivery_completeness": completeness, "expected_artifact_hash": expected_hash,

@@ -297,9 +297,30 @@ def test_doctor_recovery_advice_uses_existing_selection():
         assert "retry budget is exhausted" in exhausted, exhausted
 
 
+def test_doctor_reports_unreadable_record_without_erasing_failure():
+    with tempfile.TemporaryDirectory() as temporary:
+        root = pathlib.Path(temporary)
+        readable = root / ".GSE1.candidate.20260101T000000Z-1-sop-geo-invocation-old"
+        (readable / "01_metadata").mkdir(parents=True)
+        write_tsv(readable / "01_metadata/discovery_summary.tsv",
+                  ["gse_accession", "run_result", "reason_codes"],
+                  [{"gse_accession": "GSE1", "run_result": "STOPPED_FOR_REVIEW",
+                    "reason_codes": "ELIGIBILITY_EVIDENCE_CONFLICT"}])
+        broken = root / ".GSE2.candidate.20260202T000000Z-2-sop-geo-invocation-bad"
+        (broken / "09_manifest").mkdir(parents=True)
+        (broken / "09_manifest/workflow_manifest.tsv").write_bytes(b"field\n\xff\n")
+        output = _doctor_output(root)
+        # An unreadable record must not collapse into a false "no failure" claim.
+        assert "No retained failure record found." not in output, output
+        assert "UNREADABLE_WORKFLOW_RECORD" in output, output
+        assert "ELIGIBILITY_EVIDENCE_CONFLICT" in output, output
+        assert "[Errno" not in output
+
+
 if __name__ == "__main__":
     test_manifest_and_publication_recovery(); test_invalid_occurrence_fails_closed(); test_retry_budget_and_stable_occurrence_roots()
     test_malformed_execution_input_evidence_is_not_resumable_or_runnable()
     test_doctor_selects_real_failure_never_valid_empty_or_success()
     test_doctor_recovery_advice_uses_existing_selection()
+    test_doctor_reports_unreadable_record_without_erasing_failure()
     print("PASS: v0.6 checkpoint manifest, fail-closed execution evidence, Doctor precedence, bounded retry, and publication recovery")

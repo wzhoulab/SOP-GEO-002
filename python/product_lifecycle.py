@@ -824,7 +824,7 @@ def _read_one(path):
         with path.open(encoding="utf-8", newline="") as handle:
             rows = list(csv.DictReader(handle, delimiter="\t"))
         return rows[0] if len(rows) == 1 else {}
-    except (OSError, csv.Error):
+    except (OSError, csv.Error, UnicodeError):
         return {}
 
 
@@ -845,21 +845,32 @@ def _task_gse(path):
     return match.group(1) if match else ""
 
 
-def _task_row(path, row, stage, fallback, product_version):
+def _task_version(path):
+    """Product version actually preserved with the task, or empty if unavailable."""
+    return _read_one(pathlib.Path(path) / "09_manifest" / "run_summary.tsv").get("sop_version", "")
+
+
+def _task_detail(path, recorded, gse, version, stage, reason, evidence):
+    return "|".join(value or "unavailable"
+                    for value in (recorded, gse, version, stage, reason, evidence or str(path)))
+
+
+def _task_row(path, row, stage, fallback):
     codes = [code for code in str(row.get("reason_codes", "")).split(";") if code]
     reason = codes[0] if codes else fallback
     status = row.get("top_level_result", "") or "STOPPED_FOR_REVIEW"
     if status == "SUCCESS":
         return None
     return {"layer": "retained_task", "status": status,
-            "detail": f"{_task_time(path, row)}|{_task_gse(path)}|{product_version}|{stage}|{reason}|{path}"}
+            "detail": _task_detail(path, _task_time(path, row), _task_gse(path), _task_version(path), stage, reason, str(path))}
 
 
-def _candidate_task_context(path, product_version):
+def _candidate_task_context(path):
     """Return a failed/stopped task summary from retained records, or None.
 
     Scientifically valid empty results, successful runs and directories without
-    a retained cause are not reported as failures.
+    a retained cause are not reported as failures.  The preserved task version is
+    read from that task's own records, never from the current installation.
     """
     path = pathlib.Path(path)
     workflow_path = path / "09_manifest" / "workflow_manifest.tsv"
@@ -867,13 +878,15 @@ def _candidate_task_context(path, product_version):
         workflow = _read_one(workflow_path)
         if not workflow:
             return {"layer": "retained_task", "status": "UNREADABLE",
-                    "detail": f"{_task_time(path, {})}|{_task_gse(path)}|{product_version}|recorded_stage|UNREADABLE_WORKFLOW_RECORD|{workflow_path}"}
+                    "detail": _task_detail(path, _task_time(path, {}), _task_gse(path), _task_version(path),
+                                           "recorded_stage", "UNREADABLE_WORKFLOW_RECORD", str(workflow_path))}
         if workflow.get("top_level_result") == "SUCCESS":
             return None
         stage = workflow.get("failure_stage") or workflow.get("checkpoint_stage") or "recorded_stage"
         reason = workflow.get("last_failure_code") or _read_one(path / "09_manifest" / "run_summary.tsv").get("primary_reason_code", "")
         return {"layer": "retained_task", "status": workflow.get("top_level_result", "") or "STOPPED_FOR_REVIEW",
-                "detail": f"{_task_time(path, workflow)}|{workflow.get('gse_accession', '') or _task_gse(path)}|{product_version}|{stage}|{reason or 'UNKNOWN'}|{workflow.get('last_failure_evidence_ref') or path}"}
+                "detail": _task_detail(path, _task_time(path, workflow), workflow.get("gse_accession", "") or _task_gse(path),
+                                       _task_version(path), stage, reason, workflow.get("last_failure_evidence_ref") or str(path))}
     discovery = path / "01_metadata" / "discovery_summary.tsv"
     identity = path / "01_metadata" / "identity_summary.tsv"
     preflight = path / "work" / "metadata-validation" / "metadata_validation_summary.tsv"
@@ -885,19 +898,20 @@ def _candidate_task_context(path, product_version):
                                (preflight, preflight_row, "acquisition_preflight")):
         if record.is_file() and not row:
             return {"layer": "retained_task", "status": "UNREADABLE",
-                    "detail": f"{_task_time(path, {})}|{_task_gse(path)}|{product_version}|{stage}|UNREADABLE_EARLY_RECORD|{record}"}
+                    "detail": _task_detail(path, _task_time(path, {}), _task_gse(path), _task_version(path),
+                                           stage, "UNREADABLE_EARLY_RECORD", str(record))}
     if discovery_row.get("run_result") and discovery_row["run_result"] != "SUCCESS":
-        return _task_row(path, discovery_row, "geo_discovery", "ELIGIBILITY_REVIEW_REQUIRED", product_version)
+        return _task_row(path, discovery_row, "geo_discovery", "ELIGIBILITY_REVIEW_REQUIRED")
     if identity_row.get("top_level_result") and identity_row["top_level_result"] != "SUCCESS":
-        return _task_row(path, identity_row, "identity_resolution", "NO_SELECTED_GSM", product_version)
+        return _task_row(path, identity_row, "identity_resolution", "NO_SELECTED_GSM")
     if identity_row.get("top_level_result") == "SUCCESS" and identity_row.get("selection_mode") == "NONE":
         return None
     if preflight_row.get("validation_state") not in {None, "", "PASS"}:
-        return _task_row(path, preflight_row, "acquisition_preflight", "PREFLIGHT_FAILED", product_version)
+        return _task_row(path, preflight_row, "acquisition_preflight", "PREFLIGHT_FAILED")
     return None
 
 
-def _recent_task_rows(home, product_version, limit: int = 10):
+def _recent_task_rows(home, limit: int = 10):
     """Summarize retained stopped/failed tasks from existing records (bounded)."""
     formal_root = pathlib.Path(os.environ.get("SOP_GEO_002_FORMAL_ROOT") or (home / "Lab_Project" / "Public_GEO_RNAseq_FASTQ"))
     if not formal_root.is_dir():
@@ -906,7 +920,12 @@ def _recent_task_rows(home, product_version, limit: int = 10):
     for path in formal_root.glob(".GSE*.candidate.*"):
         if not path.is_dir():
             continue
-        context = _candidate_task_context(path, product_version)
+        try:
+            context = _candidate_task_context(path)
+        except Exception:
+            context = {"layer": "retained_task", "status": "UNREADABLE",
+                       "detail": _task_detail(path, "", _task_gse(path), _task_version(path),
+                                              "unknown", "UNREADABLE_EARLY_RECORD", str(path))}
         if context is not None:
             rows.append((str(_task_time(path, _read_one(path / "09_manifest" / "workflow_manifest.tsv"))), context))
     rows.sort(key=lambda item: item[0], reverse=True)
@@ -965,7 +984,7 @@ def _maintain(home: pathlib.Path) -> int:
         if candidate.returncode:
             rows.append({"layer": "upstream_candidate_check", "status": "FAIL", "detail": candidate.stdout[-500:].strip()})
 
-    rows.extend(_recent_task_rows(home, manifest.get("version", "")))
+    rows.extend(_recent_task_rows(home))
     _write_tsv(report_root / "maintenance_report.tsv", rows)
 
     print("SOP-GEO-002 maintenance")

@@ -193,3 +193,60 @@ and directories without a retained cause are not listed as failures.
 - Seven-section README regenerated from the retained GSE186775 projection
   (`evidence/retained_gse186775_README.md`). Original Stage A/B evidence and the
   installed Formal were untouched.
+
+## Second review round: R1/R3/R4/R5 follow-up
+
+Focused re-review at `ae90d7e` accepted R2 and found bounded remaining errors in
+R1/R3/R4/R5
+([comment](https://github.com/wzhoulab/SOP-GEO-002/issues/13#issuecomment-5826487651)).
+
+### R1 — unreadable records no longer erase the diagnostic
+`doctor._read_tsv`/`_read_one` now catch decoding errors, `_enumerate_tolerant`
+falls back to direct candidate discovery when the recovery discovery reader
+raises, and an unreadable record is reported as `UNREADABLE_*` instead of
+collapsing to "No retained failure record found." When the newest record is
+unreadable, the most recent readable failure is noted as context. Maintenance
+`_read_one` catches decoding errors and `_recent_task_rows` isolates a bad record
+with an `UNREADABLE` row so a partial report is still produced.
+
+### R3 — operations reflect actual execution
+`build_summary` now carries `download_state` and `acquisition_attempt_count`.
+`_operations_rows` lists Acquisition only when an attempt ran or the download
+state is SUCCESS/FAILURE, and lists qualification/publication only when
+reconciliation or publication actually ran, not merely because authorization
+succeeded or a completeness report exists. `_not_executed` distinguishes
+"authorized but did not start" and names skipped qualification/publication. A
+controller-generated README regression (runtime-probe failure with zero
+attempts) asserts the false acquisition row is absent.
+
+### R4 — resume rendering follows the current invocation
+`run_resume_or_doctor` selects the formal result only when the current resume
+succeeded; on failure/stop it renders only the current occurrence's retained
+result, so an unrelated existing formal summary can no longer be shown as this
+invocation's `[SUCCESS]`.
+
+### R5 — historical task identity
+`_candidate_task_context` reads each task's own preserved `sop_version` from its
+`run_summary.tsv` (or marks it unavailable); the current installation version is
+no longer stamped onto historical tasks.
+
+### Verification
+- Full offline suite, all exit 0 at the fix source
+  (`evidence/offline_test_results_r1_r5_round2.txt`).
+- Focused regressions: Doctor unreadable-record selection
+  (`tests/test_v06_recovery.py`); controller-generated README execution
+  projection (`tests/test_delivery_controller.py`); README execution/reason
+  projection and maintain preserved-version/unreadable isolation
+  (`tests/test_stage_c_presentation.py`).
+- Real R entry observations in isolated task-owned roots from Home with
+  `SOP_GEO_002_ROOT` at this Stage C source: explicit-GSE `--resume` with an
+  accepted formal and no recoverable occurrence reported the stop (exit 2), not
+  the old formal success; failed `--resume` of the exhausted occurrence still
+  rendered `[FAIL] ... ACQUISITION_RETRY_EXHAUSTED` from the current occurrence.
+
+Correction to the previous handback: the earlier claim that
+`tests/test_stage_c_presentation.py` contained executed/not-executed
+regressions was inaccurate at that revision (it had layout/links, no-usable and
+maintenance-failure checks). Those assertions now exist, together with the
+controller-generated README regression. Test-count-independent behavior is the
+basis for the claim.

@@ -112,6 +112,19 @@ assert run_summary["brs_handoff_unit_count"]=="0" and run_summary["brs_handoff_p
 assert "No runnable FASTQ deliverable was published" in (retained/"README.md").read_text()
 h.cleanup()
 
+# Authorization alone is not performed acquisition: a runtime-probe failure with
+# zero acquisition attempts must not be reported as an executed acquisition.
+def failing_probe(path):
+    raise deliver.TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
+h,ctx,state,_=run_scenario(codes=(0,), probe=failing_probe)
+assert state==deliver.FAILURE and not ctx.formal.exists()
+probe_readme=(ctx.candidate/"README.md").read_text()
+assert "| Acquisition |" not in probe_readme, probe_readme
+assert "FASTQ acquisition was authorized but did not start" in probe_readme, probe_readme
+probe_summary=list(csv.DictReader((ctx.candidate/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
+assert probe_summary["acquisition_attempt_count"]=="0" and probe_summary["download_state"]=="NOT_STARTED"
+h.cleanup()
+
 # Finder metadata can appear after publication rename.  It remains on disk but
 # is not promoted into the canonical artifact inventory.
 finder_bytes = b"finder metadata\x00"
