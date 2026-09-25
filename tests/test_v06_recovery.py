@@ -216,73 +216,90 @@ def _doctor_output(root, gse=None):
     return output.getvalue()
 
 
-def test_doctor_latest_failure_selection_readable_and_read_only():
+def test_doctor_selects_real_failure_never_valid_empty_or_success():
     with tempfile.TemporaryDirectory() as temporary:
         root = pathlib.Path(temporary)
         older = root / ".GSE1.candidate.20260101T000000Z-1-sop-geo-invocation-old"
-        newer = root / ".GSE1.candidate.20260202T000000Z-2-sop-geo-invocation-new"
+        newer = root / ".GSE2.candidate.20260202T000000Z-2-sop-geo-invocation-new"
         (older / "01_metadata").mkdir(parents=True)
-        (newer / "09_manifest").mkdir(parents=True)
-        # Older occurrence: early stop with a preserved discovery cause, no manifest.
+        (newer / "01_metadata").mkdir(parents=True)
         write_tsv(older / "01_metadata/discovery_summary.tsv",
                   ["gse_accession", "run_result", "reason_codes"],
-                  [{"gse_accession": "GSE1", "run_result": "STOPPED_FOR_REVIEW", "reason_codes": "ELIGIBILITY_REVIEW_REQUIRED"}])
-        # Newer occurrence: recorded failed acquisition with an exhausted budget.
-        write_tsv(newer / "09_manifest/workflow_manifest.tsv",
-                  ["gse_accession", "run_mode", "start_utc", "checkpoint_stage", "failure_stage",
-                   "last_failure_code", "last_failure_evidence_ref", "delivery_completeness",
-                   "publication_state", "approved_srr_count", "delivered_srr_count",
-                   "last_attempt", "max_acquisition_attempts"],
-                  [{"gse_accession": "GSE1", "run_mode": "AUTHORIZED_DELIVERY", "start_utc": "2026-02-02T00:00:00Z",
-                    "checkpoint_stage": "ACQUISITION_ATTEMPT_FAILED", "failure_stage": "download_state",
-                    "last_failure_code": "FETCHNGS_EXIT_NONZERO", "last_failure_evidence_ref": str(newer),
-                    "delivery_completeness": "NONE", "publication_state": "NOT_STARTED",
-                    "approved_srr_count": "1", "delivered_srr_count": "0",
-                    "last_attempt": "3", "max_acquisition_attempts": "3"}])
+                  [{"gse_accession": "GSE1", "run_result": "STOPPED_FOR_REVIEW", "reason_codes": "ELIGIBILITY_EVIDENCE_CONFLICT"}])
+        # A newer, scientifically valid empty result must not mask the real failure.
+        write_tsv(newer / "01_metadata/identity_summary.tsv",
+                  ["gse_accession", "top_level_result", "selection_mode", "selected_gsm_count", "reason_codes"],
+                  [{"gse_accession": "GSE2", "top_level_result": "SUCCESS", "selection_mode": "NONE",
+                    "selected_gsm_count": "0", "reason_codes": ""}])
         before = {str(path.relative_to(root)): path.read_bytes() for path in root.rglob("*") if path.is_file()}
         output = _doctor_output(root)
         after = {str(path.relative_to(root)): path.read_bytes() for path in root.rglob("*") if path.is_file()}
         assert before == after, "doctor must not modify retained records"
-        # Only the most recent retained failure is shown, with a readable cause.
-        assert "Dataset: GSE1" in output and str(newer) in output and str(older) not in output, output
-        assert "FETCHNGS_EXIT_NONZERO" in output and "retry budget is exhausted" in output, output
-        assert "classification=" not in output and "next_action=" not in output and "[Errno" not in output, output
-        assert str(newer) in _doctor_output(root, "GSE1")
-        assert "No retained failure record found" in _doctor_output(root, "GSE9")
+        assert "Dataset: GSE1" in output and "ELIGIBILITY_EVIDENCE_CONFLICT" in output, output
+        assert "GSE2" not in output, output
+        assert "classification=" not in output and "[Errno" not in output
 
-
-def test_doctor_validation_recovery_and_formal_precedence():
-    with tempfile.TemporaryDirectory() as temporary:
-        root = pathlib.Path(temporary)
-        candidate = root / ".GSE1.candidate.20260303T000000Z-3-sop-geo-invocation-val"
-        (candidate / "09_manifest").mkdir(parents=True)
-        write_tsv(candidate / "09_manifest/workflow_manifest.tsv",
-                  ["gse_accession", "start_utc", "checkpoint_stage", "delivery_completeness",
-                   "publication_state", "approved_srr_count", "delivered_srr_count",
-                   "last_attempt", "max_acquisition_attempts"],
-                  [{"gse_accession": "GSE1", "start_utc": "2026-03-03T00:00:00Z",
-                    "checkpoint_stage": "PUBLICATION_FAILED_CANDIDATE_RETAINED", "delivery_completeness": "COMPLETE",
-                    "publication_state": "FAILURE", "approved_srr_count": "1", "delivered_srr_count": "1",
-                    "last_attempt": "1", "max_acquisition_attempts": "3"}])
-        # Already-complete files have a distinct validation/publication recovery path.
-        assert "Resume can complete validation/publication" in _doctor_output(root)
+        # A later retained failure is chosen over an older accepted formal result;
+        # a successful delivery never short-circuits failure selection.
         formal = root / "GSE1"
         formal.mkdir()
         (formal / "sentinel").write_text("formal\n")
-        with mock.patch.object(doctor, "classify_candidate",
-                               return_value={"path": formal, "classification": "ACCEPTED_FORMAL", "gse_accession": "GSE1"}):
-            accepted = _doctor_output(root, "GSE1")
-        assert "Status: SUCCESS" in accepted and "accepted formal result is authoritative" in accepted, accepted
-        with mock.patch.object(doctor, "classify_candidate",
-                               return_value={"path": formal, "classification": "AMBIGUOUS", "gse_accession": "GSE1"}):
-            ambiguous = _doctor_output(root, "GSE1")
-        assert "Status: SUCCESS" not in ambiguous
+        latest = root / ".GSE1.candidate.20260303T000000Z-3-sop-geo-invocation-late"
+        (latest / "09_manifest").mkdir(parents=True)
+        write_tsv(latest / "09_manifest/workflow_manifest.tsv",
+                  ["gse_accession", "top_level_result", "failure_stage", "last_failure_code", "start_utc"],
+                  [{"gse_accession": "GSE1", "top_level_result": "FAILURE", "failure_stage": "download_state",
+                    "last_failure_code": "FETCHNGS_EXIT_NONZERO", "start_utc": "2026-03-03T00:00:00Z"}])
+        filtered = _doctor_output(root, "GSE1")
+        assert str(latest) in filtered and "FETCHNGS_EXIT_NONZERO" in filtered, filtered
+        assert "Status: SUCCESS" not in filtered
 
+
+def test_doctor_recovery_advice_uses_existing_selection():
+    with tempfile.TemporaryDirectory() as temporary:
+        root = pathlib.Path(temporary)
+        candidate = root / ".GSE1.candidate.20260404T000000Z-4-sop-geo-invocation-rec"
+        (candidate / "09_manifest").mkdir(parents=True)
+        write_tsv(candidate / "09_manifest/workflow_manifest.tsv",
+                  ["gse_accession", "top_level_result", "start_utc", "checkpoint_stage", "delivery_completeness",
+                   "publication_state", "approved_srr_count", "delivered_srr_count", "last_attempt", "max_acquisition_attempts"],
+                  [{"gse_accession": "GSE1", "top_level_result": "FAILURE", "start_utc": "2026-04-04T00:00:00Z",
+                    "checkpoint_stage": "PUBLICATION_FAILED_CANDIDATE_RETAINED", "delivery_completeness": "COMPLETE",
+                    "publication_state": "FAILURE", "approved_srr_count": "1", "delivered_srr_count": "1",
+                    "last_attempt": "1", "max_acquisition_attempts": "3"}])
+        item = {"path": str(candidate), "classification": "AMBIGUOUS"}
+        with mock.patch.object(doctor, "discover_resumable_candidates", return_value=[item]), \
+             mock.patch.object(doctor, "select_resumable_candidate",
+                               return_value={"status": "AMBIGUOUS", "candidate": {"path": str(candidate)}, "reason": "x"}):
+            ambiguous = _doctor_output(root)
+        # The recovery selector rejects the record, so no usable resume is offered.
+        assert "No reliable automatic recovery is established" in ambiguous, ambiguous
+        assert "Resume can complete" not in ambiguous
+
+        item["classification"] = "UNFINISHED"
+        with mock.patch.object(doctor, "discover_resumable_candidates", return_value=[item]), \
+             mock.patch.object(doctor, "select_resumable_candidate",
+                               return_value={"status": "RESUMABLE", "candidate": {"path": str(candidate)}}):
+            recoverable = _doctor_output(root)
+        assert "Resume can complete validation/publication" in recoverable, recoverable
+
+        write_tsv(candidate / "09_manifest/workflow_manifest.tsv",
+                  ["gse_accession", "top_level_result", "start_utc", "checkpoint_stage", "delivery_completeness",
+                   "publication_state", "approved_srr_count", "delivered_srr_count", "last_attempt", "max_acquisition_attempts"],
+                  [{"gse_accession": "GSE1", "top_level_result": "FAILURE", "start_utc": "2026-04-04T00:00:00Z",
+                    "checkpoint_stage": "ACQUISITION_ATTEMPT_FAILED", "delivery_completeness": "NONE",
+                    "publication_state": "NOT_STARTED", "approved_srr_count": "1", "delivered_srr_count": "0",
+                    "last_attempt": "3", "max_acquisition_attempts": "3"}])
+        with mock.patch.object(doctor, "discover_resumable_candidates", return_value=[item]), \
+             mock.patch.object(doctor, "select_resumable_candidate",
+                               return_value={"status": "RESUMABLE", "candidate": {"path": str(candidate)}}):
+            exhausted = _doctor_output(root)
+        assert "retry budget is exhausted" in exhausted, exhausted
 
 
 if __name__ == "__main__":
     test_manifest_and_publication_recovery(); test_invalid_occurrence_fails_closed(); test_retry_budget_and_stable_occurrence_roots()
     test_malformed_execution_input_evidence_is_not_resumable_or_runnable()
-    test_doctor_latest_failure_selection_readable_and_read_only()
-    test_doctor_validation_recovery_and_formal_precedence()
+    test_doctor_selects_real_failure_never_valid_empty_or_success()
+    test_doctor_recovery_advice_uses_existing_selection()
     print("PASS: v0.6 checkpoint manifest, fail-closed execution evidence, Doctor precedence, bounded retry, and publication recovery")

@@ -816,34 +816,101 @@ def _write_tsv(path: pathlib.Path, rows) -> None:
         writer.writerows(rows)
 
 
-def _recent_task_rows(home: pathlib.Path, limit: int = 10):
+def _read_one(path):
+    path = pathlib.Path(path)
+    if not path.is_file():
+        return {}
+    try:
+        with path.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        return rows[0] if len(rows) == 1 else {}
+    except (OSError, csv.Error):
+        return {}
+
+
+def _task_time(path, workflow):
+    for field in ("end_utc", "checkpoint_utc", "start_utc"):
+        value = str(workflow.get(field, "") or "").strip()
+        if value:
+            return value
+    match = re.search(r"\.(GSE[0-9]+)\.candidate\.([0-9]{8}T[0-9]{6}Z)", pathlib.Path(path).name)
+    if match:
+        stamp = match.group(2)
+        return f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]}T{stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}Z"
+    return ""
+
+
+def _task_gse(path):
+    match = re.search(r"\.(GSE[0-9]+)\.candidate\.", pathlib.Path(path).name)
+    return match.group(1) if match else ""
+
+
+def _task_row(path, row, stage, fallback, product_version):
+    codes = [code for code in str(row.get("reason_codes", "")).split(";") if code]
+    reason = codes[0] if codes else fallback
+    status = row.get("top_level_result", "") or "STOPPED_FOR_REVIEW"
+    if status == "SUCCESS":
+        return None
+    return {"layer": "retained_task", "status": status,
+            "detail": f"{_task_time(path, row)}|{_task_gse(path)}|{product_version}|{stage}|{reason}|{path}"}
+
+
+def _candidate_task_context(path, product_version):
+    """Return a failed/stopped task summary from retained records, or None.
+
+    Scientifically valid empty results, successful runs and directories without
+    a retained cause are not reported as failures.
+    """
+    path = pathlib.Path(path)
+    workflow_path = path / "09_manifest" / "workflow_manifest.tsv"
+    if workflow_path.is_file():
+        workflow = _read_one(workflow_path)
+        if not workflow:
+            return {"layer": "retained_task", "status": "UNREADABLE",
+                    "detail": f"{_task_time(path, {})}|{_task_gse(path)}|{product_version}|recorded_stage|UNREADABLE_WORKFLOW_RECORD|{workflow_path}"}
+        if workflow.get("top_level_result") == "SUCCESS":
+            return None
+        stage = workflow.get("failure_stage") or workflow.get("checkpoint_stage") or "recorded_stage"
+        reason = workflow.get("last_failure_code") or _read_one(path / "09_manifest" / "run_summary.tsv").get("primary_reason_code", "")
+        return {"layer": "retained_task", "status": workflow.get("top_level_result", "") or "STOPPED_FOR_REVIEW",
+                "detail": f"{_task_time(path, workflow)}|{workflow.get('gse_accession', '') or _task_gse(path)}|{product_version}|{stage}|{reason or 'UNKNOWN'}|{workflow.get('last_failure_evidence_ref') or path}"}
+    discovery = path / "01_metadata" / "discovery_summary.tsv"
+    identity = path / "01_metadata" / "identity_summary.tsv"
+    preflight = path / "work" / "metadata-validation" / "metadata_validation_summary.tsv"
+    if not any(item.is_file() for item in (discovery, identity, preflight)):
+        return None
+    discovery_row, identity_row, preflight_row = _read_one(discovery), _read_one(identity), _read_one(preflight)
+    for record, row, stage in ((discovery, discovery_row, "geo_discovery"),
+                               (identity, identity_row, "identity_resolution"),
+                               (preflight, preflight_row, "acquisition_preflight")):
+        if record.is_file() and not row:
+            return {"layer": "retained_task", "status": "UNREADABLE",
+                    "detail": f"{_task_time(path, {})}|{_task_gse(path)}|{product_version}|{stage}|UNREADABLE_EARLY_RECORD|{record}"}
+    if discovery_row.get("run_result") and discovery_row["run_result"] != "SUCCESS":
+        return _task_row(path, discovery_row, "geo_discovery", "ELIGIBILITY_REVIEW_REQUIRED", product_version)
+    if identity_row.get("top_level_result") and identity_row["top_level_result"] != "SUCCESS":
+        return _task_row(path, identity_row, "identity_resolution", "NO_SELECTED_GSM", product_version)
+    if identity_row.get("top_level_result") == "SUCCESS" and identity_row.get("selection_mode") == "NONE":
+        return None
+    if preflight_row.get("validation_state") not in {None, "", "PASS"}:
+        return _task_row(path, preflight_row, "acquisition_preflight", "PREFLIGHT_FAILED", product_version)
+    return None
+
+
+def _recent_task_rows(home, product_version, limit: int = 10):
     """Summarize retained stopped/failed tasks from existing records (bounded)."""
     formal_root = pathlib.Path(os.environ.get("SOP_GEO_002_FORMAL_ROOT") or (home / "Lab_Project" / "Public_GEO_RNAseq_FASTQ"))
     if not formal_root.is_dir():
         return []
-    import csv as _csv
-    found = []
+    rows = []
     for path in formal_root.glob(".GSE*.candidate.*"):
         if not path.is_dir():
             continue
-        workflow = path / "09_manifest" / "workflow_manifest.tsv"
-        row = {}
-        if workflow.is_file():
-            try:
-                with workflow.open(encoding="utf-8", newline="") as handle:
-                    rows = list(_csv.DictReader(handle, delimiter="\t"))
-                row = rows[0] if len(rows) == 1 else {}
-            except (OSError, _csv.Error):
-                row = {}
-        gse = row.get("gse_accession", "") or path.name.split(".candidate.")[0].lstrip(".")
-        stage = row.get("failure_stage") or row.get("checkpoint_stage") or "early_stop"
-        reason = row.get("last_failure_code") or row.get("primary_reason_code") or "UNKNOWN"
-        recorded = row.get("start_utc") or row.get("checkpoint_utc") or ""
-        found.append((str(recorded), gse, stage, reason, str(path)))
-    found.sort(reverse=True)
-    return [{"layer": "retained_task", "status": "STOPPED",
-             "detail": f"{gse}|{stage}|{reason}|{path}" if not recorded else f"{recorded}|{gse}|{stage}|{reason}|{path}"}
-            for recorded, gse, stage, reason, path in found[:limit]]
+        context = _candidate_task_context(path, product_version)
+        if context is not None:
+            rows.append((str(_task_time(path, _read_one(path / "09_manifest" / "workflow_manifest.tsv"))), context))
+    rows.sort(key=lambda item: item[0], reverse=True)
+    return [context for _, context in rows[:limit]]
 
 
 def _maintain(home: pathlib.Path) -> int:
@@ -898,7 +965,7 @@ def _maintain(home: pathlib.Path) -> int:
         if candidate.returncode:
             rows.append({"layer": "upstream_candidate_check", "status": "FAIL", "detail": candidate.stdout[-500:].strip()})
 
-    rows.extend(_recent_task_rows(home))
+    rows.extend(_recent_task_rows(home, manifest.get("version", "")))
     _write_tsv(report_root / "maintenance_report.tsv", rows)
 
     print("SOP-GEO-002 maintenance")

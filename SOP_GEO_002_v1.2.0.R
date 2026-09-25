@@ -254,10 +254,14 @@ emit_final_result <- function(root) {
       cat("[SUCCESS] SOP-GEO-002 completed.\n")
     }
     if (!identical(location, "none")) cat("Results: ", location, "\n", sep = "")
+    if (!identical(location, "none") && file.exists(file.path(location, "README.md"))) {
+      cat("Run report: ", file.path(location, "README.md"), "\n", sep = "")
+    }
   } else {
     stage <- workflow_value("failure_stage", workflow_value("checkpoint_stage"))
     reason <- value("primary_reason_code", workflow_value("last_failure_code"))
     evidence <- workflow_value("last_failure_evidence_ref")
+    if (identical(evidence, "UNKNOWN")) evidence <- root
     if (canonical_conflict) {
       stage <- "final_result"
       reason <- if (canonical$valid) "CANONICAL_WORKFLOW_DISAGREEMENT" else canonical$reason
@@ -276,6 +280,21 @@ emit_final_result <- function(root) {
     }
   }
   invisible(NULL)
+}
+
+emit_early_stop <- function(gse, stage, reason, evidence) {
+  if (!nzchar(reason)) reason <- "UNKNOWN"
+  cat("[FAIL] SOP-GEO-002 stopped during ", stage, ".\n", sep = "")
+  cat("Stage: ", stage, "\n", sep = "")
+  cat("Reason: ", reason, "\n", sep = "")
+  cat("Evidence: ", evidence, "\n", sep = "")
+  cat("Next action: Run `SOP-GEO-002 ", gse, " --doctor` to inspect retained evidence.\n", sep = "")
+  cat("For more information, run from Home:\n  cd ~\n  SOP-GEO-002 ", gse, " --doctor\n", sep = "")
+}
+
+gse_from_path <- function(path) {
+  match <- regmatches(path, regexpr("GSE[0-9]+", path))
+  if (length(match)) match else ""
 }
 
 run_resume_or_doctor <- function(args, python, formal_root) {
@@ -307,7 +326,21 @@ run_resume_or_doctor <- function(args, python, formal_root) {
   resume_args <- c(shQuote(deliver), "--resume", "--formal-root", shQuote(formal_root), "--project-root", shQuote(project_root))
   if (nzchar(args$gse)) resume_args <- c(resume_args, "--gse", args$gse)
   status <- as.integer(system2(python, args = resume_args))
-  if (identical(status, 0L) && nzchar(args$gse)) emit_final_result(file.path(formal_root, args$gse))
+  resolved_gse <- if (nzchar(args$gse)) toupper(args$gse) else gse_from_path(target)
+  result_root <- ""
+  if (nzchar(resolved_gse)) {
+    formal_candidate <- file.path(formal_root, resolved_gse)
+    if (dir.exists(formal_candidate)) result_root <- formal_candidate
+  }
+  if (!nzchar(result_root) && nzchar(target) && dir.exists(target)) result_root <- target
+  has_summary <- nzchar(result_root) && file.exists(file.path(result_root, "09_manifest", "run_summary.tsv"))
+  if (has_summary) {
+    emit_final_result(result_root)
+  } else if (identical(status, 2L)) {
+    message("No resumable occurrence was found; no recovery action was taken.")
+  } else if (!identical(status, 0L)) {
+    emit_early_stop(if (nzchar(resolved_gse)) resolved_gse else "GSE", "recovery", "RECOVERY_FAILED", formal_root)
+  }
   status
 }
 
@@ -341,6 +374,9 @@ main <- function() {
   discovery <- discover_geo(gse, identity_out)
   if (!identical(discovery$summary$run_result[[1L]], "SUCCESS")) {
     preauthorization_cleanup <- FALSE
+    reason_codes <- if ("reason_codes" %in% names(discovery$summary)) strsplit(as.character(discovery$summary$reason_codes[[1L]]), ";")[[1]] else character()
+    reason <- if (length(reason_codes) && nzchar(reason_codes[[1L]])) reason_codes[[1L]] else "DISCOVERY_REVIEW_REQUIRED"
+    emit_early_stop(gse, "geo_discovery", reason, paths$candidate)
     message("Scientific/product review stop; evidence retained at ", paths$candidate)
     return(2L)
   }
@@ -359,6 +395,10 @@ main <- function() {
   }
   if (identical(status, 2L)) {
     preauthorization_cleanup <- FALSE
+    id_rows <- read_one_tsv(file.path(identity_out, "identity_summary.tsv"))
+    id_codes <- if (nrow(id_rows) == 1L && "reason_codes" %in% names(id_rows)) strsplit(as.character(id_rows$reason_codes[[1L]]), ";")[[1]] else character()
+    reason <- if (length(id_codes) && nzchar(id_codes[[1L]])) id_codes[[1L]] else "IDENTITY_OR_SELECTION_REVIEW"
+    emit_early_stop(gse, "identity_resolution", reason, paths$candidate)
     message("Identity/selection stopped for review; evidence retained at ", paths$candidate)
     return(2L)
   }
@@ -382,6 +422,10 @@ main <- function() {
     metadata_status <- as.integer(system2(python, args = c(shQuote(validator), "--maintainer-metadata-only", "--identity-dir", shQuote(identity_out), "--validation-root", shQuote(validation_root), "--tool-root", shQuote(project_root)), env = resolver_env))
     if (!identical(metadata_status, 0L)) {
       preauthorization_cleanup <- FALSE
+      pf_rows <- read_one_tsv(file.path(validation_root, "metadata_validation_summary.tsv"))
+      pf_codes <- if (nrow(pf_rows) == 1L && "reason_codes" %in% names(pf_rows)) strsplit(as.character(pf_rows$reason_codes[[1L]]), ";")[[1]] else character()
+      reason <- if (length(pf_codes) && nzchar(pf_codes[[1L]])) pf_codes[[1L]] else if (identical(metadata_status, 2L)) "PREFLIGHT_REVIEW" else "PREFLIGHT_FAILED"
+      emit_early_stop(gse, "acquisition_preflight", reason, paths$candidate)
       message("Acquisition preflight stopped before authorization; evidence retained at ", paths$candidate)
       return(if (identical(metadata_status, 2L)) 2L else 1L)
     }

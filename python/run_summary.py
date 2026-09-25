@@ -197,7 +197,9 @@ def _main_limitation(summary):
     if str(umi) not in {"", "0"}:
         return f"Present UMI structure was not resolved for {umi} selected GSM(s); BRS verifies it on the actual FASTQs."
     if (summary["top_level_result"] or "") != "SUCCESS":
-        return "The run did not complete; inspect the retained evidence with the Doctor command."
+        reason = summary["primary_reason_code"] or ""
+        return (f"The run stopped before an accepted delivery ({reason})." if reason
+                else "The run did not complete; inspect the retained evidence with the Doctor command.")
     return "No additional run-specific limitation was recorded."
 
 
@@ -207,6 +209,10 @@ def _methods_text(summary):
     if not (top == "SUCCESS" and completeness in {"COMPLETE", "PARTIAL"}):
         return "No Methods draft is provided because this run produced no accepted scientific result."
     gse = summary["gse_accession"]
+    if summary["acquisition_action"] == "REUSED_EXISTING" or (summary["archive_change_class"] or "") == "UNCHANGED":
+        return (f"SOP-GEO-002 reused the previously accepted short-read delivery for the selected GSM(s) of {gse}; "
+                "no new archive retrieval or publication was performed in this run. The delivered FASTQ units and their "
+                "BRS-001 handoff table remain those of the accepted delivery.")
     return (f"SOP-GEO-002 retrieved the public short-read FASTQ objects for the selected GSM(s) of {gse} from the "
             "NCBI GEO/SRA/ENA archives through the supported direct-FTP route. It verified the linked GEO/SRA/ENA "
             "identities and delivered-file integrity, organized the approved sequencing runs into complete SE/PE "
@@ -235,6 +241,44 @@ def _key_output_rows(summary, handoff_rows):
                  "Scoped library/strand/UMI declarations with evidence references.",
                  "Downstream library context; not a delivered read object."))
     return rows
+
+
+def _operations_rows(summary):
+    """Project only the steps actually executed, from authoritative facts."""
+    rows = []
+    mode = summary["run_mode"] or ""
+    if mode in {"AUTHORIZED_DELIVERY", "RESUME", "OBSERVATION_ONLY"} or summary["identity_reconciliation_state"]:
+        rows.append(("GEO discovery and eligibility", "GEO Series SOFT roster with scoped member/library evidence",
+                     "Defines the ELIGIBLE GSM population"))
+        rows.append(("Identity resolution", "Linked GEO/SRA/ENA experiment/run/file facts", "Freezes the approved SRR set"))
+        rows.append(("Directed selection", "GSM-level user selection", "Fixes the selected denominator"))
+    elif mode == "DISCOVERY_ONLY":
+        rows.append(("GEO discovery and eligibility", "GEO Series SOFT roster", "Defines the preliminary roster"))
+    reuse = summary["acquisition_action"] == "REUSED_EXISTING" or (summary["archive_change_class"] or "") == "UNCHANGED"
+    acquisition_done = summary["download_authorized"] == "TRUE" and summary["authorization_state"] == "SUCCESS"
+    if acquisition_done:
+        rows.append(("Acquisition",
+                     "Reused the previously accepted delivery" if reuse else "Pinned direct-FTP fetchngs projection",
+                     "No new FASTQ objects were downloaded" if reuse else "Downloads the expected FASTQ objects"))
+    publication_done = summary["publication_state"] in {"SUCCESS", "FAILURE"}
+    qualification_done = publication_done or summary["file_integrity_state"] in {"PASS", "FAILURE"} or \
+        (summary["delivery_completeness"] or "") not in {"", "NOT_EVALUATED"}
+    if qualification_done:
+        rows.append(("Qualification and publication", "Checksum, gzip, mate and completeness gates",
+                     "Published only complete, qualified units" if publication_done and summary["publication_state"] == "SUCCESS"
+                     else "Qualification/publication was attempted; see the checks and limitations"))
+    return rows
+
+
+def _not_executed(summary):
+    steps = []
+    if not (summary["download_authorized"] == "TRUE" and summary["authorization_state"] == "SUCCESS"):
+        steps.append("FASTQ acquisition was not authorized or not started")
+    if summary["publication_state"] not in {"SUCCESS", "FAILURE"}:
+        steps.append("formal publication did not run")
+    if (summary["delivery_completeness"] or "") in {"", "NOT_EVALUATED"}:
+        steps.append("delivery completeness was not evaluated")
+    return steps
 
 
 def render_readme(summary, objects, handoff_rows=None):
@@ -306,17 +350,19 @@ def render_readme(summary, objects, handoff_rows=None):
             "2. Check the sample/run/read-role relationship in section 6 before analysis.",
             f"3. Resolve the current limitation: {_main_limitation(summary)}",
         ])
-    elif accepted:
+    elif top == "SUCCESS":
+        # Valid no-result: the run completed but published no usable FASTQ.
         lines.extend([
-            "1. Treat this run as having no usable FASTQ deliverable.",
-            "2. Review `09_manifest/delivery_completeness.tsv` for the recorded scope and reasons.",
-            "3. Re-run only if a supported input change is available; no recovery is implied by this report.",
+            "1. The selected scope produced no public FASTQ deliverable in this run; no failure is recorded.",
+            "2. Review `09_manifest/delivery_completeness.tsv` for the recorded selected/expected scope.",
+            "3. Consider a different GSE or a different GSM selection if FASTQ delivery is required.",
         ])
     else:
+        reason = summary["primary_reason_code"] or "not recorded"
         lines.extend([
-            "1. Inspect the retained evidence with the Doctor command from Home (`SOP-GEO-002 --doctor`).",
+            f"1. Inspect the retained cause ({reason}) with `SOP-GEO-002 {gse} --doctor` from Home.",
             "2. Read `09_manifest/workflow_manifest.tsv` when present for the recorded stopping stage and reason.",
-            "3. Do not treat any candidate directory as an accepted delivery.",
+            "3. No recovery is implied by this report; do not treat a candidate directory as an accepted delivery.",
         ])
     lines.extend([
         "",
@@ -342,17 +388,21 @@ def render_readme(summary, objects, handoff_rows=None):
         "",
         "## 6. Processing and interpretation",
         "",
-        "SOP-GEO-002 performed archive retrieval and delivery organization; it did not perform sequencing, alignment, quantification or other downstream analysis.",
+        "SOP-GEO-002 performed only the steps listed below; it did not perform sequencing, alignment, quantification or other downstream analysis.",
         "",
         "| Operation performed in this run | Actual method or choice | Effect on the delivered result |",
         "| --- | --- | --- |",
-        "| GEO discovery and eligibility | GEO Series SOFT roster with scoped member/library evidence | Defines the ELIGIBLE GSM population |",
-        "| Identity resolution | Linked GEO/SRA/ENA experiment/run/file facts | Freezes the approved SRR set |",
-        "| Directed selection | GSM-level user selection | Fixes the selected denominator |",
-        "| Acquisition | Pinned direct-FTP fetchngs projection | Downloads the expected FASTQ objects |",
-        "| Qualification and publication | Checksum, gzip, mate and completeness gates | Publishes only complete, qualified units |",
-        "",
-        f"- **Reference used:** none — GEO-002 does not align or quantify; downstream reference choice belongs to SOP-BRS-001.",
+    ])
+    for name, method, effect in _operations_rows(summary):
+        lines.append(f"| {name} | {method} | {effect} |")
+    lines.append("")
+    skipped = _not_executed(summary)
+    if skipped:
+        lines.append("- **Not executed in this run:** " + "; ".join(skipped) + ".")
+    reason = summary["primary_reason_code"] or ""
+    if reason:
+        lines.append(f"- **Recorded reason:** {reason}.")
+    lines.extend([
         f"- **Data organization:** one complete SE/PE unit per handoff row; FASTQ names combine the experiment and run accessions.",
         f"- **Archive lifecycle:** change class {summary['archive_change_class'] or 'not evaluated'}; acquisition action {summary['acquisition_action'] or 'not evaluated'}.",
         f"- **Outside this run's scope:** QC/alignment/quantification and BRS acceptance; producer readiness is not BRS intake acceptance.",

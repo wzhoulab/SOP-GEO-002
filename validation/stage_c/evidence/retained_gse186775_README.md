@@ -55,7 +55,7 @@ Open the handoff table first; the FASTQ files are the delivered sequencing reads
 
 ## 6. Processing and interpretation
 
-SOP-GEO-002 performed archive retrieval and delivery organization; it did not perform sequencing, alignment, quantification or other downstream analysis.
+SOP-GEO-002 performed only the steps listed below; it did not perform sequencing, alignment, quantification or other downstream analysis.
 
 | Operation performed in this run | Actual method or choice | Effect on the delivered result |
 | --- | --- | --- |
@@ -63,9 +63,8 @@ SOP-GEO-002 performed archive retrieval and delivery organization; it did not pe
 | Identity resolution | Linked GEO/SRA/ENA experiment/run/file facts | Freezes the approved SRR set |
 | Directed selection | GSM-level user selection | Fixes the selected denominator |
 | Acquisition | Pinned direct-FTP fetchngs projection | Downloads the expected FASTQ objects |
-| Qualification and publication | Checksum, gzip, mate and completeness gates | Publishes only complete, qualified units |
+| Qualification and publication | Checksum, gzip, mate and completeness gates | Published only complete, qualified units |
 
-- **Reference used:** none — GEO-002 does not align or quantify; downstream reference choice belongs to SOP-BRS-001.
 - **Data organization:** one complete SE/PE unit per handoff row; FASTQ names combine the experiment and run accessions.
 - **Archive lifecycle:** change class NO_PRIOR; acquisition action FULL_ACQUISITION.
 - **Outside this run's scope:** QC/alignment/quantification and BRS acceptance; producer readiness is not BRS intake acceptance.

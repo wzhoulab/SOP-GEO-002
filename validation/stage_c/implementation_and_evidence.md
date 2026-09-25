@@ -122,3 +122,74 @@ match the development host, and no universal version engine was added.
 - The installed Formal v1.2.0 remains unchanged and does not include these
   Stage C changes; `BRS_READY` remains a producer conclusion and BRS
   end-to-end integration is still outstanding.
+
+## Review fixes R1–R5
+
+Web review at `88a4343` requested five presentation/diagnostic corrections
+([comment](https://github.com/wzhoulab/SOP-GEO-002/issues/13#issuecomment-5826312226)).
+
+### R1 — Doctor selects a real failure
+`doctor.py` now classifies each retained candidate from existing outcome facts
+and selects the most recent **real failure or review stop**. A scientifically
+valid empty result (`identity_summary.tsv` `top_level_result=SUCCESS`,
+`selection_mode=NONE`), a successful workflow row, an accepted formal delivery,
+and an arbitrary unfinished directory without a retained cause are not failures
+and cannot mask an older failure. A successful formal result no longer
+short-circuits selection (removed, with the incorrect
+`test_doctor_validation_recovery_and_formal_precedence` expectation replaced).
+`_recorded_time` prefers the latest recorded event (`end_utc`/`checkpoint_utc`)
+over the initial `start_utc`, so a long-running or resumed older occurrence is
+ordered by when it actually stopped. An unreadable failure record is reported as
+a limitation, not invented.
+
+### R2 — Recovery advice follows the existing selector
+`_advice` reuses `select_resumable_candidate` before offering resume. An
+ambiguous/invalid record (or one the selector does not uniquely accept) explains
+that no reliable automatic recovery is established. For a valid uniquely
+resumable occurrence it keeps the distinction between exhausted acquisition and
+already-complete validation/publication recovery. No recovery gate changed.
+
+### R3 — README reflects actual work and cause
+Section 6 lists only the steps actually executed (projected from authoritative
+facts) with a **Not executed in this run** line for skipped acquisition/
+publication/completeness, and states the run did not perform sequencing,
+alignment or quantification. The recorded `primary_reason_code` is surfaced in
+the limitation and in section 6. A reuse-only occurrence
+(`REUSED_EXISTING`/`UNCHANGED`) is described as reusing the accepted delivery,
+not as a fresh retrieval. A valid no-result run gets a scientific next step
+instead of the Doctor command; a failure points to its recorded cause and
+Doctor.
+
+### R4 — R entry early stops and resume
+The actual R entry now renders a concise `[FAIL]`/stage/reason/evidence/Doctor
+summary for discovery review stops, identity/selection review stops and
+preflight failures (previously they returned with only the old message). Failed
+resume renders the final result from the resolved occurrence root even without
+an explicit GSE, a success without an explicit GSE is also rendered from the
+resolved occurrence, and successful output points to the existing Run
+`README.md`. "No resumable occurrence" is reported as a stop, not a failure.
+Cancellation wording and exit codes (0 for Quit, 130 for EOF) are unchanged.
+
+### R5 — Maintain keeps early failure context
+`_recent_task_rows` reads the same retained early discovery/identity/preflight
+records when no workflow manifest exists, so an early cause such as
+`ELIGIBILITY_EVIDENCE_CONFLICT` is preserved. Each task row carries recorded
+time, dataset, product version, stage, reason and evidence location, marking
+unavailable fields honestly. Scientifically valid empty results, successful runs
+and directories without a retained cause are not listed as failures.
+
+### R1–R5 verification
+- Full offline suite (28 files including the new `tests/test_stage_c_r_dispatch.R`)
+  all exit 0 at the fix source (`evidence/offline_test_results_r1_r5.txt`).
+- Focused production-reader/renderer regressions: Doctor latest-failure and
+  selector-based advice (`tests/test_v06_recovery.py`); Run README executed/
+  not-executed and reason projection (`tests/test_stage_c_presentation.py`);
+  R entry early-stop and final-result renderers from the actual source
+  (`tests/test_stage_c_r_dispatch.R`).
+- Real R entry observations in isolated task-owned roots: failed `--resume`
+  without explicit GSE rendered `[FAIL] ... GSE148465 ... ACQUISITION_RETRY_EXHAUSTED`
+  from a hardlinked copy of the exhausted occurrence (no download, no retry
+  reset); `--resume` with no resumable occurrence reported a stop and exit 2.
+- Seven-section README regenerated from the retained GSE186775 projection
+  (`evidence/retained_gse186775_README.md`). Original Stage A/B evidence and the
+  installed Formal were untouched.
