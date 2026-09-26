@@ -214,6 +214,12 @@ def _methods_text(summary):
         return (f"SOP-GEO-002 reused the previously accepted short-read delivery for the selected GSM(s) of {gse}; "
                 "no new archive retrieval or publication was performed in this run. The delivered FASTQ units and their "
                 "BRS-001 handoff table remain those of the accepted delivery.")
+    if summary["acquisition_action"] == "ADDITIVE_ACQUISITION":
+        return (f"SOP-GEO-002 retrieved the newly added public short-read FASTQ objects for the selected GSM(s) of {gse} from "
+                "the NCBI GEO/SRA/ENA archives through the supported direct-FTP route and materialized the previously accepted "
+                "inherited units from the prior delivery without re-downloading them. It verified the linked GEO/SRA/ENA "
+                "identities and delivered-file integrity in their new location and published the complete SE/PE units with "
+                "relative per-unit metadata and a BRS-001 handoff table.")
     return (f"SOP-GEO-002 retrieved the public short-read FASTQ objects for the selected GSM(s) of {gse} from the "
             "NCBI GEO/SRA/ENA archives through the supported direct-FTP route. It verified the linked GEO/SRA/ENA "
             "identities and delivered-file integrity, organized the approved sequencing runs into complete SE/PE "

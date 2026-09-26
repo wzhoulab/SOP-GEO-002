@@ -125,6 +125,15 @@ def test_readme_projects_execution_and_reason():
     assert "Downloaded the expected FASTQ objects" not in failed_readme
 
 
+def test_readme_methods_describe_additive_delivery():
+    """An additive run must not imply the inherited units were re-downloaded."""
+    readme = render_readme(base_summary(acquisition_action="ADDITIVE_ACQUISITION"), [])
+    methods = readme.split("## 2. Methods draft\n\n", 1)[1].split("\n\n", 1)[1].split("\n\n", 1)[0].strip()
+    assert methods.count(".") == 2
+    assert "without re-downloading" in methods and "inherited" in methods
+    assert "governance" not in methods.lower()
+
+
 def test_maintain_uses_preserved_task_identity_and_tolerates_unreadable():
     with tempfile.TemporaryDirectory() as temporary:
         home = pathlib.Path(temporary)
@@ -152,5 +161,6 @@ test_readme_seven_sections_and_links()
 test_readme_no_usable_result()
 test_maintain_reports_failure_path_readably()
 test_readme_projects_execution_and_reason()
+test_readme_methods_describe_additive_delivery()
 test_maintain_uses_preserved_task_identity_and_tolerates_unreadable()
 print("PASS: Stage C terminal/report/maintain presentation")

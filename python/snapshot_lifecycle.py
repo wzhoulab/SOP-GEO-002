@@ -869,6 +869,12 @@ def compare_scope(current, prior, comparison_id=None, observation_id=None, obser
             change, materiality, review, action, reason = "UNRESOLVED", "UNRESOLVED", "STOP_FOR_REVIEW", "BLOCKED", "LEGACY_EVIDENCE_INSUFFICIENT"
         elif previous == current_value:
             change, materiality, review, action, reason = "UNCHANGED", "NOT_APPLICABLE", "PROCEED", "NO_ACQUISITION", "MATERIAL_SCOPE_UNCHANGED"
+        elif dimension == "ACCEPTED_PAYLOAD" and current_value == "NOT_APPLICABLE":
+            # A pre-acquisition observation has no delivered payload to
+            # compare; the new accepted payload is recorded only after
+            # qualification.  An unobservable value cannot block a pure
+            # additive superset at decision time.
+            change, materiality, review, action, reason = "RECORD_ONLY_CHANGE", "RECORD_ONLY", "RECORD_ONLY", "NO_ACQUISITION", "ACCEPTED_PAYLOAD_NOT_OBSERVED"
         elif dimension == "EXPECTED_ARTIFACT_SCOPE" and current_expected == previous_expected:
             change, materiality, review, action, reason = "RECORD_ONLY_CHANGE", "RECORD_ONLY", "RECORD_ONLY", "NO_ACQUISITION", "EXPECTED_ARTIFACT_PRESENTATION_CHANGED"
         elif additive_dimensions.get(dimension):
@@ -1084,16 +1090,32 @@ def write_snapshot_identity(path, row):
 
 
 def requalify_inherited_artifacts(current_expected_rows, prior, current_gse, delta_srrs):
-    """Requalify inherited files without copying or changing their source tree."""
+    """Requalify inherited files without re-downloading or mutating the source.
+
+    The qualified artifacts remain owned by the accepted prior snapshot.  The
+    delivery controller copies the qualified bytes into the new candidate so a
+    published additive delivery is physically self-contained; this function
+    only re-verifies the accepted source and records its provenance.
+    """
     prior_root = pathlib.Path(prior["path"]).resolve()
     prior_rows = []
     recon_path = prior_root / "09_manifest" / "artifact_reconciliation.tsv"
     if recon_path.is_file():
         _, prior_rows = read_tsv(recon_path)
     inventory_path = prior_root / "09_manifest" / "artifact_inventory.tsv"
-    if not prior_rows and inventory_path.is_file():
-        _, inventory = read_tsv(inventory_path)
-        for row in inventory:
+    inventory_rows = read_tsv(inventory_path)[1] if inventory_path.is_file() else []
+    # Canonical delivery-local membership of the prior FASTQ objects.  The
+    # published reconciliation records where an object was observed, which for
+    # v1.5.0 deliveries is only the FASTQ basename, while the delivery-local
+    # object itself lives under 02_fastq/.  The inventory is the only fallback
+    # that may locate a source object; it is never an open directory search.
+    inventory_paths = defaultdict(list)
+    for row in inventory_rows:
+        relative = row.get("relative_path", "")
+        if row.get("artifact_type") == "FASTQ" or relative.startswith("02_fastq/"):
+            inventory_paths[pathlib.PurePosixPath(relative).name].append(relative)
+    if not prior_rows and inventory_rows:
+        for row in inventory_rows:
             if row.get("artifact_type") == "FASTQ" or row.get("relative_path", "").startswith("02_fastq/"):
                 prior_rows.append({
                     "artifact_id": row.get("relative_path", ""),
@@ -1179,7 +1201,7 @@ def requalify_inherited_artifacts(current_expected_rows, prior, current_gse, del
         relative = prior_row.get("observed_relative_path", "") or ("02_fastq/" + prior_row.get("expected_basename", ""))
         raw_path = prior_root / relative
         source_path = raw_path.resolve()
-        if not relative or pathlib.Path(relative).is_absolute() or raw_path.is_symlink():
+        if not relative or pathlib.Path(relative).is_absolute() or ".." in pathlib.PurePosixPath(relative).parts or raw_path.is_symlink():
             errors.append("INHERITED_ARTIFACT_PATH_UNSAFE")
             continue
         try:
@@ -1188,8 +1210,27 @@ def requalify_inherited_artifacts(current_expected_rows, prior, current_gse, del
             errors.append("INHERITED_ARTIFACT_PATH_UNSAFE")
             continue
         if not source_path.is_file() or not source_path.stat().st_mode & 0o100000:
-            errors.append("INHERITED_ARTIFACT_MISSING")
-            continue
+            # v1.5.0 reconciliation records the observed FASTQ basename while
+            # the delivery-local object lives under 02_fastq/.  Accept that
+            # canonical location only when the prior inventory confirms one
+            # exact delivery-local path with the recorded basename.
+            recorded_basename = prior_row.get("expected_basename", "") or prior_row.get("basename", "") or prior_row.get("local_basename", "")
+            canonical = "02_fastq/" + recorded_basename
+            if (recorded_basename and pathlib.PurePosixPath(relative).name == recorded_basename
+                    and inventory_paths.get(recorded_basename) == [canonical]):
+                candidate = prior_root / canonical
+                if candidate.is_symlink():
+                    errors.append("INHERITED_ARTIFACT_PATH_UNSAFE")
+                    continue
+                try:
+                    candidate.resolve().relative_to(prior_root)
+                except ValueError:
+                    errors.append("INHERITED_ARTIFACT_PATH_UNSAFE")
+                    continue
+                source_path = candidate.resolve()
+            if not source_path.is_file() or not source_path.stat().st_mode & 0o100000:
+                errors.append("INHERITED_ARTIFACT_MISSING")
+                continue
         actual_basename = source_path.name
         prior_basename = prior_row.get("expected_basename", "") or prior_row.get("basename", "") or prior_row.get("local_basename", "")
         if prior_basename and prior_basename != actual_basename:

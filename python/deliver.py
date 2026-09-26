@@ -276,6 +276,59 @@ def expected_bytes_total(rows):
     return sum(expected_bytes_value(row.get("expected_bytes")) for row in rows)
 
 
+def reconciliation_facts(expected_rows):
+    """Project frozen expected artifacts into physical reconciliation facts.
+
+    An additive delivery does not submit inherited runs to fetchngs, so their
+    full-run file facts do not exist.  Qualification of the copied physical
+    objects therefore uses the same frozen ``expected_artifacts.tsv`` authority
+    that produced the accepted source snapshot.
+    """
+    facts = []
+    for row in expected_rows:
+        basename = row.get("expected_local_basename", "")
+        facts.append({
+            "srr": row.get("srr_accession", ""), "basename": basename,
+            "remote_md5": str(row.get("source_md5", "")).lower(),
+            "expected_bytes": expected_bytes_value(row.get("expected_bytes")),
+            "url": row.get("source_url", ""), "remote_path": row.get("source_url", ""),
+            "remote_basename": row.get("source_basename", ""), "local_basename": basename,
+            "library_layout": row.get("library_layout", ""), "mate": row.get("artifact_role", ""),
+        })
+    return facts
+
+
+def inherit_target_origin(target_rows, inherited_rows):
+    """Bind target-side rows to their inherited source snapshot.
+
+    Every inherited object is re-observed in the new physical delivery by the
+    ordinary reconciliation pass.  A matching row keeps the accepted source
+    identity and must additionally match the qualified source bytes, so a
+    stale, substituted or damaged target copy can never inherit the prior
+    qualification record or become a current acquisition.
+    """
+    sources = {}
+    for row in inherited_rows:
+        sources.setdefault(row.get("basename", ""), []).append(row)
+    merged = []
+    for row in target_rows:
+        matches = sources.get(row.get("basename", ""))
+        if not matches:
+            merged.append(row)
+            continue
+        if len(matches) != 1:
+            raise TechnicalFailure(["INHERITED_TARGET_AMBIGUOUS"], file_rows=target_rows)
+        source = matches[0]
+        if row.get("state") == "DELIVERED" and (
+                row.get("sha256", "") != source.get("sha256", "")
+                or str(row.get("actual_bytes", "")) != str(source.get("actual_bytes", ""))):
+            raise TechnicalFailure(["INHERITED_TARGET_VERIFICATION_FAILED"], file_rows=target_rows)
+        merged.append(dict(row, artifact_origin="INHERITED_SNAPSHOT",
+                           source_snapshot_id=source.get("source_snapshot_id", ""),
+                           source_artifact_ref=source.get("source_artifact_ref", "")))
+    return merged
+
+
 def write_execution_checksum(path):
     path = pathlib.Path(path)
     digest = file_hash(path)
@@ -952,6 +1005,44 @@ class DeliveryController:
             ctx.snapshot_id = ctx.snapshot_id or new_occurrence_id("snapshot")
         return decision
 
+    def _materialize_inherited(self, fastq_root, inherited_rows):
+        """Copy qualified inherited FASTQs into the new physical delivery.
+
+        The source tree is never modified.  A target that already holds the
+        exact qualified bytes is kept; anything else is copied again from the
+        accepted source.  A vanished or unreadable source is a technical
+        failure, never a silently omitted unit.
+        """
+        for row in inherited_rows:
+            if row.get("state") != "DELIVERED":
+                raise TechnicalFailure(["INHERITED_ARTIFACT_REQUALIFICATION_FAILED"], file_rows=inherited_rows)
+            target = pathlib.Path(fastq_root) / row["basename"]
+            try:
+                if target.is_file() and file_hash(target) == row.get("sha256"):
+                    continue
+            except OSError:
+                pass
+            try:
+                self.copier(pathlib.Path(row["path"]), target)
+            except OSError as error:
+                raise TechnicalFailure(["INHERITED_ARTIFACT_COPY_FAILED"]) from error
+
+    def _recover_inherited_artifacts(self, ctx, root, expected_rows, delta_srrs):
+        """Requalify inherited artifacts from the accepted source snapshot.
+
+        Recovery consumes only recorded facts and never reruns discovery,
+        selection or expected-artifact freezing.  The resumed occurrence itself
+        is not a prior snapshot, so it is excluded from prior-head selection;
+        an ambiguous or absent accepted source fails closed.
+        """
+        candidates = [item for item in discover_prior_candidates(root, ctx.gse)
+                      if pathlib.Path(item.get("path", "")).resolve() != pathlib.Path(ctx.candidate).resolve()]
+        prior, prior_reason = select_prior_head(candidates, ctx.gse)
+        if prior_reason or not prior:
+            raise TechnicalFailure([prior_reason or "PRIOR_SNAPSHOT_AMBIGUOUS"])
+        ctx.lifecycle_prior = prior
+        return requalify_inherited_artifacts(expected_rows, prior, ctx.gse, delta_srrs)
+
     def _copy_identity_evidence(self, ctx):
         for name in ("00_source", "01_metadata", "02_fastq", "07_reports", "08_logs", "09_manifest"):
             (ctx.candidate / name).mkdir(parents=True, exist_ok=True)
@@ -1151,8 +1242,15 @@ class DeliveryController:
             for component,expected,observed in (("profile","host","host"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("physical_execution_input_sha256",ctx.physical_execution_input_hash,ctx.physical_execution_input_hash),("physical_execution_mode",ctx.physical_execution_mode,ctx.physical_execution_mode),("physical_execution_input_file",ctx.execution_input_path.name,ctx.execution_input_path.name),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
             runtime_estimate_bytes=tree_file_bytes(ctx.metadata)
-            required_free_bytes=3*expected_bytes+runtime_estimate_bytes
-            for component,value in (("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("preflight_runtime_footprint_bytes",runtime_estimate_bytes),("preflight_free_bytes",free),("required_free_bytes",required_free_bytes)):
+            # An additive delivery must also materialize every inherited FASTQ
+            # into the new candidate, so its frozen bytes are added to the
+            # admission requirement.  Without this term a delta download could
+            # be admitted while construction of the complete self-contained
+            # delivery cannot fit.
+            inherited_copy_bytes=(sum(expected_bytes_value(row.get("expected_bytes")) for row in ctx.expected_rows
+                                      if row.get("srr_accession", "") not in set(ctx.delta_srrs)) if ctx.delta_srrs else 0)
+            required_free_bytes=3*expected_bytes+runtime_estimate_bytes+inherited_copy_bytes
+            for component,value in (("expected_fastq_count",len(facts)),("expected_fastq_bytes",expected_bytes),("inherited_copy_bytes",inherited_copy_bytes),("preflight_runtime_footprint_bytes",runtime_estimate_bytes),("preflight_free_bytes",free),("required_free_bytes",required_free_bytes)):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":str(value),"observed":str(value),"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":str(value)})
             if free<required_free_bytes: raise TechnicalFailure(["DISK_GATE_FAILED"])
             write_workflow_checkpoint(ctx, "ACQUISITION_PREFLIGHT_PASSED", top=STOPPED)
@@ -1264,12 +1362,24 @@ class DeliveryController:
             complete_srrs = sorted(source_delivered)
             ctx.publication_srrs = complete_srrs
             publish_facts = [row for row in full_facts if row.get("srr") in complete_srrs]
+            if ctx.delta_srrs:
+                # Inherited objects were not submitted to fetchngs and have no
+                # full-run file facts; their frozen expectations are reconciled
+                # against the physical copies in the new delivery.
+                publish_facts += reconciliation_facts([row for row in ctx.expected_rows
+                                                       if row.get("srr_accession", "") in complete_srrs
+                                                       and row.get("srr_accession", "") not in set(execution_srrs)])
+                self._materialize_inherited(fastq, ctx.inherited_rows)
             for row in source_rows:
-                if row.get("artifact_origin", "CURRENT_ACQUISITION") == "CURRENT_ACQUISITION" and row.get("object_role") == "EXPECTED_OBJECT" and row.get("state") == "DELIVERED" and row.get("srr") in complete_srrs:
+                if row.get("artifact_origin") == "INHERITED_SNAPSHOT": continue
+                if row.get("object_role") == "EXPECTED_OBJECT" and row.get("state") == "DELIVERED" and row.get("srr") in complete_srrs:
                     self.copier(pathlib.Path(row["path"]),fastq/row["basename"])
-            candidate_current_rows,candidate_delivered,candidate_state=reconcile_files(ctx.delta_srrs or complete_srrs,publish_facts,fastq)
-            candidate_rows = (ctx.inherited_rows + candidate_current_rows) if ctx.delta_srrs else candidate_current_rows
-            if candidate_state!=SUCCESS or (ctx.delta_srrs and sorted(set(candidate_delivered) | {row.get("srr") for row in ctx.inherited_rows if row.get("state") == "DELIVERED"})!=complete_srrs) or (not ctx.delta_srrs and candidate_delivered!=complete_srrs): self._delivery_failure(candidate_rows)
+            candidate_current_rows,candidate_delivered,candidate_state=reconcile_files(complete_srrs,publish_facts,fastq)
+            candidate_rows = inherit_target_origin(candidate_current_rows, ctx.inherited_rows) if ctx.delta_srrs else candidate_current_rows
+            if candidate_state!=SUCCESS or candidate_delivered!=complete_srrs: self._delivery_failure(candidate_rows)
+            # The published records describe the actual objects in this
+            # delivery, not the acquisition work root they were copied from.
+            ctx.audit_file_rows = candidate_rows
             ctx.stages["reconciliation_state"]=SUCCESS
             self._prepare_snapshot_identity(ctx, candidate_rows)
             previous_work = self._promote_work_root(ctx)
@@ -1292,14 +1402,15 @@ class DeliveryController:
                 persist_status(ctx,FAILURE,[reason],file_rows=candidate_rows); raise TechnicalFailure([reason],file_rows=candidate_rows) from error
             try:
                 self.boundary(ctx.formal)
-                formal_current_rows,formal_delivered,formal_state=reconcile_files(ctx.delta_srrs or complete_srrs,publish_facts,ctx.formal/"02_fastq")
-                formal_rows = (ctx.inherited_rows + formal_current_rows) if ctx.delta_srrs else formal_current_rows
-                if formal_state!=SUCCESS or (ctx.delta_srrs and sorted(set(formal_delivered) | {row.get("srr") for row in ctx.inherited_rows if row.get("state") == "DELIVERED"})!=complete_srrs) or (not ctx.delta_srrs and formal_delivered!=complete_srrs): raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
+                formal_current_rows,formal_delivered,formal_state=reconcile_files(complete_srrs,publish_facts,ctx.formal/"02_fastq")
+                formal_rows = inherit_target_origin(formal_current_rows, ctx.inherited_rows) if ctx.delta_srrs else formal_current_rows
+                if formal_state!=SUCCESS or formal_delivered!=complete_srrs: raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"])
                 verify_execution_evidence(ctx.formal, ctx.physical_execution_mode, ctx.physical_execution_input_hash)
                 ctx.candidate=ctx.formal; ctx.stages["publication_state"]=SUCCESS
                 if identity_relative is not None:
                     ctx.identity = ctx.formal / identity_relative
                 ctx.checkpoint_stage = "ACCEPTED_FORMAL_CLOSE"
+                ctx.audit_file_rows = formal_rows
                 persist_status(ctx,SUCCESS,[],file_rows=formal_rows)
                 self._inventory(ctx,formal_rows)
             except Exception as error:
@@ -1389,6 +1500,8 @@ class DeliveryController:
                     raise TechnicalFailure(["RECOVERY_CANONICAL_SCOPE_DRIFT"])
             execution_inputs = record["execution_inputs"]
             physical_input = execution_inputs["physical_input"]
+            execution_srrs = ([item for item in physical_input.read_text(encoding="ascii").splitlines() if item]
+                              if execution_inputs["mode"] == "ADDITIVE_DELTA" else approved_srrs)
             selected_gsms = canonical_scope.get("selected_gsms", [])
             ctx = Context(row["gse_accession"], candidate / "01_metadata", candidate, paths["work"], paths["formal"], pathlib.Path(project_root).resolve(), pathlib.Path(tool_root or os.environ.get("SOP_GEO_002_TOOL_ROOT", ".")).resolve(), manifests, True)
             ctx.resume_mode = True; ctx.start = row.get("start_utc", "") or utc(); ctx.formal_root = root
@@ -1431,14 +1544,16 @@ class DeliveryController:
                 runner = self.workflow_runner or FetchngsRuntimeRunner(ctx.tool_root)
                 ctx.stages.update({"preflight_state": SUCCESS, "authorization_state": SUCCESS})
                 expected_bytes = expected_bytes_total(facts)
-                if shutil.disk_usage(paths["work"]).free < 3 * expected_bytes:
+                inherited_copy_bytes = (sum(expected_bytes_value(item.get("expected_bytes")) for item in expected_rows
+                                             if item.get("srr_accession", "") not in set(execution_srrs))
+                                        if execution_inputs["mode"] == "ADDITIVE_DELTA" else 0)
+                if shutil.disk_usage(paths["work"]).free < 3 * expected_bytes + inherited_copy_bytes:
                     raise TechnicalFailure(["DISK_GATE_FAILED"])
                 if ctx.runtime_root is None: raise TechnicalFailure(["RECOVERY_RUNTIME_ROOT_INVALID"])
                 ctx.runtime_root.mkdir(parents=True, exist_ok=True)
                 ctx.observations = runner.probe(ctx.runtime_root) if hasattr(runner, "probe") else []
                 if hasattr(runner, "resume_mode"): runner.resume_mode = True
                 emit_stage("FASTQ acquisition...")
-                execution_srrs = [item for item in (physical_input.read_text(encoding="ascii").splitlines()) if item]
                 progress_expected = _expected_progress_files(facts, execution_srrs)
                 for attempt in range(max_attempt + 1, 4):
                     attempt_root = paths["work"] if attempt == 1 else paths["work"] / f"attempt-{attempt}"
@@ -1468,6 +1583,20 @@ class DeliveryController:
                     write_workflow_checkpoint(ctx, "ACQUISITION_ATTEMPT_FAILED", top=FAILURE, reasons=[retry_reason])
                     if not retryable or attempt == 3: raise TechnicalFailure(["FETCHNGS_EXIT_NONZERO"])
                 complete_srrs = complete_delivered_srrs(approved_srrs, ctx.audit_file_rows)
+            if execution_inputs["mode"] == "ADDITIVE_DELTA":
+                # Recovery must not bypass inherited materialization or the
+                # target-side re-verification.  Requalifying the accepted source
+                # records what recovery may copy into the new delivery; the
+                # published provenance and completeness still come from the
+                # physical target bytes reconciled below.
+                try:
+                    ctx.inherited_rows = self._recover_inherited_artifacts(ctx, root, expected_rows, execution_srrs)
+                except LifecycleError as error:
+                    raise TechnicalFailure([str(error)]) from error
+                self._materialize_inherited(candidate / "02_fastq", ctx.inherited_rows)
+                ctx.audit_file_rows, delivered, state = reconcile_files(approved_srrs, facts, candidate / "02_fastq")
+                ctx.audit_file_rows = inherit_target_origin(ctx.audit_file_rows, ctx.inherited_rows)
+                complete_srrs = complete_delivered_srrs(approved_srrs, ctx.audit_file_rows)
             if complete_srrs != approved_srrs:
                 raise TechnicalFailure(["RECOVERY_OUTPUT_INCOMPLETE"], file_rows=ctx.audit_file_rows)
             ctx.publication_srrs = sorted(complete_srrs); ctx.stages.update({"download_state": SUCCESS, "reconciliation_state": SUCCESS})
@@ -1484,6 +1613,8 @@ class DeliveryController:
             self.renamer(candidate, paths["formal"])
             self.boundary(paths["formal"])
             formal_rows, formal_delivered, formal_state = reconcile_files(approved_srrs, facts, paths["formal"] / "02_fastq")
+            if execution_inputs["mode"] == "ADDITIVE_DELTA":
+                formal_rows = inherit_target_origin(formal_rows, ctx.inherited_rows)
             if formal_state != SUCCESS or formal_delivered != approved_srrs:
                 raise TechnicalFailure(["POST_PUBLICATION_VERIFICATION_FAILED"], file_rows=formal_rows)
             ctx.candidate = paths["formal"]; ctx.identity = paths["formal"] / "01_metadata"; ctx.metadata = paths["formal"] / "09_manifest"
