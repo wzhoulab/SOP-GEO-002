@@ -1,4 +1,4 @@
-# Dynamic R package compatibility for SOP-GEO-002 v1.2.
+# Dynamic R package compatibility for the active SOP-GEO-002 release.
 # The active R installation and its library paths are host-owned.
 
 sop_geo_002_declared_packages <- function(project_root = getwd()) {

@@ -11,9 +11,9 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(ROOT / "lifecycle"))
 
-import product_lifecycle as lifecycle
+import lifecycle
 
 
 DOCUMENTED_INSTALL = './lifecycle.py --bundle-root "$PWD" --install'
@@ -76,9 +76,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r3-import-") as temporary:
         probe = (
             "import pathlib, runpy, sys\n"
             "script = sys.argv[1]\n"
-            "sys.argv = [script, '--bundle-root', str(pathlib.Path(script).parent), '--install']\n"
-            "try: runpy.run_path(script, run_name='__main__')\n"
-            "except SystemExit as exit: assert exit.code == 0\n"
+            "runpy.run_path(script, run_name='__test__')\n"
             "module = pathlib.Path(sys.modules['runtime_preflight'].__file__).resolve()\n"
             "print('MODULE_ORIGIN=' + str(module))\n"
             "print('SYSPATH_ZERO=' + str(pathlib.Path(sys.path[0]).resolve()))\n"
@@ -96,7 +94,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r3-import-") as temporary:
             stderr=subprocess.STDOUT,
             check=False,
         )
-        expected = (bundle / "release/1.2.0/python/runtime_preflight.py").resolve()
+        expected = (bundle / "release/1.5.0/python/runtime_preflight.py").resolve()
         assert result.returncode == 0, result.stdout
         assert f"MODULE_ORIGIN={expected}" in result.stdout
         assert f"SYSPATH_ZERO={expected.parent}" in result.stdout
@@ -113,7 +111,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r3-import-") as temporary:
         tmp = root / "missing-tmp"
         home.mkdir()
         tmp.mkdir()
-        expected = bundle / "release/1.2.0/python/runtime_preflight.py"
+        expected = bundle / "release/1.5.0/python/runtime_preflight.py"
         expected.unlink()
         result = run_documented(bundle, home, tmp)
         assert result.returncode != 0
@@ -130,8 +128,8 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r3-import-") as temporary:
         tmp = root / "layout-tmp"
         home.mkdir()
         tmp.mkdir()
-        release = bundle / "release/1.2.0"
-        release.rename(bundle / "release/1.2.0-hidden")
+        release = bundle / "release/1.5.0"
+        release.rename(bundle / "release/1.5.0-hidden")
         result = run_documented(bundle, home, tmp)
         assert result.returncode != 0
         assert "BUNDLE_LAYOUT_INVALID" in result.stdout

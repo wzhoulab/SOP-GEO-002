@@ -1,5 +1,18 @@
 # Installation and runtime
 
+**Current source note (v1.5.0 Stage D candidate):** The following v1.2.0
+asset and qualification instructions describe the existing Formal product.
+The current source builds a v1.5.0 candidate with one lifecycle source at
+`lifecycle/lifecycle.py`, installed through the extracted bundle command.
+Candidate commands and status are in the root README; Stage D evidence is in
+`validation/stage_d/`. No v1.5.0 Formal asset or platform qualification is
+asserted here.
+The Stage D candidate supplies a one-time extracted-bundle `--upgrade --from`
+route from Home for an isolated intact v1.2.0 installation: the old installed
+lifecycle requires its historical uninstall shell and cannot consume the
+new shell-free bundle. The candidate lifecycle validates and removes that
+old manifest-owned shell in its upgrade transaction.
+
 SOP-GEO-002 v1.2.0 is formally released as one platform-independent archive
 and matching sidecar:
 
@@ -100,8 +113,10 @@ release:
 SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
 ```
 
-The `--from` path must be absolute. Without `--from`, upgrade searches the
-current directory according to the existing lifecycle contract. Upgrade and
+For the v1.2.0 Formal command, the `--from` path must be absolute. The v1.5.0
+candidate also accepts a path relative to Home. Without `--from`, upgrade
+searches the current directory according to the installed lifecycle contract.
+Upgrade and
 uninstall remain manifest-controlled operations: they do not remove formal
 results under `~/Lab_Project`, shared R libraries, host runtimes, or host
 caches.
@@ -174,24 +189,24 @@ not activate a candidate or change the installed release. Its terminal summary
 and the `maintenance_report.tsv` under the printed report root record the actual
 component results, including failures or unavailable checks.
 
-## Isolated Stage A source verification
+## Isolated candidate source diagnosis
 
 The existing R engine source route honors `SOP_GEO_002_ROOT` for modules. It now
 also honors the existing Python `SOP_GEO_002_FORMAL_ROOT` output setting, so the
 R invocation and downstream delivery consumers use the same absolute output
-root. A relative path or existing file is rejected. Verification runs from the
-real canonical home directory with an isolated output root; it does not change
-HOME, install a development release, or modify the active Formal manifest.
-The installed `bin/SOP-GEO-002` continues to use its manifest-selected release.
+root. A relative path or existing file is rejected. Source diagnosis from an
+isolated output root does not prove the installed payload. Stage D uses a
+task-owned candidate Home, bundle and output root for installed-entry evidence
+while preserving the active Formal installation.
 
 ```bash
 cd ~
 SOP_GEO_002_ROOT=/absolute/path/to/SOP-GEO-002 \
 SOP_GEO_002_FORMAL_ROOT=/absolute/path/to/isolated-validation-output \
-Rscript /absolute/path/to/SOP-GEO-002/SOP_GEO_002_v1.2.0.R GSE268256
+Rscript /absolute/path/to/SOP-GEO-002/SOP_GEO_002_v1.5.0.R GSE268256
 ```
 
-The historical engine filename identifies its baseline, not a released v1.5.0
-product. Source verification still follows the ordinary discovery, identity,
+The engine filename identifies this candidate source, not a Formal release.
+Source diagnosis still follows the ordinary discovery, identity,
 selection, acquisition authorization and integrity path. Component or cancelled
 runs do not establish complete acquisition.

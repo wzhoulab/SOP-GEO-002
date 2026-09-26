@@ -241,6 +241,29 @@ for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
             sources[0][2]['extract_protocol_ch1'].append(phrase)
             self.assertEqual(assess_current_library('GSM6738012', sources)[0]['eligibility_state'], 'ELIGIBLE')
 
+    def test_genomic_dna_cleanup_does_not_turn_rna_library_into_dna_assay(self):
+        rna = {'title': ['Bulk RNA-seq'], 'source_name_ch1': ['cultured cells'],
+               'library_strategy': ['RNA-Seq'], 'library_source': ['TRANSCRIPTOMIC'],
+               'instrument_model': ['Illumina NovaSeq X Plus'],
+               'extract_protocol_ch1': [
+                   'Total RNA was extracted from cell pellets. RNA was extracted with the RNeasy '
+                   'mini purification kit and TURBO DNase was added to remove genomic DNA '
+                   'contamination Libraries were prepped using the TruSeq Stranded mRNA kit and sequenced.']}
+        assessment, classification = assess_current_library('SRX_RNA_DIAGNOSTIC',
+            [('NCBI_SRA', 'retained SRA protocol diagnostic', rna)])
+        self.assertEqual(assessment['eligibility_state'], 'ELIGIBLE')
+        self.assertEqual(classification['task']['state'], 'target_transcriptome')
+        dna = {'title': ['Whole-genome sequencing'], 'source_name_ch1': ['cultured cells'],
+               'library_strategy': ['WGS'], 'library_source': ['GENOMIC'],
+               'molecule_ch1': ['genomic DNA'], 'instrument_model': ['Illumina NovaSeq'],
+               'extract_protocol_ch1': [
+                   'Genomic DNA was extracted, fragmented, and adapter-ligated libraries '
+                   'were prepared for genome sequencing.']}
+        assessment, classification = assess_current_library('SRX_DNA_DIAGNOSTIC',
+            [('NCBI_SRA', 'genomic DNA library diagnostic', dna)])
+        self.assertEqual(assessment['eligibility_state'], 'NOT_ELIGIBLE')
+        self.assertEqual(classification['task']['category'], 'genomic_dna')
+
     def test_precise_cell_facts_correct_a_determinate_preliminary_result(self):
         gsm='GSM8288773'
         fact=parse_ena_experiment_xml((ROOT/'tests/fixtures/stage_a/SRX24646573.ena.experiment.xml').read_bytes(),'SRX24646573')[0]
@@ -269,6 +292,13 @@ for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
         self.assertEqual(assessment['eligibility_state'], 'REVIEW_REQUIRED')
         assessment, classification = evaluate('For scRNA-seq, libraries were sequenced on MinION. '
                                              'For bulk RNA-seq, libraries were sequenced on NovaSeq.')
+        self.assertEqual(classification['technology']['state'], 'short')
+        self.assertEqual(assessment['eligibility_state'], 'ELIGIBLE')
+        # An SRA protocol can concatenate short-read and Iso-Seq methods. The
+        # Illumina sequencing statement does not assert PacBio for this SRX.
+        assessment, classification = evaluate(
+            'Sequencing was performed on an Illumina HiSeq 2500 using paired-end cDNA '
+            'RNA isolated for full-length SMRT Iso-Seq sequencing.')
         self.assertEqual(classification['technology']['state'], 'short')
         self.assertEqual(assessment['eligibility_state'], 'ELIGIBLE')
 

@@ -101,19 +101,31 @@ def _projection_copy(source: pathlib.Path, target: pathlib.Path) -> list[pathlib
 
 def _candidate_checks(root: pathlib.Path, source: pathlib.Path, candidate: pathlib.Path, tag: str, commit: str) -> str:
     license_path = source / "LICENSE"
-    if not license_path.is_file() or not license_path.read_text(encoding="utf-8").startswith("MIT License"):
-        raise RuntimeError("CANDIDATE_LICENSE_INVALID")
+    license_ok = license_path.is_file() and license_path.read_text(encoding="utf-8").startswith("MIT License")
     _projection_copy(source, candidate)
-    workflow = (candidate / "workflows/sra/main.nf").read_text(encoding="utf-8")
+    workflow_path = candidate / "workflows/sra/main.nf"
+    workflow = workflow_path.read_text(encoding="utf-8") if workflow_path.is_file() else ""
     override = (root / "config/nextflow_override.config").read_text(encoding="utf-8")
-    if "params.download_method = 'ftp'" not in override or "sra_fastq_ftp" not in workflow or "params.download_method == 'sratools'" not in workflow or "params.download_method == 'aspera'" not in workflow:
-        raise RuntimeError("CANDIDATE_ROUTE_QUALIFICATION_FAILED")
+    route_ok = ("params.download_method = 'ftp'" in override and
+                "sra_fastq_ftp" in workflow and
+                "params.download_method == 'sratools'" in workflow and
+                "params.download_method == 'aspera'" in workflow)
     current = root / "vendor/fetchngs-1.12.0"
     current_paths = sorted(path.relative_to(current).as_posix() for path in current.rglob("*") if path.is_file())
     candidate_paths = sorted(path.relative_to(candidate).as_posix() for path in candidate.rglob("*") if path.is_file())
     comparison = candidate / "candidate_projection_comparison.tsv"
-    _write(comparison, [{"layer": "projection_files", "status": "PASS" if current_paths == candidate_paths else "CHANGED", "detail": f"current={len(current_paths)} candidate={len(candidate_paths)}"}, {"layer": "candidate_identity", "status": "PASS", "detail": f"release={tag}; commit={commit}"}])
-    return "PASS" if current_paths == candidate_paths else "CHANGED"
+    rows = [
+        {"layer": "candidate_identity", "status": "PASS", "detail": f"release={tag}; commit={commit}"},
+        {"layer": "candidate_license", "status": "PASS" if license_ok else "CHANGED",
+         "detail": "MIT License text present" if license_ok else "license missing or changed"},
+        {"layer": "candidate_ftp_route", "status": "PASS" if route_ok else "CHANGED",
+         "detail": "expected workflows/sra/main.nf route present" if route_ok else
+                   "expected workflows/sra/main.nf route absent or changed"},
+        {"layer": "projection_files", "status": "PASS" if current_paths == candidate_paths else "CHANGED",
+         "detail": f"current={len(current_paths)} candidate={len(candidate_paths)}"},
+    ]
+    _write(comparison, rows)
+    return "PASS" if all(row["status"] == "PASS" for row in rows) else "CHANGED"
 
 
 def run(root: pathlib.Path, report_root: pathlib.Path) -> int:
@@ -156,7 +168,9 @@ def run(root: pathlib.Path, report_root: pathlib.Path) -> int:
             comparison = _candidate_checks(root, source, projection, tag, commit)
             rows.extend([
                 {"layer": "upstream_candidate_check", "status": "PASS", "detail": f"stable release={tag}; commit={commit}; source_sha256={sha256_file(archive)}"},
-                {"layer": "candidate_qualification", "status": "PASS" if comparison == "PASS" else "CHANGED", "detail": "isolated projection, license, route, module/process and parameter comparison completed"},
+                {"layer": "candidate_qualification", "status": comparison,
+                 "detail": "isolated candidate matches inspected route and projection" if comparison == "PASS"
+                           else "candidate differs from inspected route or projection; review comparison before adoption"},
             ])
     except (OSError, RuntimeError, urllib.error.URLError, TimeoutError, ValueError) as error:
         rows.extend([

@@ -1,8 +1,0 @@
-component	authority	responsibility
-Nextflow	product_dependencies.tsv	Host capability for local fetchngs execution
-nf-core/fetchngs	fetchngs_provenance.tsv	Bundled projection for metadata resolution and FASTQ download
-Java	product_dependencies.tsv	Host capability required by Nextflow
-GNU-wget	product_dependencies.tsv	Host capability used by the approved FTP process
-Python	product_dependencies.tsv	Host epoch-millisecond capability plus delivery gates, reconciliation, hashing, and manifests
-R	product_dependencies.tsv	Host capability for GEO discovery and controller handoff
-Runtime-preflight	python/runtime_preflight.py	Capability probes, controlled environment, and route boundary

@@ -1,0 +1,26 @@
+{
+  "approved_srr": [
+    "SRR19346937"
+  ],
+  "artifact_inventory": "EXACT_MATCH",
+  "candidate_archive_sha256": "59c195d2fd73cb11aa9c296cbabbbc5648babc40dbffdbb2d2dad0932356728e",
+  "declared_and_local_md5": "f0cb184fb84811f5f71fd699cd15bd03",
+  "delivered_bytes": 244466086,
+  "delivered_file_count": 1,
+  "delivery_completeness": "COMPLETE",
+  "expected_file_count": 1,
+  "file_sha256": "4d1b4fdf0fd81524932b06b882c4b0e632476390d6e782d14ffcda1d99634165",
+  "gse": "GSE203518",
+  "gzip_integrity": "PASS",
+  "handoff_columns": 11,
+  "handoff_rows": 1,
+  "installed_release_identity": "511fa9b6de7ff409ad8e26763cffe1bb788894743eb521f50f7d35c344359c24",
+  "moved_copy": "../GEO002_StageD_Raw/integrated/moved_GSE203518",
+  "moved_handoff_fastq_links_checked": 1,
+  "moved_readme_local_links_checked": 4,
+  "original_delivery": "task-owned integration Home/Lab_Project/Public_GEO_RNAseq_FASTQ/GSE203518",
+  "selected_gsm": [
+    "GSM6175517"
+  ],
+  "terminal_and_run_summary": "SUCCESS"
+}

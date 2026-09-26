@@ -945,6 +945,10 @@ SHORT_TECH += [r'\b(?:Solexa|Genome Analyzer|AB SOLiD|ABI SOLiD|Ion Torrent|Ion 
 ONT_TECH = [r"\boxford nanopore\b", r"\bnanopore\b", r"\bminion\b", r"\bgridion\b", r"\bpromethion\b", r"\bflongle\b"]
 ONT_TECH += [r'\bSQK-(?:RNA|PCS|PCB|DCS)\d+\b']
 PACBIO_TECH = [r"\bpacbio\b", r"\bpacific biosciences\b", r"\bsequel(?: ii| 2)?\b", r"\brevio\b", r"\bsmrt(?:bell)?\b", r"\biso[- ]?seq\b"]
+# DNase removal of genomic DNA contamination is RNA-library cleanup, not DNA input.
+GENOMIC_DNA_LIBRARY_INPUT = (r'\bgenomic DNA\b(?![^.;]{0,55}\b(?:contaminat\w*|remov\w*|'
+                             r'deplet\w*|eliminat\w*|digested|DNase)\b).{0,130}'
+                             r'\b(?:fragment\w*|librar\w*|adapter\w*|captur\w*|enrich\w*)\b')
 
 
 def classify_observation(object_id: str, fields: dict[str, list[str]]) -> dict:
@@ -1004,7 +1008,7 @@ def classify_observation(object_id: str, fields: dict[str, list[str]]) -> dict:
     if tissue_homogenized and rna_cleanup:extraction+=tissue_homogenized+rna_cleanup
     extraction = [r for r in extraction if not re.search(
         r'\bRNA from (?:each|every|the|this) (?:reaction|lysate)\b.{0,55}\bpurif', r[2], re.I)]
-    genomic_preparation=clauses_with_positive_context(extraction_rows,[r'\bgenomic DNA\b.{0,160}\b(?:fragment\w*|librar\w*|adaptors?|adapters?|capture|enrich\w*)\b'])
+    genomic_preparation=clauses_with_positive_context(extraction_rows,[GENOMIC_DNA_LIBRARY_INPUT])
     genomic_library=bool(genomic_preparation) or any(low(v)=='genomic' for _,_,v in field_values(fields,'library_source')) and any('genomic dna' in low(v) for _,_,v in field_values(fields,'molecule_ch1'))
     dna_extraction=clauses_with_positive_context(extraction_rows,[r'\bDNA\b.{0,100}\b(?:extracted|isolated|purified)\b',r'\b(?:extracted|isolated|purified)\b.{0,40}\bDNA\b']) if genomic_library else []
     if genomic_library:
@@ -1413,7 +1417,7 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     feature_definition=clauses_with_positive_context(field_values(fields,'series_overall_design'),[r'\bfeature barcode libraries\b'])
     if feature_abbreviation and feature_definition:feature_identity+=feature_abbreviation+feature_definition
     feature_identity+=clauses_with_positive_context(preparation_rows,[r'\bCell surface protein feature libraries were prepared\b'])
-    genomic_preparation=clauses_with_positive_context(preparation_rows,[r'\bGenome[- ]wide mapping of R[- ]loops\b.{0,100}\bCUT[&-]Tag\b',r'\bgenomic DNA\b.{0,130}\b(?:fragment\w*|librar\w*|adapter\w*|captur\w*|enrich\w*)\b'])
+    genomic_preparation=clauses_with_positive_context(preparation_rows,[r'\bGenome[- ]wide mapping of R[- ]loops\b.{0,100}\bCUT[&-]Tag\b',GENOMIC_DNA_LIBRARY_INPUT])
     structured_rna = bool(strategy_values & {"rna-seq", "rna_seq"})
     structured_other_only = bool(strategy_values) and not structured_rna and strategy_values <= {"other"}
     explicit_non_rna = bool(strategy_values & NON_RNA_STRATEGIES)
@@ -1551,9 +1555,18 @@ def classify_technology(object_id: str, fields: dict[str, list[str]]) -> dict:
     # Specific current read/instrument statements can contradict a primary
     # field. A reagent/vendor mention cannot; sibling methods were scoped out.
     if any(primary_hits.values()):
-        explicit_reads = clauses_with_positive_context(secondary_rows, [
+        explicit_pattern = re.compile(
             r'\b(?:sequenced|sequencing was performed|reads were generated)\b.{0,80}\b(?:on|using|with)\b.{0,60}\b(?:MinION|GridION|PromethION|Sequel|Revio|NovaSeq|HiSeq|NextSeq|MiSeq)\b',
-        ])
+            re.I)
+        explicit_reads = []
+        for field, occurrence, clause in secondary_rows:
+            for statement in explicit_pattern.finditer(clause):
+                prefix = clause[max(0, statement.start() - 45):statement.start()].lower()
+                if not re.search(r'\b(?:not|no|without|unlike|rather than|compared with|in contrast to)\b', prefix):
+                    # A deposited protocol may concatenate separate methods in
+                    # one clause. Only the named instrument in this statement
+                    # can contradict the experiment's primary instrument fact.
+                    explicit_reads.append((field, occurrence, statement.group(0)))
         if explicit_reads:
             hits = dict(hits)
             for family, patterns in [('short', secondary_short), ('ont', ONT_TECH), ('pacbio', PACBIO_TECH)]:

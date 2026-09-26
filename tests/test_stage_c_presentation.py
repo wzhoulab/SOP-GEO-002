@@ -14,8 +14,9 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(ROOT / "lifecycle"))
 
-import product_lifecycle  # noqa: E402
+import lifecycle as product_lifecycle  # noqa: E402
 from run_summary import render_readme  # noqa: E402
 
 
@@ -63,10 +64,10 @@ def test_readme_no_usable_result():
 def test_maintain_reports_failure_path_readably():
     with tempfile.TemporaryDirectory() as temporary:
         home = pathlib.Path(temporary)
-        release = home / ".local/share/SOP-GEO-002/releases/1.2.0"
+        release = home / ".local/share/SOP-GEO-002/releases/1.5.0"
         release.mkdir(parents=True)
-        (release / "SOP_GEO_002_v1.2.0.R").write_text("# engine\n", encoding="utf-8")
-        (home / "manifest.json").write_text('{"active_release_path": ".local/share/SOP-GEO-002/releases/1.2.0", "version": "1.2.0"}\n', encoding="utf-8")
+        (release / "SOP_GEO_002_v1.5.0.R").write_text("# engine\n", encoding="utf-8")
+        (home / "manifest.json").write_text('{"active_release_path": ".local/share/SOP-GEO-002/releases/1.5.0", "version": "1.5.0"}\n', encoding="utf-8")
         formal_root = home / "formal"
         formal_root.mkdir()
 

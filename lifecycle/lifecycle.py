@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable, transactional lifecycle for SOP-GEO-002 v1.2.
+"""Portable, transactional lifecycle for SOP-GEO-002.
 
 The product bundle owns product code, the controlled fetchngs projection, and
 its records. R, Python, Java, Nextflow, wget, and checksum utilities are host
@@ -29,28 +29,29 @@ import uuid
 from datetime import datetime, timezone
 
 
-VERSION = "1.2.0"
+VERSION = "1.5.0"
 
 
 def _bootstrap_runtime_preflight() -> None:
     """Load the exact product-owned preflight before lifecycle imports it."""
     entry = pathlib.Path(__file__).resolve()
-    # Source-tree tests import product_lifecycle.py through python/. The
-    # archive and installed lifecycle entry is always named lifecycle.py.
-    if entry.name != "lifecycle.py":
-        return
-
-    release = entry.parent / "release" / VERSION
-    installed_release = entry.parent / "releases" / VERSION
-    if release.is_dir():
-        payload_python = release / "python"
-    elif installed_release.is_dir():
-        payload_python = installed_release / "python"
+    # The maintained source resides in lifecycle/; generated bundle and
+    # installed copies reside beside release/ or releases/ respectively.
+    if entry.parent.name == "lifecycle" and (entry.parent.parent / "VERSION").is_file():
+        payload_python = entry.parent.parent / "python"
+        release = installed_release = None
     else:
-        raise RuntimeError(
-            "BUNDLE_LAYOUT_INVALID: expected "
-            + str(entry.parent / "release" / VERSION / "python")
-        )
+        release = entry.parent / "release" / VERSION
+        installed_release = entry.parent / "releases" / VERSION
+        if release.is_dir():
+            payload_python = release / "python"
+        elif installed_release.is_dir():
+            payload_python = installed_release / "python"
+        else:
+            raise RuntimeError(
+                "BUNDLE_LAYOUT_INVALID: expected "
+                + str(entry.parent / "release" / VERSION / "python")
+            )
     if not payload_python.is_dir():
         raise RuntimeError("BUNDLE_LAYOUT_INVALID: expected " + str(payload_python))
 
@@ -299,7 +300,7 @@ def validate_bundle(bundle_root: pathlib.Path) -> dict:
 def _payload_files(source_root: pathlib.Path) -> list[tuple[pathlib.Path, pathlib.PurePosixPath]]:
     version = (source_root / "VERSION").read_text(encoding="utf-8").strip()
     pairs = []
-    for relative in ("VERSION", "README.md", f"SOP_GEO_002_v{version}.R", "scripts/build_release_bundle.sh"):
+    for relative in ("VERSION", "README.md", "CHANGELOG.md", f"SOP_GEO_002_v{version}.R"):
         pairs.append((source_root / relative, pathlib.PurePosixPath(relative)))
     for source in sorted((source_root / "R").glob("*.R")):
         pairs.append((source, source.relative_to(source_root)))
@@ -329,11 +330,9 @@ def _copy_payload(source_root: pathlib.Path, stage: pathlib.Path, version: str) 
         _copy_regular(source, release / relative)
     _copy_regular(source_root / "SOP-GEO-002", stage / "SOP-GEO-002")
     _copy_regular(source_root / "bin" / "SOP-GEO-002", stage / "bin" / "SOP-GEO-002")
-    _copy_regular(source_root / "python" / "product_lifecycle.py", stage / "lifecycle.py")
-    _copy_regular(source_root / "uninstall.sh", stage / "uninstall.sh")
+    _copy_regular(source_root / "lifecycle" / "lifecycle.py", stage / "lifecycle.py")
     os.chmod(stage / "bin" / "SOP-GEO-002", 0o755)
     os.chmod(stage / "lifecycle.py", 0o755)
-    os.chmod(stage / "uninstall.sh", 0o755)
 
 
 def _inventory_lines(members: list[dict]) -> str:
@@ -345,7 +344,7 @@ def _inventory_lines(members: list[dict]) -> str:
 
 
 def build_bundle(source_root: pathlib.Path, output: pathlib.Path, **_ignored) -> pathlib.Path:
-    """Build the one deterministic, platform-independent v1.2 archive."""
+    """Build the deterministic portable candidate archive."""
     source_root = pathlib.Path(source_root).resolve()
     output = pathlib.Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -368,8 +367,6 @@ def build_bundle(source_root: pathlib.Path, output: pathlib.Path, **_ignored) ->
                 disposition, installed = "installed", f".local/bin/{PRODUCT}"
             elif relative == "lifecycle.py":
                 disposition, installed = "installed", f".local/share/{PRODUCT}/lifecycle.py"
-            elif relative == "uninstall.sh":
-                disposition, installed = "installed", f".local/share/{PRODUCT}/uninstall.sh"
             members.append({"bundle_path": relative, "type": _member_type(path), "mode": mode_string(path), "sha256": sha256_file(path), "install_disposition": disposition, "installed_relative_path": installed, "required": True})
         manifest = {"schema_version": RELEASE_SCHEMA, "product": PRODUCT, "version": version, "platform": BUNDLE_PLATFORM, "release_identity": release_identity(members), "members": sorted(members, key=lambda item: item["bundle_path"])}
         (stage / "RELEASE_MANIFEST.json").write_bytes(canonical_json(manifest))
@@ -416,6 +413,14 @@ def _home_path(home: pathlib.Path, relative: str) -> pathlib.Path:
     return candidate
 
 
+def _reject_managed_parent_symlinks(home: pathlib.Path, path: pathlib.Path) -> None:
+    parent = path.parent
+    while parent != home:
+        if parent.is_symlink():
+            raise LifecycleError("INSTALL_PARENT_SYMLINK", str(parent))
+        parent = parent.parent
+
+
 def _manifest_path(home: pathlib.Path) -> pathlib.Path:
     return home / ".local" / "share" / PRODUCT / "INSTALL_MANIFEST.json"
 
@@ -443,29 +448,60 @@ def _installed_file_record(path: pathlib.Path, home: pathlib.Path) -> dict:
 
 def _install_manifest(home: pathlib.Path, release_root: pathlib.Path, release_identity_value: str, members: list[dict], release_version: str) -> dict:
     files = [_installed_file_record(path, home) for path in _tree_files(release_root) if path.is_file() and not path.is_symlink()]
-    for relative in (f".local/bin/{PRODUCT}", f".local/share/{PRODUCT}/uninstall.sh", f".local/share/{PRODUCT}/lifecycle.py"):
+    for relative in (f".local/bin/{PRODUCT}", f".local/share/{PRODUCT}/lifecycle.py"):
         files.append(_installed_file_record(_home_path(home, relative), home))
-    return {"schema_version": INSTALL_SCHEMA, "product": PRODUCT, "version": release_version, "platform": BUNDLE_PLATFORM, "release_identity": release_identity_value, "active_release": release_version, "active_release_path": release_root.relative_to(home).as_posix(), "launcher_path": f".local/bin/{PRODUCT}", "uninstaller_path": f".local/share/{PRODUCT}/uninstall.sh", "created_utc": utc_now(), "files": sorted(files, key=lambda item: item["path"]), "bundle_members": sorted(member["bundle_path"] for member in members)}
+    return {"schema_version": INSTALL_SCHEMA, "product": PRODUCT, "version": release_version, "platform": BUNDLE_PLATFORM, "release_identity": release_identity_value, "active_release": release_version, "active_release_path": release_root.relative_to(home).as_posix(), "launcher_path": f".local/bin/{PRODUCT}", "created_utc": utc_now(), "files": sorted(files, key=lambda item: item["path"]), "bundle_members": sorted(member["bundle_path"] for member in members)}
 
 
-def _validate_installed_manifest(home: pathlib.Path, manifest: dict, allow_legacy: bool = False) -> None:
+def _validate_installed_manifest(home: pathlib.Path, manifest: dict, allow_legacy: bool = False, allow_missing_payload: bool = False) -> None:
     schema = manifest.get("schema_version")
     if manifest.get("product") != PRODUCT or (schema != INSTALL_SCHEMA and not (allow_legacy and schema == LEGACY_INSTALL_SCHEMA)):
         raise LifecycleError("INSTALL_MANIFEST_INVALID")
     version = str(manifest.get("version", ""))
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise LifecycleError("INSTALL_MANIFEST_INVALID")
+    controls = {manifest.get("launcher_path", f".local/bin/{PRODUCT}"),
+                f".local/share/{PRODUCT}/lifecycle.py",
+                manifest.get("uninstaller_path", ""),
+                f"{manifest.get('active_release_path', '')}/RELEASE_MANIFEST.json"}
     for record in manifest.get("files", []):
         relative = record.get("path", "")
         path = _home_path(home, relative)
+        _reject_managed_parent_symlinks(home, path)
         if record.get("type") == "symlink":
             valid = path.is_symlink() and os.readlink(path) == record.get("target")
         else:
             valid = path.is_file() and not path.is_symlink() and mode_string(path) == record.get("mode") and sha256_file(path) == record.get("sha256")
+        if not valid and allow_missing_payload and relative not in controls and not path.exists() and not path.is_symlink():
+            continue
         if not valid:
             raise LifecycleError("MANAGED_FILE_CHANGED", relative)
     if schema == INSTALL_SCHEMA and (manifest.get("platform") != BUNDLE_PLATFORM or not manifest.get("active_release_path")):
         raise LifecycleError("INSTALL_MANIFEST_INVALID")
+    if schema == INSTALL_SCHEMA:
+        release_record = _home_path(home, manifest["active_release_path"] + "/RELEASE_MANIFEST.json")
+        try:
+            release_manifest = json.loads(release_record.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise LifecycleError("RELEASE_OWNERSHIP_RECORD_INVALID") from error
+        members = release_manifest.get("members", [])
+        try:
+            computed_identity = release_identity(members)
+            expected_paths = {item["installed_relative_path"] for item in members
+                              if item.get("install_disposition") == "installed"}
+        except (KeyError, TypeError, ValueError) as error:
+            raise LifecycleError("RELEASE_OWNERSHIP_RECORD_INVALID") from error
+        if (release_manifest.get("product") != PRODUCT or
+                release_manifest.get("version") != manifest["version"] or
+                release_manifest.get("release_identity") != manifest.get("release_identity") or
+                computed_identity != manifest.get("release_identity")):
+            raise LifecycleError("RELEASE_INSTALL_IDENTITY_MISMATCH")
+        expected_paths.add(manifest["active_release_path"] + "/RELEASE_MANIFEST.json")
+        recorded_paths = {item.get("path") for item in manifest.get("files", [])}
+        if expected_paths != recorded_paths or len(manifest.get("files", [])) != len(recorded_paths):
+            raise LifecycleError("INSTALL_OWNERSHIP_SET_MISMATCH")
+    if allow_missing_payload and not controls.issubset({row.get("path") for row in manifest.get("files", [])} | {""}):
+        raise LifecycleError("INSTALL_CONTROLS_MISSING")
 
 
 def _reject_foreign_installed_files(home: pathlib.Path, manifest: dict) -> None:
@@ -473,6 +509,15 @@ def _reject_foreign_installed_files(home: pathlib.Path, manifest: dict) -> None:
     product_root = home / ".local" / "share" / PRODUCT
     manifest_path = product_root / "INSTALL_MANIFEST.json"
     if product_root.exists():
+        managed_dirs = {product_root, product_root / "releases", product_root / "transactions"}
+        for relative in owned:
+            path = _home_path(home, relative)
+            if path.is_relative_to(product_root):
+                managed_dirs.update(parent for parent in path.parents
+                                    if parent == product_root or product_root in parent.parents)
+        for path in product_root.rglob("*"):
+            if path.is_dir() and not path.is_symlink() and path not in managed_dirs:
+                raise LifecycleError("FOREIGN_INSTALLED_CONTENT", path.relative_to(home).as_posix())
         for path in _tree_files(product_root):
             if path == manifest_path:
                 continue
@@ -546,7 +591,7 @@ def _legacy_cleanup_paths(home: pathlib.Path, old_manifest: dict) -> list[pathli
     return paths
 
 
-def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool = False, allow_same_version_identity_change: bool = False) -> str:
+def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool = False) -> str:
     bundle_root = pathlib.Path(bundle_root).resolve()
     home = pathlib.Path(home).resolve()
     if platform_label() not in SUPPORTED_PLATFORMS:
@@ -557,7 +602,6 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
     current_path = _manifest_path(home)
     old_manifest = None
     legacy = False
-    same_version_replacement = False
     if current_path.is_file():
         try:
             old_manifest = json.loads(current_path.read_text(encoding="utf-8"))
@@ -572,10 +616,8 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
         new_version = tuple(int(value) for value in release_version.split("."))
         if old_version == new_version and old_manifest.get("release_identity") == manifest["release_identity"]:
             return "NOOP"
-        if old_version == new_version and not (upgrade or legacy and allow_same_version_identity_change):
-            raise LifecycleError("SAME_VERSION_IDENTITY_CONFLICT")
         if old_version == new_version:
-            same_version_replacement = True
+            raise LifecycleError("SAME_VERSION_IDENTITY_CONFLICT")
         if not upgrade and not legacy:
             raise LifecycleError("ALREADY_INSTALLED_USE_UPGRADE")
         if new_version < old_version:
@@ -599,9 +641,9 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
     stage_release = transaction / "release" / release_version
     backups = []
     published = []
-    release_backup = None
     release_published = False
     manifest_tmp = None
+    activated = False
     try:
         _copy_installed_members(bundle_root, members, transaction)
         staged_release = transaction / ".local" / "share" / PRODUCT / "releases" / release_version
@@ -610,20 +652,13 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
         stage_release.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(staged_release), str(stage_release))
         _copy_regular(bundle_root / "RELEASE_MANIFEST.json", stage_release / "RELEASE_MANIFEST.json")
-        if final_release.exists() and not same_version_replacement:
+        if final_release.exists():
             raise LifecycleError("INSTALL_TARGET_COLLISION")
-        if same_version_replacement:
-            old_release = _home_path(home, old_manifest["active_release_path"])
-            if old_release != final_release or not final_release.is_dir() or final_release.is_symlink():
-                raise LifecycleError("INSTALL_TARGET_COLLISION")
-            release_backup = final_release.with_name(final_release.name + f".rollback-{uuid.uuid4().hex}")
-            atomic_noreplace(final_release, release_backup)
         atomic_noreplace(stage_release, final_release)
         release_published = True
         launcher_stage = transaction / ".local" / "bin" / PRODUCT
         lifecycle_stage = transaction / ".local" / "share" / PRODUCT / "lifecycle.py"
-        uninstall_stage = transaction / ".local" / "share" / PRODUCT / "uninstall.sh"
-        for source, target in ((uninstall_stage, product_root / "uninstall.sh"), (lifecycle_stage, product_root / "lifecycle.py"), (launcher_stage, launcher)):
+        for source, target in ((lifecycle_stage, product_root / "lifecycle.py"), (launcher_stage, launcher)):
             existed = target.exists() or target.is_symlink()
             backup = _publish_control(source, target, replace_managed=old_manifest is not None)
             if backup is not None:
@@ -636,23 +671,41 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
         os.replace(manifest_tmp, current_path)
         _validate_installed_manifest(home, new_manifest)
         _post_activation_probe(home, new_manifest)
+        activated = True
         if old_manifest:
-            old_release = _home_path(home, old_manifest["active_release_path"])
-            if old_release != final_release and old_release.exists():
-                shutil.rmtree(old_release)
-            for path in _legacy_cleanup_paths(home, old_manifest):
-                if path != final_release and path.exists():
-                    if path.is_symlink():
-                        path.unlink()
+            new_owned = {item["path"] for item in new_manifest["files"]}
+            old_only = [item for item in old_manifest["files"] if item["path"] not in new_owned]
+            for item in old_only:
+                path = _home_path(home, item["path"])
+                if path.exists() or path.is_symlink():
+                    if item["type"] == "symlink":
+                        valid = path.is_symlink() and os.readlink(path) == item.get("target")
                     else:
-                        shutil.rmtree(path)
-        if release_backup is not None and release_backup.exists():
-            shutil.rmtree(release_backup)
+                        valid = path.is_file() and not path.is_symlink() and sha256_file(path) == item["sha256"]
+                    if not valid:
+                        raise LifecycleError("OLD_MANAGED_FILE_CHANGED", item["path"])
+                    path.unlink()
+            old_roots = _legacy_cleanup_paths(home, old_manifest)
+            for root in old_roots:
+                if root == final_release or not root.is_dir() or root.is_symlink():
+                    continue
+                for directory in sorted((item for item in root.rglob("*") if item.is_dir() and not item.is_symlink()), key=lambda item: len(item.parts), reverse=True):
+                    try:
+                        directory.rmdir()
+                    except OSError:
+                        pass
+                try:
+                    root.rmdir()
+                except OSError as error:
+                    raise LifecycleError("OLD_RELEASE_CONTENT_RETAINED", str(root)) from error
         for backup in backups:
             if backup.exists():
                 backup.unlink()
         return "UPGRADED" if old_manifest else "INSTALLED"
-    except Exception:
+    except Exception as error:
+        if activated:
+            retained = ",".join(str(path) for path in backups if path.exists())
+            raise LifecycleError("POST_ACTIVATION_CLEANUP_INCOMPLETE", f"{error}; control_backups={retained or 'none'}") from error
         for path in published:
             if path.exists() or path.is_symlink():
                 path.unlink()
@@ -669,8 +722,6 @@ def install_bundle(bundle_root: pathlib.Path, home: pathlib.Path, upgrade: bool 
             current_path.unlink()
         if release_published and final_release.exists():
             shutil.rmtree(final_release)
-        if release_backup is not None and release_backup.exists():
-            atomic_noreplace(release_backup, final_release)
         raise
     finally:
         if transaction.exists():
@@ -690,35 +741,70 @@ def uninstall(home: pathlib.Path) -> str:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise LifecycleError("INSTALL_MANIFEST_INVALID") from error
-    _validate_installed_manifest(home, manifest)
-    _reject_foreign_installed_files(home, manifest)
-    for relative in sorted((record["path"] for record in manifest["files"]), key=lambda value: len(value.split("/")), reverse=True):
-        path = _home_path(home, relative)
-        if path.is_file() or path.is_symlink():
-            path.unlink()
-    if launcher.exists() or launcher.is_symlink():
-        raise LifecycleError("UNINSTALL_CONTROL_REMAINS")
-    # The install manifest is the exact control record being retired.  It is
-    # intentionally not listed as a managed payload file because it is the
-    # authority used to validate and remove that payload.
-    manifest_path.unlink()
+    _validate_installed_manifest(home, manifest, allow_missing_payload=True)
     active_release = _home_path(home, manifest["active_release_path"])
-    if active_release.is_dir() and not active_release.is_symlink():
-        # Only collapse directories inside the manifest-declared active
-        # release, and only after every manifest-owned file was removed.
-        for directory in sorted((path for path in active_release.rglob("*") if path.is_dir() and not path.is_symlink()), key=lambda path: len(path.parts), reverse=True):
+    controls = {launcher, product_root / "lifecycle.py", active_release / "RELEASE_MANIFEST.json"}
+    if manifest.get("uninstaller_path"):
+        controls.add(_home_path(home, manifest["uninstaller_path"]))
+    owned = {_home_path(home, item["path"]) for item in manifest["files"]}
+    managed_dirs = {product_root, product_root / "releases", product_root / "transactions", active_release}
+    for path in owned:
+        if path.is_relative_to(product_root):
+            managed_dirs.update(parent for parent in path.parents if parent == product_root or product_root in parent.parents)
+    retained = [path for path in product_root.rglob("*")
+                if path not in owned and path != manifest_path and path not in managed_dirs]
+    backup = pathlib.Path(tempfile.mkdtemp(prefix=".uninstall-backup-", dir=str(product_root)))
+    restoration_failed = False
+    try:
+        for path in (*sorted(controls), manifest_path):
+            if path.is_file() and not path.is_symlink():
+                target = backup / path.relative_to(home)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, target)
+        ordinary = sorted(owned - controls, key=lambda item: len(item.parts), reverse=True)
+        for path in ordinary:
+            if path.exists() or path.is_symlink():
+                path.unlink()
+        for path in sorted(controls, key=lambda item: len(item.parts), reverse=True):
+            path.unlink()
+        manifest_path.unlink()
+        for directory in sorted(managed_dirs - {product_root, product_root / "transactions"},
+                                key=lambda item: len(item.parts), reverse=True):
             try:
-                directory.rmdir()
+                if directory.is_dir() and not directory.is_symlink():
+                    directory.rmdir()
             except OSError:
                 pass
-    directories = (active_release, product_root, product_root / "releases", product_root / "transactions")
-    for directory in sorted(set(directories), key=lambda path: len(path.parts), reverse=True):
-        if directory.is_dir():
+    except Exception as error:
+        restoration_errors = []
+        for source in _tree_files(backup):
+            target = home / source.relative_to(backup)
             try:
-                directory.rmdir()
-            except OSError as error:
-                raise LifecycleError("UNINSTALL_OWNED_CONTENT_REMAINS", str(directory)) from error
-    return "UNINSTALLED"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.exists() or target.is_symlink():
+                    if target.is_symlink() or not target.is_file():
+                        raise LifecycleError("UNINSTALL_CONTROL_COLLISION", str(target))
+                else:
+                    shutil.copy2(source, target)
+            except Exception as restore_error:
+                restoration_errors.append(f"{target}: {restore_error}")
+        if restoration_errors:
+            restoration_failed = True
+            raise LifecycleError("UNINSTALL_RESTORE_INCOMPLETE", f"{error}; backup={backup}; {'; '.join(restoration_errors)}") from error
+        raise LifecycleError("UNINSTALL_INCOMPLETE", str(error)) from error
+    finally:
+        if not restoration_failed and (manifest_path.exists() or not _tree_files(backup)):
+            shutil.rmtree(backup, ignore_errors=True)
+    try:
+        shutil.rmtree(backup)
+    except OSError as error:
+        raise LifecycleError("UNINSTALLED_BACKUP_RETAINED", str(backup)) from error
+    for directory in (product_root / "transactions", product_root):
+        try:
+            directory.rmdir()
+        except OSError:
+            pass
+    return "UNINSTALLED" + ("; retained unlisted content: " + ", ".join(str(path) for path in retained) if retained else "")
 
 
 def _version_tuple(value: str) -> tuple[int, int, int]:
@@ -773,32 +859,35 @@ def choose_upgrade_archive(cwd: pathlib.Path, current_version: str, explicit: st
     if explicit is not None:
         archive = pathlib.Path(explicit).expanduser()
         if not archive.is_absolute():
-            raise LifecycleError("UPGRADE_ARCHIVE_MUST_BE_ABSOLUTE", str(archive))
+            archive = pathlib.Path(cwd) / archive
         archive = archive.resolve()
         if not archive.is_file() or _archive_version(archive) is None:
             raise LifecycleError("UPGRADE_ARCHIVE_INVALID", str(archive))
         _verify_archive_sidecar(archive)
         return archive
     candidates = sorted(path for path in pathlib.Path(cwd).iterdir() if path.is_file() and _archive_version(path) is not None)
-    current = _version_tuple(current_version)
-    newer = [path for path in candidates if _archive_version(path) > current]
-    if len(newer) != 1:
-        if not newer:
+    if len(candidates) != 1:
+        if not candidates:
             raise LifecycleError("UPGRADE_ARCHIVE_NOT_FOUND")
-        raise LifecycleError("UPGRADE_ARCHIVE_AMBIGUOUS", ",".join(path.name for path in newer))
-    _verify_archive_sidecar(newer[0])
-    return newer[0]
+        raise LifecycleError("UPGRADE_ARCHIVE_AMBIGUOUS", ",".join(path.name for path in candidates))
+    _verify_archive_sidecar(candidates[0])
+    return candidates[0]
 
 
-def upgrade_from_cwd(home: pathlib.Path, explicit: str | None = None) -> str:
+def upgrade_from_cwd(home: pathlib.Path, explicit: str | None = None, expected_bundle_root: pathlib.Path | None = None) -> str:
     manifest_path = _manifest_path(home)
     if not manifest_path.is_file():
         raise LifecycleError("NO_ACTIVE_INSTALLATION")
     current = json.loads(manifest_path.read_text(encoding="utf-8"))
-    archive = choose_upgrade_archive(pathlib.Path.cwd(), current["version"], explicit, current.get("release_identity"))
+    archive = choose_upgrade_archive(home, current["version"], explicit, current.get("release_identity"))
     temporary, bundle = extract_archive(archive)
     try:
-        return install_bundle(bundle, home, upgrade=True, allow_same_version_identity_change=explicit is not None)
+        if expected_bundle_root is not None:
+            expected = validate_bundle(pathlib.Path(expected_bundle_root))
+            observed = validate_bundle(bundle)
+            if (expected["version"], expected["release_identity"]) != (observed["version"], observed["release_identity"]):
+                raise LifecycleError("UPGRADE_BUNDLE_IDENTITY_MISMATCH")
+        return install_bundle(bundle, home, upgrade=True)
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
 
@@ -1015,23 +1104,56 @@ def main(argv: list[str] | None = None) -> int:
     if modes != 1:
         raise LifecycleError("LIFECYCLE_COMMAND_REQUIRED")
     if args.build_bundle:
-        if not args.source_root or not args.output:
+        if not args.source_root or not args.output or args.bundle_root or args.from_path:
             raise LifecycleError("BUILD_ARGUMENTS_REQUIRED")
         archive = build_bundle(pathlib.Path(args.source_root), pathlib.Path(args.output))
         print(archive)
         return 0
+    if pathlib.Path.cwd().resolve() != home:
+        if args.install:
+            if pathlib.Path.cwd().resolve() != pathlib.Path(args.bundle_root or ".").resolve():
+                raise LifecycleError("BUNDLE_ROOT_CWD_REQUIRED")
+        else:
+            raise LifecycleError("HOME_CWD_REQUIRED")
     if args.maintain:
+        if args.bundle_root or args.source_root or args.output or args.from_path:
+            raise LifecycleError("INVALID_MAINTAIN_ARGUMENTS")
         return _maintain(home)
     if args.install:
-        if args.from_path or args.upgrade or args.uninstall:
+        if args.from_path or args.source_root or args.output:
             raise LifecycleError("INVALID_INSTALL_ARGUMENTS")
-        result = install_bundle(pathlib.Path(args.bundle_root or "."), home, allow_same_version_identity_change=True)
+        result = install_bundle(pathlib.Path(args.bundle_root or "."), home)
         _report_lifecycle_result(result)
         return 0
     if args.upgrade:
-        result = upgrade_from_cwd(home, args.from_path)
+        if args.source_root or args.output:
+            raise LifecycleError("INVALID_UPGRADE_ARGUMENTS")
+        result = upgrade_from_cwd(home, args.from_path, pathlib.Path(args.bundle_root) if args.bundle_root else None)
         _report_lifecycle_result(result)
         return 0
+    if args.bundle_root or args.source_root or args.output or args.from_path:
+        raise LifecycleError("INVALID_UNINSTALL_ARGUMENTS")
+    manifest_path = _manifest_path(home)
+    if manifest_path.is_file():
+        try:
+            current = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise LifecycleError("INSTALL_MANIFEST_INVALID") from error
+        _validate_installed_manifest(home, current, allow_missing_payload=True)
+        print(f"Uninstall {PRODUCT} {current['version']} from {home / '.local' / 'share' / PRODUCT} and {home / '.local' / 'bin' / PRODUCT}.")
+        print("Scientific results under ~/Lab_Project and shared host dependencies are preserved.")
+        while True:
+            try:
+                answer = input("Continue uninstall? [Y/N] ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print("\nUNINSTALL_CANCELLED")
+                return 0
+            if answer in {"y", "yes"}:
+                break
+            if answer in {"", "n", "no"}:
+                print("UNINSTALL_CANCELLED")
+                return 0
+            print("Enter Y/Yes or N/No.")
     print(uninstall(home))
     return 0
 

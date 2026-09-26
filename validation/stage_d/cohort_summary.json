@@ -1,0 +1,67 @@
+{
+  "capture_errors": {},
+  "current_member_rows": 30330,
+  "datasets_with_missing_identity_or_source_asymmetry": 229,
+  "datasets_with_target_members_without_approved_run": 13,
+  "datasets_with_temporary_identity_source_failure": 129,
+  "declared_file_reference_rows": 18829,
+  "evidence_states": {
+    "PRODUCT_RECORDS_READ": 1000
+  },
+  "file_discovery_states": {
+    "DISCOVERY_STOP": 1,
+    "FINAL_REFERENCES_DECLARED": 247,
+    "IDENTITY_OR_SELECTION_STOP": 576,
+    "NO_APPROVED_RUNS_WITH_IDENTITY_SOURCE_GAP": 18,
+    "PREFLIGHT_STOPPED_FOR_REVIEW": 106,
+    "REFERENCES_DECLARED_FOR_APPROVED_SUBSET": 1,
+    "REFERENCES_DECLARED_WITH_IDENTITY_SOURCE_GAP": 51
+  },
+  "final_srx_assessment_rows": 26939,
+  "historical_aggregate_signals": {
+    "AGGREGATE_SIGNAL_AGREES_ONLY": 295,
+    "CURRENT_FINAL_ELIGIBILITY_SOURCE_INCOMPLETE": 105,
+    "NO_HISTORICAL_AGGREGATE": 600
+  },
+  "historical_comparison_rows": 1006,
+  "historical_comparison_states": {
+    "FINAL_MEMBER_BASELINE_MISSING": 969,
+    "RECOVERABLE_DECISION_FIELDS_AGREE": 11,
+    "RECOVERABLE_DECISION_FIELDS_DIFFER": 15,
+    "RECOVERABLE_OBSERVED_FIELDS_AGREE_SOURCE_GAP": 5
+  },
+  "historical_complete_member_context_gse": 31,
+  "historical_complete_member_context_rows": 1006,
+  "historical_member_comparison_states": {
+    "DECISION_FIELDS_AGREE": 832,
+    "DECISION_FIELDS_DIFFER": 174
+  },
+  "identity_source_completeness_states": {
+    "NO_IDENTITY_RECORD": 1,
+    "NO_RECORDED_IDENTITY_SOURCE_GAP": 770,
+    "OFFICIAL_IDENTITY_GAP_OR_SOURCE_ASYMMETRY": 100,
+    "TEMPORARY_SOURCE_GAP": 129
+  },
+  "in_scope_recognition_states": {
+    "IN_SCOPE_MEMBERSHIP_UNRESOLVED": 254,
+    "IN_SCOPE_MEMBER_OBSERVED": 411,
+    "NO_CURRENT_MEMBER_RECORD": 1,
+    "NO_IN_SCOPE_MEMBER_OBSERVED": 334
+  },
+  "installed_entry_executed_gse": 1000,
+  "member_source_evidence_states": {
+    "CITED_SOURCE_RETAINED": 26939,
+    "NO_FINAL_ASSESSMENT": 3391
+  },
+  "observed_short_and_long_mixed_gse": 111,
+  "original_locked_gse": 1000,
+  "preliminary_only_member_rows": 3391,
+  "read_file_transfers_authorized": 0,
+  "scientific_recognition_states": {
+    "NO_CURRENT_MEMBER_RECORD": 1,
+    "NO_SHORT_MEMBER_OBSERVED": 163,
+    "SHORT_MEMBERSHIP_UNRESOLVED": 71,
+    "SHORT_MEMBER_OBSERVED": 765
+  },
+  "unexecuted_gse": 0
+}

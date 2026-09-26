@@ -41,6 +41,8 @@ CAUSE_TEXT = {
     "SRX_SCOPE_UNRESOLVED": "an experiment's technical scope could not be resolved",
     "PREFLIGHT_FAILED": "the acquisition preflight did not pass",
     "PREFLIGHT_REVIEW": "the acquisition preflight stopped for review",
+    "ENA_FILE_FACTS_AMBIGUOUS": "ENA metadata does not establish the required read-file and mate identities",
+    "ENA_APPROVED_RUN_FILE_FACTS_NOT_OBSERVED": "no ENA read-file facts were observed for one or more approved runs",
     "UNREADABLE_WORKFLOW_RECORD": "the retained workflow record could not be read",
     "UNREADABLE_EARLY_RECORD": "a retained early record could not be read",
     "UNREADABLE_FAILURE_RECORD": "the retained failure record could not be read",

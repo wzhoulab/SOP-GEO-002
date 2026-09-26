@@ -2,7 +2,6 @@
 set -eu
 
 PRODUCT="SOP-GEO-002"
-PRODUCT_VERSION="1.2.0"
 HOME_DIR="${HOME:?HOME is required}"
 PRODUCT_ROOT="$HOME_DIR/.local/share/$PRODUCT"
 MANIFEST="$PRODUCT_ROOT/INSTALL_MANIFEST.json"
@@ -26,7 +25,7 @@ Information and lifecycle:
   SOP-GEO-002 --version
   SOP-GEO-002 --maintain
   SOP-GEO-002 --upgrade
-  SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
+  SOP-GEO-002 --upgrade --from /absolute/or/Home-relative/archive.tar.gz
   SOP-GEO-002 --uninstall
 
 Installation is handled by the extracted bundle entrypoint, not this installed
@@ -37,6 +36,9 @@ command: run ./SOP-GEO-002 --install from the extracted bundle directory.
 missing declared R packages in the host library and optionally check upstream
 candidates over the network. User data and shared libraries remain outside the
 product-owned installation.
+Results are written under ~/Lab_Project/Public_GEO_RNAseq_FASTQ/<GSE>/.
+Open that result's README.md first; use --doctor for the latest retained stop.
+Product guidance: README.md in the installed release's directory.
 EOF
 }
 
@@ -62,16 +64,19 @@ if [ -z "$python3_path" ] || [ ! -x "$python3_path" ]; then
 fi
 
 if [ "${1-}" = "--help" ]; then
+  [ "$#" -eq 1 ] || { echo "$PRODUCT: --help accepts no extra arguments" >&2; exit 2; }
   require_home
   usage
   exit 0
 fi
 if [ "${1-}" = "--version" ]; then
+  [ "$#" -eq 1 ] || { echo "$PRODUCT: --version accepts no extra arguments" >&2; exit 2; }
   require_home
   if [ -f "$MANIFEST" ]; then
     printf '%s %s release_identity=%s active_release=%s\n' "$PRODUCT" "$(json_value version)" "$(json_value release_identity)" "$(json_value active_release)"
   else
-    printf '%s %s (not installed)\n' "$PRODUCT" "$PRODUCT_VERSION"
+    echo "$PRODUCT: no active installation" >&2
+    exit 2
   fi
   exit 0
 fi
@@ -82,20 +87,28 @@ fi
 export PYTHONDONTWRITEBYTECODE=1
 
 if [ "${1-}" = "--uninstall" ]; then
+  [ "$#" -eq 1 ] || { echo "$PRODUCT: --uninstall accepts no extra arguments" >&2; exit 2; }
+  require_home
   if [ ! -f "$PRODUCT_ROOT/lifecycle.py" ]; then
-    printf '%s\n' "$PRODUCT: already uninstalled"
-    exit 0
+    if [ ! -e "$MANIFEST" ] && [ ! -e "$PRODUCT_ROOT" ]; then
+      printf '%s\n' "$PRODUCT: already uninstalled"
+      exit 0
+    fi
+    echo "$PRODUCT: installation lifecycle is missing; installation state is unresolved" >&2
+    exit 2
   fi
   exec "$python3_path" "$PRODUCT_ROOT/lifecycle.py" --uninstall
 fi
 
 if [ "${1-}" = "--upgrade" ]; then
+  require_home
   [ -f "$PRODUCT_ROOT/lifecycle.py" ] || { echo "$PRODUCT: no active installation" >&2; exit 2; }
   shift
   exec "$python3_path" "$PRODUCT_ROOT/lifecycle.py" --upgrade "$@"
 fi
 
 if [ "${1-}" = "--maintain" ]; then
+  require_home
   [ "$#" -eq 1 ] || { echo "$PRODUCT: --maintain accepts no extra arguments" >&2; exit 2; }
   [ -f "$PRODUCT_ROOT/lifecycle.py" ] || { echo "$PRODUCT: no active installation" >&2; exit 2; }
   exec "$python3_path" "$PRODUCT_ROOT/lifecycle.py" --maintain

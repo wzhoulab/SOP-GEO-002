@@ -10,8 +10,12 @@ import hashlib
 import io
 import pathlib
 import shutil
+import sys
 import tempfile
 from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'python'))
 
 import doctor
 from delivery_core import (EXPECTED_ARTIFACT_FIELDS, RECONCILIATION_FIELDS, GateError,
@@ -37,9 +41,6 @@ from snapshot_lifecycle import (
     write_snapshot_comparison,
     write_snapshot_identity,
 )
-
-
-ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def write_tsv(path, fields, rows):

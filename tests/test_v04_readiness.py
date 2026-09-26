@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import csv
 import pathlib
+import sys
 import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'python'))
 
 from v04_readiness import (
     LIBRARY_METADATA_FIELDS,

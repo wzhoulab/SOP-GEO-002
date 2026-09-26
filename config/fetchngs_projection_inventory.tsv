@@ -24,7 +24,7 @@ schema_version	path	mode	bytes	sha256
 1.1.0	modules/local/sra_ids_to_runinfo/nextflow.config	644	166	6d5ab1b1e3607bd5ab87c2377e2a7be1a67112ea67d0960daedd1e43026ce705
 1.1.0	modules/local/sra_runinfo_to_ftp/main.nf	644	699	9c6450ceb86993df52a6e39524d0c1bd43df1f36e1a484d16c7090d6d7cff9f3
 1.1.0	modules/local/sra_runinfo_to_ftp/nextflow.config	644	268	f6fc10b1f42e1e84888a53b78840eb02e2c4e9df123dc72cac64abf2643c8a94
-1.1.0	modules/local/sra_to_samplesheet/main.nf	644	2355	566db4b1e08a203c60351f277be4f17b5c18548c248730735b55d33af0508850
+1.1.0	modules/local/sra_to_samplesheet/main.nf	644	2558	bc3146d09b210957a28d2d049af95dbd59ae8d76843daf47dc10a457df402588
 1.1.0	modules/local/sra_to_samplesheet/nextflow.config	644	167	639400c2c87a54b45d5960c26aaa9f9d8bed79c7a1ad2a4942362e3e9e620243
 1.1.0	modules/nf-core/custom/sratoolsncbisettings/environment.yml	644	130	531a2ceeacfb53382a3e0347ead7a2efb34931b05a712d5d691c26ee17598d22
 1.1.0	modules/nf-core/custom/sratoolsncbisettings/main.nf	644	722	119a5f7101f04efb8a95bc083ab137d92f0c5b3acf711f57752986564c26cf12

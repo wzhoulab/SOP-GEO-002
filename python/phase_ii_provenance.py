@@ -102,6 +102,10 @@ def parse_ena_source_facts(identity_dir, approved=None):
                 sizes = _split_fact_values(record, "fastq_bytes")
                 if not SRR_RE.fullmatch(srr) or not SRX_RE.fullmatch(srx):
                     raise GateError("ENA response contains invalid run topology")
+                if not urls and not md5s and not sizes:
+                    # Preserve the official successful-empty response; the
+                    # controller reports this approved run as a source gap.
+                    continue
                 expected_count = 1 if layout == "SINGLE" else 2 if layout == "PAIRED" else 0
                 if not expected_count or len(urls) != expected_count or not (len(urls) == len(md5s) == len(sizes)):
                     raise GateError("ENA response contains ambiguous file facts")

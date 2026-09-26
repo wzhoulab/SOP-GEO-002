@@ -6,6 +6,13 @@ The formal v1.0.0 release is the historical product baseline.
 Historical v1.2.0 retains its accepted contract. The current development path
 below implements the authorized Stage A scientific and identity revision.
 
+The retired `config/identity_dependencies.tsv` was explanatory, not a runtime
+input. Current responsibility is explicit here: Python standard-library
+`urllib.request` makes bounded metadata-only HTTPS requests, `xml.etree` parses
+SRA experiment packages, `csv` handles ENA/local records, and `hashlib` binds
+approved sets. Official NCBI E-utilities and ENA Portal records supply source
+facts; `config/product_dependencies.tsv` remains the host requirement list.
+
 ## Resolution order
 
 ```text

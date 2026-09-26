@@ -61,6 +61,11 @@ class ArchiveFamilyConsumers(unittest.TestCase):
             write_table(source, list(target), [deficient, sibling]);save_evidence()
             with self.assertRaisesRegex(GateError, 'ambiguous file facts'):
                 parse_ena_source_facts(root, approved)
+            empty = dict(target, fastq_ftp='', fastq_md5='', fastq_bytes='')
+            write_table(source, list(target), [empty, sibling]);save_evidence()
+            facts, provenance = parse_ena_source_facts(root, approved)
+            self.assertEqual(facts, [])
+            self.assertEqual(len(provenance), 1)
 
     def test_exact_run_and_file_chain_across_archive_families(self):
         for experiment, runs in [('ERX1', ['ERR1', 'ERR2']), ('DRX1', ['DRR1', 'DRR2']),

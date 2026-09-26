@@ -4,6 +4,19 @@ The v1.2.0 release preserves the v1.0.0 scientific and delivery contract.
 This document records the runtime implementation and the published v1.2.0
 scale/Python compatibility changes used to preserve it.
 
+The retired `config/delivery_dependencies.tsv` only explained component
+responsibilities. The current runtime reads `config/product_dependencies.tsv`,
+`config/r_dependencies.tsv`, the fetchngs provenance/projection declarations,
+and the implemented preflight. Nextflow and Java are host capabilities;
+GNU wget follows approved direct FTP references; Python performs frozen-set,
+reconciliation, checksum, and manifest gates; R provides GEO discovery and
+the single controller handoff.
+The pinned fetchngs projection escapes deposited quotes in its generated CSV
+samplesheet and mapping fields, so a title containing quotes or commas cannot
+shift approved run, mate, size, or checksum columns. This local projection
+change and its exact file identity are recorded in
+`config/fetchngs_provenance.tsv` and its inventory.
+
 ## Sources and route
 
 GEO/GEOquery establishes the complete GSM roster and sample semantics. SRA
@@ -15,6 +28,11 @@ Before execution, GEO-002 requires every approved SRR to have a qualified
 `.fastq.gz` direct FTP fact. The metadata command and full command both use the
 bundled local fetchngs projection, the GEO-002 override, and
 `--download_method ftp`; no Nextflow profile or environment backend is used.
+The v1.5.0 Stage D candidate records an approved SRR with no observed ENA
+run-file facts as `STOPPED_FOR_REVIEW / ENA_APPROVED_RUN_FILE_FACTS_NOT_OBSERVED`
+before calling fetchngs. An ENA row whose file or mate facts are ambiguous
+also stops for review. Neither case freezes expected artifacts or authorizes a
+download; an empty ENA response does not erase the SRA-approved run identity.
 The controller compares the resolved SRR set with the frozen approved set
 before any download and again after execution. Any extra,
 missing, non-FTP, Aspera, SRA-converted, or unsupported object is withheld.

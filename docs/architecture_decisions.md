@@ -1,5 +1,14 @@
 # SOP-GEO-002 v1.2.0 architecture decisions
 
+This document preserves the accepted v1.2.0 architectural baseline. The
+v1.5.0 Stage D candidate retains the scientific/recovery modules and moves the
+single maintained software lifecycle source to `lifecycle/lifecycle.py`; its
+bundle and installed control module are generated copies. See the current
+root README and `validation/stage_d/` for the candidate identity and evidence.
+The adopted BENEDICT specification is v1.0 at source commit
+`3081ead99eb349053aca5753caf92fc9a294c239`; this maintenance
+alignment does not change the accepted GEO-002 scientific contract.
+
 This document records the implementation decisions for the formally released
 v1.2.0 product and its inherited v1.1 bundle/runtime migration. The v1.0
 scientific, identity, expected-artifact, reconciliation, completeness,
