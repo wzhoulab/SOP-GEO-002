@@ -2,9 +2,8 @@
 
 `python/resolve_identity.py` consumes the complete GEO roster and preliminary GSM records after discovery. It performs bounded metadata-only SRA/ENA requests; it never opens FASTQ URLs and never acquires sequencing data.
 
-The formal v1.0.0 release is the historical product baseline.
-Historical v1.2.0 retains its accepted contract. The current development path
-below implements the authorized Stage A scientific and identity revision.
+This document describes the accepted v1.5.0 scientific and identity path.
+Earlier releases retain their own recorded contracts and evidence.
 
 The retired `config/identity_dependencies.tsv` was explanatory, not a runtime
 input. Current responsibility is explicit here: Python standard-library
@@ -43,7 +42,7 @@ SRA is the SRX/SRR identity authority and ENA is a qualified cross-check. One qu
 
 `identity_edges.tsv` contains positive `GSE → GSM`, `GSM → SRX`, and `SRX → SRR` assertions only. `identity_evidence.tsv` contains source positive, absence/asymmetry, and temporary-unavailable observations plus raw response paths, hashes, statuses, fields, values, and provenance. `identity_nodes.tsv` and `identity_summary.tsv` are derived views. Contradictory positive parentage remains fail-closed (`SRX_MULTIPLE_GSM_PARENTS`, `SRR_MULTIPLE_SRX_PARENTS`).
 
-Stage A development accepts the actual experiment families SRX/ERX/DRX and run
+The resolver accepts the actual experiment families SRX/ERX/DRX and run
 families SRR/ERR/DRR in these existing level names and their affected Phase II
 consumers. It queries exactly declared GEO experiment/run relations before
 selection and retains the archive experiment's method facts even without a
@@ -59,8 +58,8 @@ fact/evidence records. Its response hash, HTTP status and field provenance are
 retained. XML detail is separate from the portal's run/file observations and
 does not create missing runs or file facts. Opposing explicit GEO parent claims
 in XML remain identity conflicts.
-The full Stage A scientific integration is tracked in
-`validation/stage_a/implementation_and_evidence.md` and remains in progress.
+The accepted scientific integration and subsequent installed-entry cohort
+validation are indexed in the [repository validation record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/README.md).
 
 ## Approved set and acquisition boundary
 

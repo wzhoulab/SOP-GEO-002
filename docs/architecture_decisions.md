@@ -1,29 +1,22 @@
-# SOP-GEO-002 v1.2.0 architecture decisions
+# SOP-GEO-002 v1.5.0 architecture decisions
 
-This document preserves the accepted v1.2.0 architectural baseline. The
-v1.5.0 Stage D candidate retains the scientific/recovery modules and moves the
-single maintained software lifecycle source to `lifecycle/lifecycle.py`; its
-bundle and installed control module are generated copies. See the current
-root README and `validation/stage_d/` for the candidate identity and evidence.
-The adopted BENEDICT specification is v1.0 at source commit
-`3081ead99eb349053aca5753caf92fc9a294c239`; this maintenance
-alignment does not change the accepted GEO-002 scientific contract.
-
-This document records the implementation decisions for the formally released
-v1.2.0 product and its inherited v1.1 bundle/runtime migration. The v1.0
-scientific, identity, expected-artifact, reconciliation, completeness,
-publication, and no-clobber contracts remain
-authoritative. Formal v1.0.0 is the historical release baseline, and v1.1.0
-is the prior product baseline.
+The current implementation retains the established scientific, identity,
+expected-artifact, integrity, recovery and publication responsibilities, with
+the accepted A–D changes recorded below. Its single maintained software
+lifecycle is `lifecycle/lifecycle.py`; bundle and installed copies are generated
+from it. The adopted BENEDICT specification is v1.0 at
+`3081ead99eb349053aca5753caf92fc9a294c239`, not a runtime dependency.
+The [scientific contract](scientific_contract.md) is authoritative for current
+admission and output meaning. Historical release decisions remain in Git and
+identified validation records.
 
 ## Product identity
 
 There is one platform-independent formal release archive, named
-`SOP-GEO-002-v1.2.0.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
+`SOP-GEO-002-v1.5.0.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
 portable bundle platform and a deterministic content identity. Build metadata
-does not contain wall-clock timestamps, so WSL x86_64 and native macOS arm64
-(Apple Silicon) use the
-same bytes and SHA-256.
+does not contain wall-clock timestamps. One set of archive bytes is published;
+platform qualification remains separate from this portable package identity.
 
 ## Ownership
 
@@ -39,9 +32,9 @@ not install, upgrade, or remove host capabilities or caches.
 
 The installed product keeps versioned releases and one manifest under
 `$HOME/.local/share/SOP-GEO-002`, with the canonical wrapper at
-`$HOME/.local/bin/SOP-GEO-002`. A release switch is transactional. The v1.0
-manifest is read only during migration; its exact manifest-owned release and
-toolchain paths, when present, are cleaned only after post-switch validation.
+`$HOME/.local/bin/SOP-GEO-002`. A release switch uses bounded staging and control backups. Legacy readers
+remain for identified historical ownership; the newly qualified migration is
+the exact published v1.2.0 route documented in the installation guide.
 User data and shared libraries are never lifecycle targets.
 
 ## Fetchngs projection
@@ -57,9 +50,10 @@ of the removed `cgi` parser for response charset selection. Stage A also makes
 `bin/sra_runinfo_to_ftp.py` use explicit HTTPS for scheme-less
 `ftp.sra.ebi.ac.uk/` locations after an actual HTTP 403 failure. Raw ENA
 `fastq_ftp` facts, file paths, mate identities, and MD5 checks are preserved.
-The resulting
-local projection is identified by the recorded inventory and projection hash
-`f99ac2c48ae1c5262fe9c50a9a391b7b3bf4bf737e404347b361cb84ad8bf941`.
+The Stage D CSV repair additionally escapes deposited quotes in generated
+samplesheet/mapping columns. The current exact local projection identity is
+maintained in `config/fetchngs_provenance.tsv` and its inventory; no second
+projection hash is maintained in this document.
 The upstream release identity and license remain recorded, while the fixed
 workflow graph, direct-FTP route boundary, and validated behavior remain
 unchanged; this is not a claim that every local projection byte equals the
@@ -91,7 +85,8 @@ pins. User `CONDA_*`, route-changing `NXF_*`, and library-selection state are
 removed before execution. An explicitly supplied existing host `NXF_HOME` may
 be retained. A host launcher may receive an explicit
 `SOP_GEO_002_NEXTFLOW_VERSION_HINT` to select an already cached host version;
-GEO-002 does not select, download, or create a Nextflow cache. After cleanup,
+GEO-002 does not download a framework or precreate the cache; the resolved
+host launcher may initialize an absent cache. After cleanup,
 the product-owned child environment sets `NXF_SYNTAX_PARSER=v1` for the
 frozen fetchngs 1.12.0 projection, and the same environment performs a local
 projection config parse probe. User-provided `NXF_SYNTAX_PARSER` values have
@@ -117,10 +112,11 @@ formal results, Git metadata, or release identity.
 ## Migration safety
 
 Upgrade verifies the old manifest and blocks an unfinished resumable
-acquisition. It stages and validates the v1.2 release, switches the active
+acquisition. It stages and validates the newer release, switches the active
 controls, runs a post-switch smoke probe, and only then removes exact old
-manifest-owned release/toolchain paths. Any failure before that point restores
-the old controls and release. Uninstall uses the active manifest and empty
+manifest-owned release/toolchain paths. Failures before activation verification restore the old controls. A failure
+in old-file cleanup after successful activation keeps the new release active
+and reports the remaining paths. Uninstall uses the active manifest and empty
 directory removal only; ambiguous ownership leaves residuals reported rather
 than deleting them.
 

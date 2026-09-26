@@ -1,8 +1,8 @@
 # Download and delivery boundary
 
-The v1.2.0 release preserves the v1.0.0 scientific and delivery contract.
-This document records the runtime implementation and the published v1.2.0
-scale/Python compatibility changes used to preserve it.
+This document describes the v1.5.0 delivery implementation. Accepted identity,
+expected-set, integrity, completeness, recovery and no-clobber boundaries
+remain authoritative. Earlier releases retain their own evidence.
 
 The retired `config/delivery_dependencies.tsv` only explained component
 responsibilities. The current runtime reads `config/product_dependencies.tsv`,
@@ -28,7 +28,7 @@ Before execution, GEO-002 requires every approved SRR to have a qualified
 `.fastq.gz` direct FTP fact. The metadata command and full command both use the
 bundled local fetchngs projection, the GEO-002 override, and
 `--download_method ftp`; no Nextflow profile or environment backend is used.
-The v1.5.0 Stage D candidate records an approved SRR with no observed ENA
+The product records an approved SRR with no observed ENA
 run-file facts as `STOPPED_FOR_REVIEW / ENA_APPROVED_RUN_FILE_FACTS_NOT_OBSERVED`
 before calling fetchngs. An ENA row whose file or mate facts are ambiguous
 also stops for review. Neither case freezes expected artifacts or authorizes a
@@ -43,7 +43,7 @@ user profile or public argument to replace the fixed route, and rejects input
 without direct FTP facts. Static route checks and negative tests verify that
 the alternate branches are unreachable at the GEO-002 boundary.
 
-The current v1.2.0 release does not impose a fixed total
+The current release does not impose a fixed total
 approved-SRR count, expected-FASTQ count, or expected-byte ceiling. The complete
 logical approved set remains the execution authority; additive runs submit only
 the existing exact delta, and recovery retains the existing checkpoint,
@@ -95,8 +95,8 @@ GEO-002 sets `NXF_SYNTAX_PARSER=v1` for fetchngs 1.12.0. The product-owned
 value is recorded and cannot be overridden by the host environment.
 Nextflow work, logs, and reports are occurrence-local execution evidence; they
 are not bundle contents or formal result paths. The product does not create
-Conda environments, install/remove host runtimes, change shared R packages
-outside the explicit maintenance operation, or touch user data.
+Conda environments, install/remove host runtimes, upgrade compatible shared R packages
+outside explicitly authorized maintenance, or touch user data.
 
 For a first acquisition, the retained conservative free-space admission
 condition is `3 × expected_fastq_bytes + metadata_runtime_footprint`; recovery

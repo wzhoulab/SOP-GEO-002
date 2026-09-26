@@ -1,6 +1,6 @@
 # GEO metadata discovery
 
-The Formal v1.2.0 release and v1.5.0 development candidate use one GEO
+SOP-GEO-002 v1.5.0 uses one GEO
 family SOFT acquisition with `GSEMatrix = FALSE` and establish the complete
 GSE → GSM roster before identity resolution or selection. The installed
 entry command is:
@@ -15,7 +15,7 @@ The raw SOFT, lossless repeated GSM field evidence, and all GSM rows are retaine
 
 The raw `!Series_sample_id` route, raw `^SAMPLE` blocks, and GEOquery object are compared only as complete-roster assertions. One qualified complete positive route is sufficient. A missing/empty cross-check is recorded as roster asymmetry; two successful contradictory complete-roster assertions produce `REVIEW_REQUIRED`. The selected roster is never constructed from a partial observed sample block.
 
-Stage A development retains the union of declared members and own Sample
+The parser retains the union of declared members and own Sample
 blocks for inspection, including absent blocks and block-only members. A
 partial block route is not asserted to be a complete roster; a conflicting
 complete assertion still stops selection. Matching original Series identity

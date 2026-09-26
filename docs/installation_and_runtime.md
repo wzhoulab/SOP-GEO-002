@@ -1,219 +1,148 @@
-# Installation and runtime
+# SOP-GEO-002 v1.5.0 installation and runtime
 
-**Current source note (v1.5.0 Stage D candidate):** The following v1.2.0
-asset and qualification instructions describe the existing Formal product.
-The current source builds a v1.5.0 candidate with one lifecycle source at
-`lifecycle/lifecycle.py`, installed through the extracted bundle command.
-Candidate commands and status are in the root README; Stage D evidence is in
-`validation/stage_d/`. No v1.5.0 Formal asset or platform qualification is
-asserted here.
-The Stage D candidate supplies a one-time extracted-bundle `--upgrade --from`
-route from Home for an isolated intact v1.2.0 installation: the old installed
-lifecycle requires its historical uninstall shell and cannot consume the
-new shell-free bundle. The candidate lifecycle validates and removes that
-old manifest-owned shell in its upgrade transaction.
-Candidate uninstall uses its retained lifecycle and ownership controls without
-importing ordinary runtime payload. Missing ordinary files are permitted;
-changed files, redirected paths, and missing or invalid controls still stop
-removal. A caught deletion failure or interruption restores the controls for
-a subsequent confirmed `SOP-GEO-002 --uninstall` retry. User results and
-unlisted content remain preserved. Other lifecycle actions still load the
-exact product preflight module; the declared host support boundary is unchanged.
-
-SOP-GEO-002 v1.2.0 is formally released as one platform-independent archive
-and matching sidecar:
+Use the single product archive and its matching checksum from the
+[formal v1.5.0 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.5.0):
 
 ```text
-SOP-GEO-002-v1.2.0.tar.gz
-SOP-GEO-002-v1.2.0.tar.gz.sha256
+SOP-GEO-002-v1.5.0.tar.gz
+SOP-GEO-002-v1.5.0.tar.gz.sha256
 ```
 
-The two files must come from the same formal GitHub Release:
-<https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.2.0>. Do not use
-GitHub's automatically generated Source archive. Verify the archive from its
-containing directory with
-`sha256sum` on WSL and
-`shasum -a 256` on native macOS. WSL x86_64 and native macOS arm64 (Apple
-Silicon) are the supported platforms. Qualification uses the recorded direct
-and inherited evidence in the validation report: the prior candidate supplied
-the WSL nine-SRR and native macOS selected-GSM deliveries, while the formally
-published archive received focused dependency, installation, and package-
-identity checks. The final archive is not represented as a second full
-two-platform FASTQ delivery merely because it is platform-independent.
+The [root README](../README.md#quick-start) is the primary Quick Start. The
+GitHub source archive is not the installable product. Verify the sidecar with
+`sha256sum -c SOP-GEO-002-v1.5.0.tar.gz.sha256` before extracting.
+
+## Platform and evidence boundary
+
+The accepted v1.5.0 installed-entry observations cover WSL x86_64, including
+scientific discovery, metadata-only file discovery, a bounded actual transfer,
+installation, the exact published v1.2.0 upgrade and uninstall. The final
+release preparation inherits unchanged functional payload evidence and checks
+its changed presentation/package content separately. Exact identities and
+conditions are in the [release record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/v1.5.0_release_closeout.md).
+
+The portable archive is a packaging format, not evidence of universal platform
+support. Native macOS arm64 qualification is historical v1.1/v1.2 evidence;
+fresh v1.5.0 macOS qualification is not claimed. Release-host Linux checks do
+not establish native Linux as another scientific support profile. The
+installer's platform recognition alone does not establish qualification.
 
 ## Host responsibilities
 
-The host provides and owns the operating system, Python `>=3.11`, R/Rscript,
-Java, Nextflow, GNU wget, a `md5sum` executable supporting `md5sum -c`, a
-`date` command compatible with the frozen Nextflow task wrapper's
-`date +%s%3N` millisecond output, host R libraries, and any existing host
-caches. GEO-002 does not install, upgrade, or remove host runtimes, host
-package managers, caches, or shared R libraries. It does not ship a runtime
-binary, Conda environment, Nextflow cache, or GNU coreutils.
+The host provides the operating system, Python >=3.11, R/Rscript, Java,
+Nextflow, GNU wget, `md5sum -c`, and a `date +%s%3N` implementation returning
+13-digit milliseconds. Requirements are declared in
+[`product_dependencies.tsv`](../config/product_dependencies.tsv); declared
+R packages and API probes are in [`r_dependencies.tsv`](../config/r_dependencies.tsv).
+The product owns its code, controlled fetchngs projection and fixed route
+configuration. It ships no runtime binary, Conda environment, Nextflow cache
+or GNU coreutils and does not install or remove shared runtimes or caches.
 
-Stage A development removes the requirement that the host Nextflow cache
-directory already exist. Preflight passes the ordinary host cache location
-(or `SOP_GEO_002_NXF_HOME`) to the resolved host runtime, which may initialize
-its own cache. An existing file at that location is rejected. GEO-002 does
-not precreate a cache, install a framework fallback, or upgrade Nextflow.
+Python's >=3.11 minimum is numerically checked. R >=4.1, Java >=17, Nextflow
+>=25.10.7 and GNU wget >=1.20.1 remain declared product support floors; their
+presence and implemented functional probes do not constitute numeric checking
+of every floor. MD5 has no numeric minimum but its capability remains required.
+The Python standard library supplies product epoch milliseconds; Nextflow's
+frozen wrapper separately requires the host `date` behavior above.
 
-Preflight resolves the actual executable or R library path, runs a minimal
-capability probe, records the observed version, and gives an actionable error
-when a required capability is missing. Python's standard library supplies
-GEO-002's UTC epoch milliseconds. The frozen Nextflow task wrapper separately
-requires a host `date` implementation whose `date +%s%3N` result is a
-13-digit millisecond value. GNU coreutils 9.11 is the implementation observed
-on the WSL and native macOS qualification hosts; this does not claim that
-other compatible implementations have been qualified, and GEO-002 does not
-install `date` or coreutils.
-The supported Python policy is a numeric minimum of `3.11` with no maximum
-version gate or tested-minor whitelist. Python 3.9 and 3.10 users must choose a
-supported host interpreter themselves; GEO-002 does not install or switch one.
+The host Nextflow cache path may initially be absent; the resolved host runtime
+may initialize it. A file at that path is refused. GEO-002 neither precreates
+the cache nor supplies a runtime fallback. In the workflow child environment,
+route-changing inherited `NXF_*` values are removed and the product sets
+`NXF_SYNTAX_PARSER=v1` for its controlled fetchngs 1.12.0 projection.
 
-The declared R packages are managed in the active host R library under the
-existing compatibility policy. Formal execution may install missing declared
-packages and resolver-required dependencies without upgrading an already
-compatible package. An incompatible installed package stops with a clear
-`SOP-GEO-002 --maintain` recommendation. `--maintain` may install missing
-declared packages and may update declared packages only under its explicit
-maintenance authorization; it never upgrades R or changes the Bioconductor
-release line.
+Routine execution can install missing declared R packages and their required
+dependencies in the selected host R library, with updates disabled. Compatible
+installed packages are reused; incompatible installed APIs stop with a
+maintenance recommendation. This package behavior does not install R or change
+the Bioconductor release line.
 
-The frozen fetchngs 1.12.0 projection runs through the product-owned local
-route configuration. GEO-002 removes inherited route-changing `NXF_*` state
-and sets `NXF_SYNTAX_PARSER=v1` in the child environment for that projection.
-Users do not need to export this variable.
+## Install and ownership
 
-## Install
+Run `./SOP-GEO-002 --install` from the extracted bundle root. The launcher
+validates the manifest, member hashes and ownership, stages the versioned
+release under `~/.local/share/SOP-GEO-002`, and publishes the stable
+`~/.local/bin/SOP-GEO-002` command. Put `~/.local/bin` on PATH yourself;
+shell profiles are not edited. Installed commands require Home itself.
 
-For a formal release installation, use the matching archive and sidecar. From
-the extracted top-level bundle directory, run:
+An identical intact installation is a no-op. An older installation requires
+explicit upgrade; newer versions, changed owned content and the same version
+with a different identity are refused. Installation verifies program identity,
+not the full scientific environment or dataset availability.
 
-```bash
-./SOP-GEO-002 --install
-```
+## Upgrade
 
-The bundle-root launcher validates the archive manifest, payload checksums,
-and ownership before staging the versioned release under
-`$HOME/.local/share/SOP-GEO-002`. After installation, put
-`$HOME/.local/bin` on `PATH` and run installed commands from `~`.
-
-## Runtime and maintenance
-
-```bash
-SOP-GEO-002 GSE<number>
-SOP-GEO-002 GSE<number> --resume
-SOP-GEO-002 --doctor
-SOP-GEO-002 --maintain
-```
-
-`--doctor` is read-only. `--maintain` checks the current installation,
-capabilities, declared R packages, and bundled fetchngs projection without a
-GSE acquisition. It may install missing declared R packages and may perform
-declared-package updates only when explicitly authorized for maintenance. A
-compatible installed package is reused without automatic upgrade.
-
-Upgrade requires one unified archive with a version higher than the active
-release:
-
-```bash
-SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
-```
-
-For the v1.2.0 Formal command, the `--from` path must be absolute. The v1.5.0
-candidate also accepts a path relative to Home. Without `--from`, upgrade
-searches the current directory according to the installed lifecycle contract.
-Upgrade and
-uninstall remain manifest-controlled operations: they do not remove formal
-results under `~/Lab_Project`, shared R libraries, host runtimes, or host
-caches.
-
-The v1.2.0 release removes fixed total-count and 10 GiB acquisition gates.
-It still admits a run only when its exact metadata,
-direct-FTP expected artifacts, checksums, no-clobber rules, and conservative
-free-space estimate pass. The estimate is a conservative admission condition,
-not a peak-use or full-run capacity guarantee.
-
-## Runtime checklist and BENEDICT template
-
-The release carries the authoritative runtime checklist in
-`config/product_dependencies.tsv`. The reusable BENEDICT structure has four
-columns: `component`, `command`, `min_version`, and `notes`. `component` is a
-unique stable dependency key; `command` is the bare command entry point,
-without arguments or shell expressions; `min_version` is the SOP's numeric
-minimum support policy; and `notes` records additional functional requirements
-or usage context for people and future tooling. Notes are not executable rule
-language.
-
-All rows in this table are required host-provided capabilities. An empty
-`min_version` means that the capability remains required but no numeric lower
-bound is declared; it does not mean that the dependency is optional. Values do
-not express a maximum, version range, or tested-version whitelist. The table
-does not record bundle identities or fixed workflow parameters. Those remain in
-`config/fetchngs_provenance.tsv`, the existing route override, and the current
-controller expectations; the fixed `host` profile and `ftp` download method
-remain unchanged. SOPHIA may later extract this format for checking or
-installation; this release does not create or modify SOPHIA. SOPHIA may later
-use these records, but no runtime package-management interface or automatic
-runtime upgrade is implemented here.
-
-The Python lower bound is `3.11`. Its notes retain the required standard-
-library epoch-millisecond probe; the Nextflow notes also record the frozen
-task wrapper's host `date +%s%3N` requirement, whose output must be a 13-digit
-millisecond value. The current recorded support lines are R `>=4.1` for the
-direct GEOquery dependency, Java `>=17`, Nextflow `>=25.10.7`, and GNU Wget
-`>=1.20.1`. The Nextflow product line is a conservative GEO-002 support
-policy; the vendor configuration declares an upstream syntax floor of
-`>=23.04.0`, which is not a promise that every intermediate release is
-qualified. Python `3.11` is the product policy and is not claimed as a floor
-introduced by the epoch API. The current test versions are recorded in the
-Stage 2 validation report. MD5 has no numeric lower bound, but the actual
-`md5sum -c` capability is required. R package requirements remain in
-`config/r_dependencies.tsv`; they are not duplicated in the top-level
-checklist.
-
-### What the product actually checks
-
-The declared floors are the approved support policy, not a claim that every
-minimum is numerically probed at run time. Current behavior:
-
-- **Python** — a numeric `>= 3.11` check is enforced before scientific work.
-- **Rscript, Java, Nextflow, GNU-wget, MD5** — the executable capability is
-  required by preflight and is probed for presence/functional use; a missing
-  capability fails closed. GNU wget compatibility is validated against the
-  frozen transfer constraint at acquisition.
-- **R packages** — loaded through the API probes in `config/r_dependencies.tsv`;
-  missing declared packages may be installed by `--maintain`.
-- The R, Java and Nextflow numeric floors above are documented support floors.
-  They are not independently re-verified as exact minimum versions merely
-  because they are declared. Do not present a declared but unchecked floor as
-  verified, and do not change a support floor to match a development host.
-
-`--maintain` may install missing declared R packages in the active host R
-library and, only when `SOP_GEO_002_MAINTAIN_UPGRADE=1` is set, request updates;
-it also performs an upstream candidate check that needs network access. It does
-not activate a candidate or change the installed release. Its terminal summary
-and the `maintenance_report.tsv` under the printed report root record the actual
-component results, including failures or unavailable checks.
-
-## Isolated candidate source diagnosis
-
-The existing R engine source route honors `SOP_GEO_002_ROOT` for modules. It now
-also honors the existing Python `SOP_GEO_002_FORMAL_ROOT` output setting, so the
-R invocation and downstream delivery consumers use the same absolute output
-root. A relative path or existing file is rejected. Source diagnosis from an
-isolated output root does not prove the installed payload. Stage D uses a
-task-owned candidate Home, bundle and output root for installed-entry evidence
-while preserving the active Formal installation.
+For an intact v1.2.0 installation, download, verify and extract the v1.5.0
+archive, then run its extracted launcher by absolute path from Home:
 
 ```bash
 cd ~
-SOP_GEO_002_ROOT=/absolute/path/to/SOP-GEO-002 \
-SOP_GEO_002_FORMAL_ROOT=/absolute/path/to/isolated-validation-output \
-Rscript /absolute/path/to/SOP-GEO-002/SOP_GEO_002_v1.5.0.R GSE268256
+/absolute/path/to/SOP-GEO-002-v1.5.0/SOP-GEO-002 \
+  --upgrade --from /absolute/path/to/SOP-GEO-002-v1.5.0.tar.gz
+SOP-GEO-002 --version
 ```
 
-The engine filename identifies this candidate source, not a Formal release.
-Source diagnosis still follows the ordinary discovery, identity,
-selection, acquisition authorization and integrity path. Component or cancelled
-runs do not establish complete acquisition.
+The exact published v1.2.0 to v1.5.0 route was exercised during Stage D.
+The old installed lifecycle expects the retired uninstall shell and cannot
+consume the new layout directly. The new bundle's single lifecycle validates
+the old ownership record and removes the old registered shell during upgrade.
+Direct upgrade from other historical versions is not newly qualified here.
+
+After migration, use the installed command for a later, separately released
+version: `SOP-GEO-002 --upgrade --from /absolute/or/Home-relative/archive.tar.gz`.
+The matching `.sha256` sidecar must be beside the archive. Without `--from`,
+search is limited to Home itself; zero/multiple matches require an explicit
+choice. Downgrades and same-version different-content replacement are refused.
+An identical same-version archive is already current.
+
+Upgrade protects user results, shared dependencies and unrelated content. An
+unfinished resumable acquisition blocks the switch. Failure before activation
+verification restores the replaced controls; cleanup failures after activation
+are reported without pretending the new version was reverted. There is no
+public rollback command, persistent predecessor store or crash-recovery journal.
+Do not run concurrent lifecycle operations.
+
+## Uninstall
+
+```bash
+cd ~
+SOP-GEO-002 --uninstall
+```
+
+The command validates ownership and prompts `Continue uninstall? [Y/N]`.
+Y/Yes proceeds; N/No, blank input, EOF or Ctrl-C at the prompt cancels. Ordinary
+payload may already be missing, but modified files, redirected paths, or invalid
+or missing required ownership controls stop removal. Uninstall does not import
+the ordinary runtime-preflight payload or require a scientific environment.
+
+Verified owned files are removed individually and only empty owned directories
+are removed. Results under `~/Lab_Project`, unlisted content, other SOPs,
+shared libraries/runtimes, archives, sidecars and extracted bundles remain.
+Caught deletion failures/interrupts retain or restore controls so the same
+command can be retried after the cause is resolved. This is not a power-loss or
+uncatchable-kill guarantee. Exact retained paths and incomplete cleanup are
+reported; missing controls are not called a successful uninstall.
+
+## Diagnosis and maintenance
+
+`SOP-GEO-002 --doctor` reads the latest retained real failure or review stop;
+it does not recover, repair, install or modify results. `--resume` separately
+uses the existing recovery eligibility and confirmation; exhausted transfer
+attempts cannot be reset by Doctor advice.
+
+`SOP-GEO-002 --maintain` checks installation, runtime, declared R packages,
+current projection and upstream candidate state. Missing declared packages may
+be installed. Only `SOP_GEO_002_MAINTAIN_UPGRADE=1` requests package updates.
+The report records actual component results and unavailable/failed checks,
+even after an early failure. An upstream workflow candidate reported `CHANGED`
+is not activated and does not replace the bundled projection or product.
+
+## Development checks
+
+Build using `scripts/build_release_bundle.sh /absolute/output-directory`.
+Source diagnosis through the R engine's existing `SOP_GEO_002_ROOT` and absolute
+`SOP_GEO_002_FORMAL_ROOT` settings is distinct from installed-entry verification.
+Use isolated task-owned output roots and homes. Neither source diagnosis nor a
+cancelled metadata-only run establishes a complete read-file acquisition.
+The four-column dependency checklist is static product configuration; observed
+versions and probe results belong in run/maintenance records, not that table.

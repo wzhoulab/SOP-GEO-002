@@ -26,7 +26,7 @@ Lifecycle:
   $HOME/.local/bin/SOP-GEO-002 --uninstall
 
 The extracted bundle root installs from its own directory. To upgrade a
-v1.2.0 installation to this shell-free candidate, invoke this extracted
+v1.2.0 installation to this v1.5.0 release, invoke this extracted
 bundle command by absolute path while in Home, with --upgrade --from. The
 old installed lifecycle cannot consume the new package layout. After that
 migration, use the managed command under $HOME/.local/bin for upgrade,
@@ -81,14 +81,14 @@ case "${1-}" in
   --upgrade)
     shift
     require_home
-    [ "$#" -eq 2 ] && [ "$1" = "--from" ] && [ -n "$2" ] || { echo "SOP-GEO-002: extracted candidate upgrade requires --from ARCHIVE" >&2; exit 2; }
+    [ "$#" -eq 2 ] && [ "$1" = "--from" ] && [ -n "$2" ] || { echo "SOP-GEO-002: extracted bundle upgrade requires --from ARCHIVE" >&2; exit 2; }
     [ -f "$SCRIPT_DIR/lifecycle.py" ] || { echo "SOP-GEO-002: bundle lifecycle is missing" >&2; exit 2; }
     exec "$python3" "$SCRIPT_DIR/lifecycle.py" --bundle-root "$SCRIPT_DIR" --upgrade --from "$2"
     ;;
   --maintain)
     shift
     [ "$#" -eq 0 ] || { echo "SOP-GEO-002: --maintain accepts no extra arguments" >&2; exit 2; }
-    echo "SOP-GEO-002: bundle root supports --install only; use the installed command at \$HOME/.local/bin/SOP-GEO-002 --maintain" >&2
+    echo "SOP-GEO-002: bundle maintenance is not supported; use the installed command at \$HOME/.local/bin/SOP-GEO-002 --maintain" >&2
     exit 2
     ;;
   *)

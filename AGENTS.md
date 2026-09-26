@@ -217,14 +217,16 @@ Stage A member-scope decisions and Stage B handoff semantics retained in
 the GSM roster, linked SRA/ENA evidence defines experiment, run and supported
 direct FASTQ facts, and no discovery label alone authorizes a download.
 
-The formal installed product is v1.2.0. The current v1.5.0 source is a
-development candidate under [issue #14](https://github.com/wzhoulab/SOP-GEO-002/issues/14).
-That issue authorizes Stage D implementation, validation, commit, push to
-`dev/v1.5.0-stage-d`, and a completion comment; it forbids merge, tag, release,
-and replacement of the active Formal installation. Preserve accepted Stage A/B/C
-evidence and existing user results, including the GSE186775 delivery and
-GSE148465 exhausted occurrence. Use isolated candidate homes and outputs for
-installation and task verification.
+The current product version is v1.5.0. Stages A–D (#11–#14) are accepted
+and closed at `ab0c5806bb8574c47e02449aeb904f179ca8d25e`. Release closeout
+is authorized by [issue #15](https://github.com/wzhoulab/SOP-GEO-002/issues/15),
+including directly necessary documentation, focused verification, commit/push,
+merge, new v1.5.0 tag and formal assets. The release record distinguishes
+prepared source from actual publication; authorization does not make an
+unfinished publication complete. Do not replace the user's active installation,
+rewrite history, expand scientific or platform support, or start BRS development.
+Preserve all accepted evidence, the GSE186775 delivery and GSE148465 exhausted
+occurrence. Use isolated task-owned homes and outputs for validation.
 
 The maintained lifecycle source is `lifecycle/lifecycle.py`, built by
 `scripts/build_release_bundle.sh` into the bundle root and installed control
