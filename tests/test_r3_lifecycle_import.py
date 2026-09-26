@@ -76,7 +76,8 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r3-import-") as temporary:
         probe = (
             "import pathlib, runpy, sys\n"
             "script = sys.argv[1]\n"
-            "runpy.run_path(script, run_name='__test__')\n"
+            "lifecycle = runpy.run_path(script, run_name='__test__')\n"
+            "lifecycle['_bootstrap_runtime_preflight']()\n"
             "module = pathlib.Path(sys.modules['runtime_preflight'].__file__).resolve()\n"
             "print('MODULE_ORIGIN=' + str(module))\n"
             "print('SYSPATH_ZERO=' + str(pathlib.Path(sys.path[0]).resolve()))\n"

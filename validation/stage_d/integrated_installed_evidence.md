@@ -31,7 +31,8 @@ set SHA-256 `9c4b4f77a94a0f905814f735f5b24dcc1307143bdac0656d5705a758a2a3b8df`,
 completed metadata preflight for 74 direct paired references, and quit before
 download. The earlier real-file delivery remains bound to its original
 candidate archive; this later metadata-only test does not relabel that transfer.
-Rebuilding the current product source on 2026-09-25 produced an archive
+Rebuilding the source submitted as `3d44647d0d2cad03771208288e8cd653f19f7b4b`
+on 2026-09-25 produced an archive
 byte-for-byte identical to this later candidate (`cmp` and SHA-256 both
 matched). Stage D validation scripts, tables, and notes are outside that
 product bundle and remain separately identified below.
@@ -90,6 +91,18 @@ The current projection remained 1.12.0. The earlier observed `UNAVAILABLE`
 report for a missing old workflow path was an implementation defect; the
 repaired installed report distinguishes an obtained but changed candidate.
 
+The original product-generated [maintenance component records](evidence/integrated_maintain_original/)
+are retained unchanged: R package output/table, runtime-preflight output/status,
+candidate-check output, and the combined maintenance table. They were copied
+from the original integration Home's `.cache/sop-geo-002-maintain-8yqnnkko/`
+before that temporary Home became unavailable. The combined table's SHA-256
+is `16f00ebb28685b503280e62a05e563394ff7b6d7a7815ea62784d54bb6fb56a8`.
+They belong to release identity `511fa9b6de7ff409ad8e26763cffe1bb788894743eb521f50f7d35c344359c24`,
+not the review-repair artifact below. A durable original top-level
+lifecycle/maintain command-and-exit transcript was not found. The new local
+command observations below fill that evidence gap for the repaired lifecycle;
+no retrospective terminal log was reconstructed.
+
 Doctor on the accepted GSE203518 delivery reported no retained failure.
 The same installed candidate also ran GSE147792 through live GEO/ENA metadata,
 then stopped before file transfer with four approved SRR, zero frozen files,
@@ -117,9 +130,27 @@ confirmed one 11-column BRS-001 handoff row referring to the complete SE
 unit. The delivery was copied to a new task-owned location; four local Run
 README links and the handoff FASTQ link resolved within that moved copy.
 The compact [delivery check](evidence/gse203518_delivery.json) records the
-exact bytes and digests. The FASTQ and moved copy remain outside Git under
-`GEO002_StageD_Raw/integrated/`; this producer result is not a BRS intake
-or acceptance claim.
+exact bytes and digests. The [unchanged product-record copy](evidence/gse203518_product_records/)
+now includes the actual Run README, run summary, selected/approved/expected
+scope, completeness, reconciliation, inventory, readiness, workflow and
+configuration records, library metadata, and the 11-column handoff. The first
+16 files were byte-compared with both the original delivery and its full moved
+copy during R2 collection; the configuration snapshot was then copied from
+the retained full moved delivery. All 17 review files match that retained
+delivery, with per-file SHA-256 values in the existing delivery-check JSON.
+
+The original run was produced in
+`/tmp/geo002-stage-d-candidate/integration-home/Lab_Project/Public_GEO_RNAseq_FASTQ/GSE203518`
+by archive `59c195d2fd73cb11aa9c296cbabbbc5648babc40dbffdbb2d2dad0932356728e`
+and release identity `511fa9b6de7ff409ad8e26763cffe1bb788894743eb521f50f7d35c344359c24`.
+That temporary installation/delivery is no longer present at the final review
+check. The recoverable complete delivery, including the FASTQ and bulky logs,
+remains at `../GEO002_StageD_Raw/integrated/moved_GSE203518/` relative to the
+repository root. The committed copy is metadata-only: its unchanged Run README
+retains the original run location and FASTQ link, and the linked FASTQ is
+deliberately absent from Git. The earlier body/integrity and moved-link checks
+apply to the actual complete local delivery, not this review copy. No new
+transfer was performed for R2; this producer result is not BRS intake acceptance.
 
 ## Verification and limits
 
@@ -131,3 +162,69 @@ uninstall checks establish the affected WSL execution path observed here.
 They do not establish macOS v1.5.0 qualification or replace the exact
 artifact/platform acceptance authority. Full survey results and remaining
 limitations are tracked in this directory's roster and cohort records.
+
+## R1–R3 review repair observations
+
+The [review](https://github.com/wzhoulab/SOP-GEO-002/issues/14#issuecomment-5841881695)
+identified that uninstall imported ordinary `runtime_preflight.py` before it
+could validate the installation and ask for confirmation. The lifecycle now
+loads that exact module only for runtime-dependent actions. Uninstall uses its
+retained controls and standard-library ownership validation; absent ordinary
+payload remains permitted, while altered files, symlinks and invalid controls
+still stop removal. A caught `KeyboardInterrupt` during deletion now follows
+the same control-restoration path as a deletion error.
+
+| Repaired object | Identity |
+| --- | --- |
+| Source reviewed before repair | `3d44647d0d2cad03771208288e8cd653f19f7b4b` |
+| New candidate archive SHA-256 | `0e6a5006f7a19d2773849764bca4f30066706d4f28472754a7cb9d93537d0c24` |
+| New installed release identity | `3890d6d0ee07a9c19fc101850bc03e97a1f51c084215be4a574e9404c6dfa7f9` |
+| Recoverable new candidate and task-owned observations | `../GEO002_StageD_Raw/review_r1_r3/` relative to the repository root |
+
+The [actual command transcript](evidence/lifecycle_review_commands.log) records
+UTC, exact argv, caller directory, environment, confirmation input, output,
+and exit status for the new artifact. Fresh install, installed help/version,
+maintain, an isolated exact-published-v1.2.0 upgrade, and confirmed uninstall
+returned 0. Home enforcement returned 2. Blank, N, and EOF cancellations
+returned 0 and retained the installation. Missing ordinary preflight and README
+files did not prevent confirmation or removal. Controlled failures were
+injected after deleting the ordinary preflight module (`OSError`) and after
+deleting the lifecycle control (`KeyboardInterrupt`); both returned 2 with
+`UNINSTALL_INCOMPLETE`, restored the four control files byte-for-byte with
+their original modes, and then accepted cancellation and a successful retry
+from fresh unmodified installed-command processes. User-data/shared-library
+sentinels and unlisted content survived. Fault injection was confined to the
+test process through a task-owned `sitecustomize.py`; the installed product
+and its ownership records were not patched to bypass a gate.
+
+The new [raw maintain records](evidence/lifecycle_review_maintain/) retain the
+same observed prerequisite versions: R 4.3.1, Python 3.13.5, Java 21.0.6,
+Nextflow 26.04.6, GNU wget 1.25.0, GNU coreutils MD5 8.25, GEOquery 2.74.0,
+and Biobase 2.62.0. Exact executable/library paths and probe exits are in
+`runtime_preflight.tsv` and `r_packages.tsv`. With
+`SOP_GEO_002_MAINTAIN_UPGRADE=0`, both declared R packages were already
+loadable; no package installation or upgrade occurred. The current controlled
+fetchngs 1.12.0 projection passed, while the obtained 1.13.0 candidate was
+reported `CHANGED` and was not activated. The original temporary Formal asset
+copy was unavailable, so the published 1.2.0 archive and sidecar were retrieved
+again into the new task-owned directory; its SHA-256 matched the accepted
+`6fdfb5a1ff0ebdae3596ee9631f48b111da7e1060317380a2d5aaa7b42f93046`.
+
+The [focused regression transcript](evidence/lifecycle_review_tests.log)
+records all 14 lifecycle tests, the hermetic import/layout/no-fallback script,
+and the Stage C terminal/report/maintain presentation script passing. The new
+tests first reproduced the missing-payload and failed-retry defects, then
+passed on this repair; they also verify rejection of changed/symlinked payload
+through the actual installed command. Caught deletion errors and interrupts
+were tested; no power-loss or uncatchable-kill recovery claim is made.
+
+Package-member comparison against the reviewed `3cd10e...` archive found
+changes only in `lifecycle.py`, `CHANGELOG.md`, and
+`docs/installation_and_runtime.md`. Scientific recognition, file discovery,
+acquisition, report generation and handoff payload are unchanged. The 1,000-GSE
+tables and the original real transfer therefore retain their original
+candidate identities and remain applicable; neither was rerun or relabeled as
+an execution of this new artifact. R3 changes only the Stage D README's
+interpretation of the four shared ONT relationships: joint-survey long-read
+targets map to GEO-002 exclusions. All original comparison values and the
+two-GSE/two-member identities remain unchanged.

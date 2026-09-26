@@ -183,22 +183,28 @@ class PortableLifecycleTests(unittest.TestCase):
 
     def test_confirmed_uninstall_allows_missing_payload_and_keeps_unlisted_file(self):
         home = self.home("uninstall-owned")
-        self.assertEqual(lifecycle.install_bundle(self._bundle_root(), home), "INSTALLED")
+        self._install_command(home)
         release = home / ".local/share/SOP-GEO-002/releases/1.5.0"
         (release / "README.md").unlink()
+        (release / "python/runtime_preflight.py").unlink()
         foreign = release / "user-note.txt"
         foreign.write_text("preserve\n")
         foreign_empty_dir = release / "user-empty-dir"
         foreign_empty_dir.mkdir()
+        data = home / "Lab_Project/keep.txt"
+        data.parent.mkdir()
+        data.write_text("user data\n")
         launcher = home / ".local/bin/SOP-GEO-002"
         env = {**os.environ, "HOME": str(home)}
-        cancelled = subprocess.run([str(launcher), "--uninstall"], cwd=home, env=env,
-                                   input="\n", text=True, capture_output=True)
-        self.assertEqual(cancelled.returncode, 0, cancelled.stdout + cancelled.stderr)
-        self.assertIn("UNINSTALL_CANCELLED", cancelled.stdout)
-        self.assertTrue(lifecycle._manifest_path(home).is_file())
+        for answer in ("\n", "N\n", ""):
+            cancelled = subprocess.run([str(launcher), "--uninstall"], cwd=home, env=env,
+                                       input=answer, text=True, capture_output=True)
+            self.assertEqual(cancelled.returncode, 0, cancelled.stdout + cancelled.stderr)
+            self.assertIn("Continue uninstall? [Y/N]", cancelled.stdout)
+            self.assertIn("UNINSTALL_CANCELLED", cancelled.stdout)
+            self.assertTrue(lifecycle._manifest_path(home).is_file())
         removed = subprocess.run([str(launcher), "--uninstall"], cwd=home, env=env,
-                                 input="Yes\n", text=True, capture_output=True)
+                                 input="yEs\n", text=True, capture_output=True)
         self.assertEqual(removed.returncode, 0, removed.stdout + removed.stderr)
         self.assertIn("UNINSTALLED", removed.stdout)
         self.assertIn("retained unlisted content", removed.stdout)
@@ -206,6 +212,78 @@ class PortableLifecycleTests(unittest.TestCase):
         self.assertTrue(foreign_empty_dir.is_dir())
         self.assertIn(str(foreign_empty_dir), removed.stdout)
         self.assertFalse(launcher.exists())
+        self.assertEqual(data.read_text(), "user data\n")
+
+    def test_installed_uninstall_restores_controls_and_retries_after_deletion_fault(self):
+        # The fault runs in the real installed command's interpreter. The retry
+        # is a new, unmodified entry, so a preloaded payload cannot mask R1.
+        for victim, error in (("releases/1.5.0/python/runtime_preflight.py", "OSError"),
+                              ("lifecycle.py", "KeyboardInterrupt")):
+            with self.subTest(victim=victim):
+                home = self.home("interrupted-" + error)
+                self._install_command(home)
+                product = home / ".local/share/SOP-GEO-002"
+                launcher = home / ".local/bin/SOP-GEO-002"
+                controls = [launcher, product / "lifecycle.py", lifecycle._manifest_path(home),
+                            product / "releases/1.5.0/RELEASE_MANIFEST.json"]
+                before = {path: (path.read_bytes(), path.stat().st_mode) for path in controls}
+                data = home / "Lab_Project/keep.txt"
+                data.parent.mkdir()
+                data.write_text("preserve after interruption\n")
+                foreign = product / "user-note.txt"
+                foreign.write_text("unlisted\n")
+                fault = self.temp / ("fault-" + error)
+                fault.mkdir()
+                (fault / "sitecustomize.py").write_text(
+                    "import pathlib\n"
+                    "original_unlink = pathlib.Path.unlink\n"
+                    "def controlled_unlink(path, *args, **kwargs):\n"
+                    "    result = original_unlink(path, *args, **kwargs)\n"
+                    f"    if path == pathlib.Path({str(product / victim)!r}):\n"
+                    f"        raise {error}('controlled deletion fault after removal')\n"
+                    "    return result\n"
+                    "pathlib.Path.unlink = controlled_unlink\n")
+                clean_env = {key: value for key, value in os.environ.items()
+                             if key not in {"PYTHONPATH", "PYTHONHOME"}}
+                clean_env["HOME"] = str(home)
+                stopped = subprocess.run([str(launcher), "--uninstall"], cwd=home,
+                                         env={**clean_env, "PYTHONPATH": str(fault)},
+                                         input="Y\n", text=True, capture_output=True)
+                self.assertEqual(stopped.returncode, 2, stopped.stdout + stopped.stderr)
+                self.assertIn("UNINSTALL_INCOMPLETE", stopped.stderr)
+                self.assertFalse((product / "releases/1.5.0/python/runtime_preflight.py").exists())
+                for path, expected in before.items():
+                    self.assertEqual((path.read_bytes(), path.stat().st_mode), expected)
+                retried = subprocess.run([str(launcher), "--uninstall"], cwd=home,
+                                         env=clean_env, input="Y\n", text=True, capture_output=True)
+                self.assertEqual(retried.returncode, 0, retried.stdout + retried.stderr)
+                self.assertIn("UNINSTALLED", retried.stdout)
+                self.assertFalse(launcher.exists())
+                self.assertFalse(lifecycle._manifest_path(home).exists())
+                self.assertEqual(data.read_text(), "preserve after interruption\n")
+                self.assertEqual(foreign.read_text(), "unlisted\n")
+
+    def test_installed_uninstall_rejects_changed_or_symlink_payload(self):
+        for changed in ("bytes", "symlink"):
+            with self.subTest(changed=changed):
+                home = self.home("changed-" + changed)
+                self._install_command(home)
+                payload = home / ".local/share/SOP-GEO-002/releases/1.5.0/python/runtime_preflight.py"
+                outside = home / "user-file.txt"
+                outside.write_text("preserve\n")
+                if changed == "bytes":
+                    payload.write_text("raise RuntimeError('must not import changed payload')\n")
+                else:
+                    payload.unlink()
+                    payload.symlink_to(outside)
+                result = subprocess.run([str(home / ".local/bin/SOP-GEO-002"), "--uninstall"],
+                                        cwd=home, env={**os.environ, "HOME": str(home)},
+                                        input="Y\n", text=True, capture_output=True)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("MANAGED_FILE_CHANGED", result.stderr)
+                self.assertNotIn("Continue uninstall?", result.stdout)
+                self.assertTrue(lifecycle._manifest_path(home).is_file())
+                self.assertEqual(outside.read_text(), "preserve\n")
 
     def test_missing_lifecycle_cannot_claim_uninstalled(self):
         home = self.home("missing-lifecycle")
@@ -244,6 +322,14 @@ class PortableLifecycleTests(unittest.TestCase):
         temporary, bundle = lifecycle.extract_archive(self.bundle)
         self.addCleanup(lambda: shutil.rmtree(temporary, ignore_errors=True))
         return bundle
+
+    def _install_command(self, home):
+        bundle = self._bundle_root()
+        result = subprocess.run([str(bundle / "SOP-GEO-002"), "--install"], cwd=bundle,
+                                env={**os.environ, "HOME": str(home)},
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("INSTALLED", result.stdout)
 
 
 if __name__ == "__main__":

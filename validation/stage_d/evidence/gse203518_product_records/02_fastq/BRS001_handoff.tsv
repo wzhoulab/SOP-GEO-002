@@ -1,0 +1,2 @@
+unit_id	sample_id	source_experiment	source_run	organism	organism_context	assay	library_selection	layout	fastq_1	fastq_2
+SRR19346937	GSM6175517	SRX15405987	SRR19346937	Homo sapiens	RESOLVED	RNA-Seq	cDNA	SE	SRX15405987_SRR19346937.fastq.gz	

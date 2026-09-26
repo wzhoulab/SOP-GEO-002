@@ -19,6 +19,9 @@
   Illumina sequencing statement. The controlled fetchngs samplesheet and
   mapping projection now escapes deposited quote characters in CSV fields,
   preserving run/file columns for titles containing quotes and commas.
+  Uninstall remains callable when ordinary runtime payload is missing and
+  restores its ownership controls after a caught deletion error or interrupt,
+  so the installed command can retry without reconstructing payload files.
   Maintenance reports an observed upstream
   workflow-layout change as `CHANGED` while
   retaining the active fetchngs projection. Outcomes and limitations are

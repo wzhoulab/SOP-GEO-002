@@ -1,0 +1,2 @@
+schema_version	gse_accession	gsm_accession	srx_accession	approved_srr_count	approved_srrs	delivered_srr_count	delivered_srrs	expected_fastq_count	delivered_fastq_count	delivered_bytes	branch_delivery_state	reason_codes
+0.3.0-dev	GSE203518	GSM6175517	SRX15405987	1	SRR19346937	1	SRR19346937	1	1	244466086	PASS	

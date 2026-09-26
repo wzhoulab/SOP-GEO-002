@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 VERSION = "1.5.0"
 
 
-def _bootstrap_runtime_preflight() -> None:
+def _bootstrap_runtime_preflight():
     """Load the exact product-owned preflight before lifecycle imports it."""
     entry = pathlib.Path(__file__).resolve()
     # The maintained source resides in lifecycle/; generated bundle and
@@ -80,12 +80,9 @@ def _bootstrap_runtime_preflight() -> None:
                 + "; resolved "
                 + str(origin)
             )
-
-
-_bootstrap_runtime_preflight()
-from runtime_preflight import portable_epoch_millis, require_supported_python
-
-require_supported_python()
+    module = sys.modules["runtime_preflight"]
+    module.require_supported_python()
+    return module
 
 
 PRODUCT = "SOP-GEO-002"
@@ -122,7 +119,8 @@ def utc_now() -> str:
 
 
 def epoch_millis() -> str:
-    return portable_epoch_millis(pathlib.Path(sys.executable), pathlib.Path.cwd())
+    return _bootstrap_runtime_preflight().portable_epoch_millis(
+        pathlib.Path(sys.executable), pathlib.Path.cwd())
 
 
 def sha256_file(path: pathlib.Path) -> str:
@@ -775,7 +773,7 @@ def uninstall(home: pathlib.Path) -> str:
                     directory.rmdir()
             except OSError:
                 pass
-    except Exception as error:
+    except (Exception, KeyboardInterrupt) as error:
         restoration_errors = []
         for source in _tree_files(backup):
             target = home / source.relative_to(backup)
@@ -1103,6 +1101,11 @@ def main(argv: list[str] | None = None) -> int:
     modes = sum(bool(value) for value in (args.install, args.upgrade, args.uninstall, args.maintain, args.build_bundle))
     if modes != 1:
         raise LifecycleError("LIFECYCLE_COMMAND_REQUIRED")
+    # Ownership-based removal must remain reachable when ordinary payload is
+    # absent. Only actions that use the runtime load its exact preflight module;
+    # uninstall validates the retained controls and payload without importing it.
+    if not args.uninstall:
+        _bootstrap_runtime_preflight()
     if args.build_bundle:
         if not args.source_root or not args.output or args.bundle_root or args.from_path:
             raise LifecycleError("BUILD_ARGUMENTS_REQUIRED")

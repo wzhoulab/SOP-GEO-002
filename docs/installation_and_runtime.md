@@ -12,6 +12,13 @@ route from Home for an isolated intact v1.2.0 installation: the old installed
 lifecycle requires its historical uninstall shell and cannot consume the
 new shell-free bundle. The candidate lifecycle validates and removes that
 old manifest-owned shell in its upgrade transaction.
+Candidate uninstall uses its retained lifecycle and ownership controls without
+importing ordinary runtime payload. Missing ordinary files are permitted;
+changed files, redirected paths, and missing or invalid controls still stop
+removal. A caught deletion failure or interruption restores the controls for
+a subsequent confirmed `SOP-GEO-002 --uninstall` retry. User results and
+unlisted content remain preserved. Other lifecycle actions still load the
+exact product preflight module; the declared host support boundary is unchanged.
 
 SOP-GEO-002 v1.2.0 is formally released as one platform-independent archive
 and matching sidecar:

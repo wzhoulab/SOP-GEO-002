@@ -1,0 +1,5 @@
+schema_version	entity_level	entity_accession	parent_gse_accession	parent_gsm_accession	parent_srx_accession	selected_denominator	expected_artifact_count	qualified_artifact_count	complete_srr_count	total_approved_srr_count	availability_state	availability_reason	acquisition_result	completeness	publication_disposition	reason_codes	expected_artifact_hash	calculation_utc
+0.3.0-dev	GSE	GSE203518				TRUE	1	1	1	1			OBSERVED	COMPLETE	PUBLISH		19bd16d8fc9249325135cd240a340cb034097b394e67a0ffdc6478dacdbfd29a	2026-09-25T05:56:10Z
+0.3.0-dev	GSM	GSM6175517	GSE203518			TRUE	1	1	1	1			OBSERVED	COMPLETE	PUBLISH		19bd16d8fc9249325135cd240a340cb034097b394e67a0ffdc6478dacdbfd29a	2026-09-25T05:56:10Z
+0.3.0-dev	SRX	SRX15405987	GSE203518	GSM6175517		TRUE	1	1	1	1			OBSERVED	COMPLETE	PUBLISH		19bd16d8fc9249325135cd240a340cb034097b394e67a0ffdc6478dacdbfd29a	2026-09-25T05:56:10Z
+0.3.0-dev	SRR	SRR19346937	GSE203518	GSM6175517	SRX15405987	TRUE	1	1	1	1	AVAILABLE	PUBLIC_DIRECT_FASTQ	OBSERVED	COMPLETE	PUBLISH		19bd16d8fc9249325135cd240a340cb034097b394e67a0ffdc6478dacdbfd29a	2026-09-25T05:56:10Z

@@ -264,15 +264,17 @@ for the recoverable member set without that earlier source-gap flag.
 
 GSE219146 and GSE219213 share two recoverable members,
 `GSM6774547/SRX18443822` and `GSM6774548/SRX18443823`, with a material
-historical target difference. Both historical records themselves label these
-members `ONT` with `read_class=long` yet assign `target=TRUE` and
-`target_bulk_rnaseq`. Current GEO, SRA, and ENA instrument facts identify
+target-scope difference across four GSE/member relationships. The joint
+survey permits long-read targets, so its `ONT`, `read_class=long`,
+`target=TRUE`, and `target_bulk_rnaseq` values are compatible with that
+survey's scope. Current GEO, SRA, and ENA instrument facts identify
 GridION/ONT, and the installed product consistently records
 `long_read_outside_scope`, `target=FALSE`, `UNSELECTED`, and `EXCLUDED`.
 Neither study's declared final file references include those SRX. The
-approved short-read requirement supports the current exclusion; the internal
-inconsistency of the recoverable historical final judgments remains an
-explicit comparison difference, not a basis to expand the current scope.
+four target differences are the expected mapping from the joint-survey
+scope to GEO-002's approved short-read scope, not evidence of an internal
+historical contradiction or a product scientific defect. The four original
+comparison rows, both GSEs, and both shared GSM/SRX identities are unchanged.
 
 GSE329224 and GSE329332 initially failed inside fetchngs because current
 approved SRR IDs had no ENA run-file rows. On the repaired installed candidate
@@ -602,10 +604,19 @@ gap, and one has no identity record. The listed source-limited file references
 are not claimed as complete GSE-wide inventories. Prior main-queue timeouts,
 old-candidate metadata failures, live-source membership changes, and their
 focused latest-candidate reruns keep separate archive and release identities.
-The final product-source bundle is SHA-256
+The product-source bundle submitted for the original cohort review at
+`3d44647d0d2cad03771208288e8cd653f19f7b4b` is SHA-256
 `3cd10e5527e7bc929e86a5f41e5a7057dc60215b96f73b05b3a63c1bae6cce73`
 with installed release identity
 `5790ed75148618935440d08d5818bbad6dd6611a94f30fa24ff1ada8e3a0def2`;
-earlier observations remain bound to their own exact identities. Candidate
+earlier observations remain bound to their own exact identities. The R1–R3
+review repair produces archive SHA-256
+`0e6a5006f7a19d2773849764bca4f30066706d4f28472754a7cb9d93537d0c24`
+and installed release identity
+`3890d6d0ee07a9c19fc101850bc03e97a1f51c084215be4a574e9404c6dfa7f9`.
+Its [installed lifecycle observations and retained raw delivery records](integrated_installed_evidence.md)
+are separate from the inherited cohort and real-transfer evidence. No
+scientific/file-discovery payload or original comparison table changed, and
+the 1,000-GSE cohort was not rerun. Candidate
 acceptance, v1.5.0 platform qualification, and any Formal designation remain
 decisions of their designated authorities.
