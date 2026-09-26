@@ -1,29 +1,33 @@
-# SOP-GEO-002 v1.5.0 installation and runtime
+# SOP-GEO-002 v1.5.1 installation and runtime
 
 Use the single product archive and its matching checksum from the
-[formal v1.5.0 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.5.0):
+[formal v1.5.1 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.5.1):
 
 ```text
-SOP-GEO-002-v1.5.0.tar.gz
-SOP-GEO-002-v1.5.0.tar.gz.sha256
+SOP-GEO-002-v1.5.1.tar.gz
+SOP-GEO-002-v1.5.1.tar.gz.sha256
 ```
 
 The [root README](../README.md#quick-start) is the primary Quick Start. The
 GitHub source archive is not the installable product. Verify the sidecar with
-`sha256sum -c SOP-GEO-002-v1.5.0.tar.gz.sha256` before extracting.
+`sha256sum -c SOP-GEO-002-v1.5.1.tar.gz.sha256` before extracting.
 
 ## Platform and evidence boundary
 
-The accepted v1.5.0 installed-entry observations cover WSL x86_64, including
-scientific discovery, metadata-only file discovery, a bounded actual transfer,
-installation, the exact published v1.2.0 upgrade and uninstall. The final
-release preparation inherits unchanged functional payload evidence and checks
-its changed presentation/package content separately. Exact identities and
-conditions are in the [release record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/v1.5.0_release_closeout.md).
+The accepted installed-entry scientific, transfer and lifecycle observations
+cover WSL x86_64, including scientific discovery, metadata-only file discovery,
+a bounded actual transfer, installation, the exact published v1.2.0 upgrade and
+uninstall. They retain their original v1.5.0 identity. The v1.5.1 closeout
+inherits that unchanged functional payload evidence and separately qualifies
+the exact v1.5.1 release artifact, its version identity and the v1.5.0 → v1.5.1
+upgrade. Exact identities and conditions are in the
+[v1.5.1 closeout record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.1/validation/v1.5.1_release_closeout.md)
+and the inherited
+[v1.5.0 release record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/v1.5.0_release_closeout.md).
 
 The portable archive is a packaging format, not evidence of universal platform
 support. Native macOS arm64 qualification is historical v1.1/v1.2 evidence;
-fresh v1.5.0 macOS qualification is not claimed. Release-host Linux checks do
+fresh macOS ARM qualification is not claimed. Release-host Linux checks do
 not establish native Linux as another scientific support profile. The
 installer's platform recognition alone does not establish qualification.
 
@@ -72,21 +76,32 @@ not the full scientific environment or dataset availability.
 
 ## Upgrade
 
-For an intact v1.2.0 installation, download, verify and extract the v1.5.0
+For an intact v1.5.0 installation, download and verify the v1.5.1 archive and
+upgrade with the installed command:
+
+```bash
+cd ~
+SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.5.1.tar.gz
+SOP-GEO-002 --version
+```
+
+For an intact v1.2.0 installation, download, verify and extract the v1.5.1
 archive, then run its extracted launcher by absolute path from Home:
 
 ```bash
 cd ~
-/absolute/path/to/SOP-GEO-002-v1.5.0/SOP-GEO-002 \
-  --upgrade --from /absolute/path/to/SOP-GEO-002-v1.5.0.tar.gz
+/absolute/path/to/SOP-GEO-002-v1.5.1/SOP-GEO-002 \
+  --upgrade --from /absolute/path/to/SOP-GEO-002-v1.5.1.tar.gz
 SOP-GEO-002 --version
 ```
 
-The exact published v1.2.0 to v1.5.0 route was exercised during Stage D.
-The old installed lifecycle expects the retired uninstall shell and cannot
-consume the new layout directly. The new bundle's single lifecycle validates
-the old ownership record and removes the old registered shell during upgrade.
-Direct upgrade from other historical versions is not newly qualified here.
+The exact published v1.2.0 to v1.5.0 route was exercised during Stage D; the
+v1.5.0 to v1.5.1 upgrade through the installed command is exercised in the
+v1.5.1 closeout. The old installed lifecycle expects the retired uninstall shell
+and cannot consume the new layout directly. The new bundle's single lifecycle
+validates the old ownership record and removes the old registered shell during
+upgrade. Direct upgrade from other historical versions is not newly qualified
+here.
 
 After migration, use the installed command for a later, separately released
 version: `SOP-GEO-002 --upgrade --from /absolute/or/Home-relative/archive.tar.gz`.

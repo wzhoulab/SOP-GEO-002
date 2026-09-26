@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.5.1 — 2026-09-26
+
+Bounded additive-delivery/handoff repair ([issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17)), published through [issue #18](https://github.com/wzhoulab/SOP-GEO-002/issues/18).
+
+- Additive acquisition remains delta-only at the network boundary: only the
+  newly added run delta is submitted to the controlled fetchngs route.
+- Qualified inherited FASTQs are now materialized from the accepted prior
+  delivery into the new candidate `02_fastq/`; the new physical copies are
+  re-qualified in the candidate and again in the published formal delivery.
+- `INHERITED_SNAPSHOT` provenance, source snapshot and source artifact
+  references remain truthful; copying does not turn an inherited object into a
+  current acquisition.
+- The 11-column `BRS001_handoff.tsv` contract is unchanged, and a published
+  additive delivery is now physically self-contained: every advertised FASTQ
+  path resolves inside that delivery, and moving the delivery does not require
+  the prior snapshot.
+- Free-space admission includes the bytes required to materialize inherited
+  copies, so a delta download cannot be admitted when the complete
+  self-contained delivery cannot fit.
+- Additive recovery requalifies the accepted source, re-copies or repairs the
+  inherited target and re-runs target-side verification; it cannot bypass
+  materialization or verification, and an unavailable source fails closed.
+- Two adjacent additive-path corrections accepted with the repair: a prior
+  FASTQ is located at canonical `02_fastq/<basename>` only when the prior
+  artifact inventory confirms it (otherwise fail closed), and a
+  pre-acquisition `ACCEPTED_PAYLOAD=NOT_APPLICABLE` observation is record-only
+  instead of blocking an otherwise valid additive acquisition.
+- No change to three-axis scientific admission, GSM selection, identity or
+  expected-artifact authority, partial-delivery semantics, UMI/strand metadata,
+  the BRS handoff schema, or BRS-001 itself. fetchngs remains 1.12.0.
+
+**Upgrade and result impact:** install or upgrade to v1.5.1 with the extracted
+bundle's documented route. Existing results are preserved; upgrading does not
+reclassify, backfill a handoff, or rerun earlier studies. Only additive
+deliveries published from v1.5.1 (or a v1.5.0 delivery re-inherited through it)
+use the new self-contained materialization behavior. No blanket invalidation or
+mandatory reanalysis is declared.
+
+**Limits:** no new scientific-classification behavior, no macOS ARM
+qualification or expanded platform claim, no fetchngs upgrade, no new BRS
+schema, no BRS end-to-end analysis qualification and no new 1,000-GSE
+execution. Formal platform evidence remains the accepted WSL x86_64 record;
+multi-generation additive inheritance remains fail-closed as documented by
+issue #17.
+
 ## 1.5.0 — 2026-09-26
 
 - Evaluate bulk observation, conventional broad-transcriptome task and short-read

@@ -29,7 +29,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 
 
 def _bootstrap_runtime_preflight():

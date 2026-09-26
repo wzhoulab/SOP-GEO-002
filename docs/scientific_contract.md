@@ -1,14 +1,18 @@
-# SOP-GEO-002 v1.5.0 scientific contract
+# SOP-GEO-002 v1.5.1 scientific contract
 
-This is the current v1.5.0 contract accepted through Stages A–D (#11–#14).
-It replaces GEO-only preliminary-result lock-in with scoped member/library
-judgments and precisely linked official supplementation before selection, and
-adds the producer BRS-001 handoff with conditional UMI/strand interpretation.
+This is the current v1.5.1 contract: the v1.5.0 contract accepted through
+Stages A–D (#11–#14) with the bounded additive-delivery/handoff repair accepted
+in [issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17). It replaces
+GEO-only preliminary-result lock-in with scoped member/library judgments and
+precisely linked official supplementation before selection, and adds the
+producer BRS-001 handoff with conditional UMI/strand interpretation.
 Acquisition formats, exact approved sets, artifact integrity, completeness and
 recovery responsibilities remain in force. Historical releases and results
 retain their original contracts and identities; upgrading does not reanalyze
-them. Release authorization and evidence are recorded in
-[issue #15](https://github.com/wzhoulab/SOP-GEO-002/issues/15).
+them. The v1.5.0 release authorization and evidence are recorded in
+[issue #15](https://github.com/wzhoulab/SOP-GEO-002/issues/15); the v1.5.1 patch
+release is recorded in
+[issue #18](https://github.com/wzhoulab/SOP-GEO-002/issues/18).
 
 ## Population and eligibility
 

@@ -1,6 +1,6 @@
 # Download and delivery boundary
 
-This document describes the v1.5.0 delivery implementation. Accepted identity,
+This document describes the v1.5.1 delivery implementation. Accepted identity,
 expected-set, integrity, completeness, recovery and no-clobber boundaries
 remain authoritative. Earlier releases retain their own evidence.
 
