@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -eu
 
-PRODUCT_VERSION="1.2.0"
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+PRODUCT_VERSION="$(cat "$SCRIPT_DIR/release/"*/VERSION 2>/dev/null || cat "$SCRIPT_DIR/VERSION" 2>/dev/null || true)"
 
 usage() {
   cat <<'EOF'
@@ -20,25 +20,42 @@ Routine usage:
 Lifecycle:
   ./SOP-GEO-002 --install
   $HOME/.local/bin/SOP-GEO-002 --upgrade
-  $HOME/.local/bin/SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz
+  $HOME/.local/bin/SOP-GEO-002 --upgrade --from /absolute/or/Home-relative/archive.tar.gz
+  /path/to/extracted/SOP-GEO-002 --upgrade --from /absolute/or/Home-relative/archive.tar.gz
   $HOME/.local/bin/SOP-GEO-002 --maintain
   $HOME/.local/bin/SOP-GEO-002 --uninstall
 
-The extracted bundle root supports installation only. After installation,
-use the managed command under $HOME/.local/bin for upgrade, maintenance, and
-uninstall. Upgrade archives are read only from the current directory by
-default; --from requires one absolute archive path. R, Python, Java,
+The extracted bundle root installs from its own directory. To upgrade a
+v1.2.0 installation to this v1.5.0 release, invoke this extracted
+bundle command by absolute path while in Home, with --upgrade --from. The
+old installed lifecycle cannot consume the new package layout. After that
+migration, use the managed command under $HOME/.local/bin for upgrade,
+maintenance, and uninstall. Upgrade archives are read from Home by default;
+--from accepts one absolute or Home-relative archive path. R, Python, Java,
 Nextflow, GNU wget, and checksum tools are host capabilities; Python supplies
 portable epoch milliseconds and this product does not install or upgrade
 them. User data remain under ~/Lab_Project and are never removed by uninstall.
 EOF
 }
 
+require_home() {
+  caller="$(pwd -P 2>/dev/null || pwd)"
+  home="$(cd "${HOME:?HOME is required}" && pwd -P)"
+  if [ "$caller" != "$home" ]; then
+    echo "SOP-GEO-002: run from your home directory; cd ~ and retry" >&2
+    exit 2
+  fi
+}
+
 if [ "${1-}" = "--help" ]; then
+  [ "$#" -eq 1 ] || { echo "SOP-GEO-002: --help accepts no extra arguments" >&2; exit 2; }
+  require_home
   usage
   exit 0
 fi
 if [ "${1-}" = "--version" ]; then
+  [ "$#" -eq 1 ] || { echo "SOP-GEO-002: --version accepts no extra arguments" >&2; exit 2; }
+  require_home
   printf 'SOP-GEO-002 %s\n' "$PRODUCT_VERSION"
   exit 0
 fi
@@ -57,20 +74,21 @@ case "${1-}" in
   --install)
     shift
     [ "$#" -eq 0 ] || { echo "SOP-GEO-002: --install accepts no extra arguments" >&2; exit 2; }
-    if [ -f "$SCRIPT_DIR/lifecycle.py" ]; then
-      exec "$python3" "$SCRIPT_DIR/lifecycle.py" --bundle-root "$SCRIPT_DIR" --install
-    fi
-    exec "$python3" "$SCRIPT_DIR/python/product_lifecycle.py" --bundle-root "$SCRIPT_DIR" --install
+    [ "$(pwd -P)" = "$SCRIPT_DIR" ] || { echo "SOP-GEO-002: run --install from the extracted bundle root" >&2; exit 2; }
+    [ -f "$SCRIPT_DIR/lifecycle.py" ] || { echo "SOP-GEO-002: bundle lifecycle is missing" >&2; exit 2; }
+    exec "$python3" "$SCRIPT_DIR/lifecycle.py" --bundle-root "$SCRIPT_DIR" --install
     ;;
   --upgrade)
     shift
-    echo "SOP-GEO-002: bundle root supports --install only; use the installed command at \$HOME/.local/bin/SOP-GEO-002 --upgrade" >&2
-    exit 2
+    require_home
+    [ "$#" -eq 2 ] && [ "$1" = "--from" ] && [ -n "$2" ] || { echo "SOP-GEO-002: extracted bundle upgrade requires --from ARCHIVE" >&2; exit 2; }
+    [ -f "$SCRIPT_DIR/lifecycle.py" ] || { echo "SOP-GEO-002: bundle lifecycle is missing" >&2; exit 2; }
+    exec "$python3" "$SCRIPT_DIR/lifecycle.py" --bundle-root "$SCRIPT_DIR" --upgrade --from "$2"
     ;;
   --maintain)
     shift
     [ "$#" -eq 0 ] || { echo "SOP-GEO-002: --maintain accepts no extra arguments" >&2; exit 2; }
-    echo "SOP-GEO-002: bundle root supports --install only; use the installed command at \$HOME/.local/bin/SOP-GEO-002 --maintain" >&2
+    echo "SOP-GEO-002: bundle maintenance is not supported; use the installed command at \$HOME/.local/bin/SOP-GEO-002 --maintain" >&2
     exit 2
     ;;
   *)

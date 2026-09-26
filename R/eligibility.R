@@ -1,127 +1,45 @@
-normalize_text <- function(values) {
-  values <- values[!is.na(values) & nzchar(values)]
-  tolower(paste(values, collapse = " | "))
-}
+# One locally owned scientific implementation serves discovery and linked
+# archive re-evaluation. R transports retained member fields in one batch.
+.geo_eligibility_script <- local({
+  source_files <- vapply(sys.frames(), function(frame) if (is.null(frame$ofile)) "" else as.character(frame$ofile), character(1))
+  source_file <- tail(source_files[nzchar(source_files)], 1L)
+  normalizePath(file.path(dirname(source_file), "..", "python", "geo_eligibility.py"), mustWork = TRUE)
+})
 
-has_pattern <- function(text, patterns) {
-  any(vapply(patterns, function(pattern) grepl(pattern, text, perl = TRUE), logical(1)))
-}
-
-assess_dimension <- function(positive, negative, positive_evidence, negative_evidence, missing_label) {
-  if (positive && negative) {
-    return(list(state = "CONFLICT", evidence = paste(c(positive_evidence, negative_evidence), collapse = "; "), missing = "", conflict = missing_label))
+assess_eligibility_many <- function(samples) {
+  python <- Sys.which("python3")
+  if (!nzchar(python)) stop("Missing required runtime: python3", call. = FALSE)
+  if (!length(samples)) return(list())
+  input <- tempfile("geo002-scientific-input-", fileext = ".tsv")
+  output <- tempfile("geo002-scientific-output-", fileext = ".tsv")
+  on.exit(unlink(c(input, output)), add = TRUE)
+  rows <- list()
+  for (object_id in names(samples)) {
+    fields <- samples[[object_id]]
+    # Empty members remain represented and require positive evidence.
+    rows[[length(rows) + 1L]] <- data.frame(object_id = object_id, field_name = "geo_accession", value = object_id)
+    for (name in names(fields)) {
+      values <- as.character(fields[[name]])
+      for (value in values[!is.na(values) & nzchar(values)]) {
+        rows[[length(rows) + 1L]] <- data.frame(object_id = object_id, field_name = name, value = value)
+      }
+    }
   }
-  if (negative) return(list(state = "NEGATIVE", evidence = paste(negative_evidence, collapse = "; "), missing = "", conflict = ""))
-  if (positive) return(list(state = "POSITIVE", evidence = paste(positive_evidence, collapse = "; "), missing = "", conflict = ""))
-  list(state = "MISSING", evidence = "", missing = missing_label, conflict = "")
+  utils::write.table(do.call(rbind, rows), input, sep = "\t", quote = TRUE, qmethod = "double", row.names = FALSE, fileEncoding = "UTF-8")
+  status <- system2(python, c(shQuote(.geo_eligibility_script), "--input", shQuote(input), "--output", shQuote(output)), env = "PYTHONDONTWRITEBYTECODE=1")
+  if (!identical(as.integer(status), 0L)) stop("Member scientific evaluation failed", call. = FALSE)
+  assessments <- utils::read.delim(output, quote = '"', check.names = FALSE, stringsAsFactors = FALSE, colClasses = "character", fileEncoding = "UTF-8")
+  if (!identical(assessments$object_id, names(samples))) stop("Scientific result identity does not match input members", call. = FALSE)
+  result <- lapply(seq_len(nrow(assessments)), function(i) as.list(assessments[i, setdiff(names(assessments), "object_id"), drop = FALSE]))
+  names(result) <- names(samples)
+  result
 }
 
 assess_eligibility <- function(sample_fields, series_context = "") {
-  object_text <- normalize_text(unlist(sample_fields, use.names = FALSE))
-  field <- function(name) normalize_text(sample_fields[[name]] %||% character())
-
-  single_cell_terms <- c("single[- ]cell", "single[- ]nucleus", "scrna[- ]?seq", "snrna[- ]?seq", "10x[[:space:]]+chromium", "drop[- ]?seq", "spatial transcript")
-  bulk_terms <- c("\\bbulk\\b", "cell line", "cellular rna", "[0-9]+x10[0-9]+ cells", "cells (were|was) seeded", "tissue homogen", "pooled cells")
-  bulk_positive <- has_pattern(object_text, bulk_terms)
-  bulk_negative <- has_pattern(object_text, single_cell_terms)
-  bulk <- assess_dimension(
-    bulk_positive,
-    bulk_negative,
-    if (bulk_positive) "GSM-level cell population/cell-line/tissue evidence" else character(),
-    if (bulk_negative) "GSM-level single-cell/single-nucleus/spatial evidence" else character(),
-    "bulk"
-  )
-
-  strategies <- as.character(sample_fields[["library_strategy"]] %||% character())
-  strategies <- trimws(strategies[!is.na(strategies)])
-  strategies <- strategies[nzchar(strategies)]
-  rnaseq_positive <- any(strategies == "RNA-Seq")
-  rnaseq_negative <- any(strategies != "RNA-Seq")
-  strategy_evidence <- if (length(strategies)) paste0("library_strategy values=[", paste(strategies, collapse = " | "), "]") else character()
-  rnaseq <- assess_dimension(
-    rnaseq_positive,
-    rnaseq_negative,
-    if (rnaseq_positive) strategy_evidence else character(),
-    if (rnaseq_negative && !rnaseq_positive) strategy_evidence else character(),
-    "library_strategy"
-  )
-
-  coverage_text <- normalize_text(c(sample_fields$molecule, sample_fields$library_source, sample_fields$library_selection, sample_fields$protocol))
-  coverage_exclusions <- c("small rna", "mirna", "microrna", "nascent rna", "gro-seq", "pro-seq", "targeted rna", "repertoire", "3['’]?[- ]?tag", "5['’]?[- ]?tag", "3['’] end", "5['’] end")
-  coverage_positive <- grepl("transcriptomic", field("library_source")) &&
-    grepl("cdna", field("library_selection")) &&
-    has_pattern(field("molecule"), c("total rna", "mrna", "poly[a]? rna"))
-  coverage_negative <- has_pattern(coverage_text, coverage_exclusions)
-  coverage <- assess_dimension(
-    coverage_positive,
-    coverage_negative,
-    if (coverage_positive) paste0("molecule=", sample_fields$molecule[1L], ", library_source=", sample_fields$library_source[1L], ", library_selection=", sample_fields$library_selection[1L]) else character(),
-    if (coverage_negative) "GSM-level excluded coverage protocol" else character(),
-    "conventional_coverage"
-  )
-
-  instrument <- field("instrument_model")
-  short_positive <- has_pattern(instrument, c("illumina", "nextseq", "novaseq", "hiseq", "miseq", "iseq", "bgiseq", "dnbseq"))
-  short_negative <- has_pattern(instrument, c("pacbio", "sequel", "revio", "oxford nanopore", "minion", "promethion", "gridion"))
-  short_read <- assess_dimension(
-    short_positive,
-    short_negative,
-    if (short_positive) paste0("instrument_model=", sample_fields$instrument_model[1L]) else character(),
-    if (short_negative) paste0("instrument_model=", sample_fields$instrument_model[1L]) else character(),
-    "short_read"
-  )
-
-  dimensions <- list(bulk = bulk, rnaseq = rnaseq, coverage = coverage, short_read = short_read)
-  states <- vapply(dimensions, `[[`, character(1), "state")
-  eligibility_state <- if (any(states == "CONFLICT")) {
-    "REVIEW_REQUIRED"
-  } else if (any(states == "NEGATIVE")) {
-    "NOT_ELIGIBLE"
-  } else if (any(states == "MISSING")) {
-    "REVIEW_REQUIRED"
-  } else {
-    "ELIGIBLE"
-  }
-
-  eligibility_reason_code <- if (eligibility_state == "ELIGIBLE") {
-    "TARGET_ASSAY_CONFIRMED"
-  } else if (eligibility_state == "NOT_ELIGIBLE") {
-    "OUTSIDE_SUPPORTED_ASSAY_SCOPE"
-  } else if (any(states == "CONFLICT")) {
-    "ELIGIBILITY_EVIDENCE_CONFLICT"
-  } else {
-    "ELIGIBILITY_EVIDENCE_INCOMPLETE"
-  }
-  affected_dimensions <- if (eligibility_state == "NOT_ELIGIBLE") {
-    names(states)[states == "NEGATIVE"]
-  } else {
-    names(states)[states %in% c("MISSING", "CONFLICT")]
-  }
-  eligibility_explanation <- if (eligibility_state == "ELIGIBLE") {
-    "Positive GSM-level evidence supports all four target-assay dimensions."
-  } else if (eligibility_state == "NOT_ELIGIBLE") {
-    paste0("Authoritative GSM evidence places the object outside scope: ", paste(affected_dimensions, collapse = ", "), ".")
-  } else {
-    paste0("GSM eligibility requires review because evidence is unresolved for: ", paste(affected_dimensions, collapse = ", "), ".")
-  }
-
-  evidence <- unlist(lapply(dimensions, `[[`, "evidence"), use.names = FALSE)
-  missing <- unlist(lapply(dimensions, `[[`, "missing"), use.names = FALSE)
-  conflicts <- unlist(lapply(dimensions, `[[`, "conflict"), use.names = FALSE)
-
-  list(
-    eligibility_state = eligibility_state,
-    eligibility_reason_code = eligibility_reason_code,
-    eligibility_explanation = eligibility_explanation,
-    bulk_assessment = bulk$state,
-    rnaseq_assessment = rnaseq$state,
-    coverage_assessment = coverage$state,
-    short_read_assessment = short_read$state,
-    supporting_evidence = paste(evidence[nzchar(evidence)], collapse = "; "),
-    missing_evidence_fields = paste(missing[nzchar(missing)], collapse = ";"),
-    conflicting_evidence_fields = paste(conflicts[nzchar(conflicts)], collapse = ";"),
-    series_context_used_for_eligibility = FALSE
-  )
+  # An unassigned Series summary is context, not current-library evidence.
+  result <- assess_eligibility_many(list(GSM_DIAGNOSTIC = sample_fields))[[1L]]
+  result$series_context_used_for_eligibility <- FALSE
+  result
 }
 
 `%||%` <- function(x, y) if (is.null(x)) y else x

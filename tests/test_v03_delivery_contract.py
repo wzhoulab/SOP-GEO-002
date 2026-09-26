@@ -213,6 +213,17 @@ with tempfile.TemporaryDirectory() as temporary:
     final_rows = list(__import__("csv").DictReader((partial_formal / "09_manifest/delivery_completeness.tsv").open(), delimiter="\t"))
     assert next(row for row in final_rows if row["entity_level"] == "GSE")["completeness"] == "PARTIAL"
     assert next(row for row in final_rows if row["entity_level"] == "SRR" and row["entity_accession"] == "SRR2")["publication_disposition"] == "WITHHOLD"
+    # The Stage B handoff carries only the complete published unit; the
+    # incomplete PE sibling is not recast as SE or as a usable pair.
+    handoff_path = partial_formal / "02_fastq" / "BRS001_handoff.tsv"
+    handoff = list(__import__("csv").DictReader(handoff_path.open(), delimiter="\t"))
+    assert len(handoff) == 1 and handoff[0]["unit_id"] == "SRR1"
+    assert handoff[0]["sample_id"] == "GSM1" and handoff[0]["source_experiment"] == "SRX1"
+    assert handoff[0]["layout"] == "SE" and handoff[0]["fastq_1"] == "SRX1_SRR1.fastq.gz" and handoff[0]["fastq_2"] == ""
+    partial_summary = next(row for row in __import__("csv").DictReader((partial_formal / "09_manifest/run_summary.tsv").open(), delimiter="\t"))
+    assert partial_summary["brs_handoff_path"] == "02_fastq/BRS001_handoff.tsv"
+    assert partial_summary["brs_handoff_unit_count"] == "1" and partial_summary["brs_handoff_fastq_count"] == "1"
+    assert "(02_fastq/BRS001_handoff.tsv)" in (partial_formal / "README.md").read_text()
 
     class RetryRunner(PartialRunner):
         def __init__(self): self.count = 0
@@ -240,5 +251,15 @@ with tempfile.TemporaryDirectory() as temporary:
     trace.write_text("NFCORE_FETCHNGS:SRA:SRA_FASTQ_FTP (SRR1)\nCommand exit status:\n  4\n")
     retryable, reason = deliver.classify_acquisition_failure({"nextflow_log": trace})
     assert retryable is True and reason == "TRANSIENT_ACQUISITION_FAILURE"
+
+    network = trace.read_text()
+    trace.write_text("Sep-18 06:32:48.403 DEBUG executor\nSep-18 06:32:48.404 DEBUG executor\n" + network)
+    assert deliver.classify_acquisition_failure({"nextflow_log": trace}) == (True, "TRANSIENT_ACQUISITION_FAILURE")
+    headers = "  HTTP/1.1 206 Partial Content\n  Content-Type: application/x-gzip\n"
+    trace.write_text(network + headers)
+    assert deliver.classify_acquisition_failure({"nextflow_log": trace}) == (True, "TRANSIENT_ACQUISITION_FAILURE")
+    for evidence in ("ERROR 403: Forbidden", "HTTP/1.1 404 Not Found", "HTTP status code: 403", "checksum mismatch", "gzip: invalid compressed data--crc error"):
+        trace.write_text(network + headers + evidence)
+        assert deliver.classify_acquisition_failure({"nextflow_log": trace}) == (False, "NON_RETRYABLE_ACQUISITION_FAILURE")
 
 print("PASS: v0.3 expected freeze, reconciliation, PE withholding, and hierarchical completeness")

@@ -1,0 +1,280 @@
+<EXPERIMENT_SET>
+<EXPERIMENT accession="SRX22021747" alias="GSM7830775_r1" broker_name="NCBI">
+  <IDENTIFIERS>
+    <PRIMARY_ID>SRX22021747</PRIMARY_ID>
+    <EXTERNAL_ID namespace="GEO">GSM7830775_r1</EXTERNAL_ID>
+    <SUBMITTER_ID namespace="">GSM7830775_r1</SUBMITTER_ID>
+  </IDENTIFIERS>
+  <TITLE>GSM7830775: Adult_rete_ovarii_rep1 _bulkRNA-seq; Mus musculus; RNA-Seq</TITLE>
+  <STUDY_REF accession="SRP464945">
+    <IDENTIFIERS>
+      <PRIMARY_ID>SRP464945</PRIMARY_ID>
+      <EXTERNAL_ID namespace="BioProject">PRJNA1025006</EXTERNAL_ID>
+    </IDENTIFIERS>
+  </STUDY_REF>
+  <DESIGN>
+    <DESIGN_DESCRIPTION/>
+    <SAMPLE_DESCRIPTOR accession="SRS19095178">
+      <IDENTIFIERS>
+        <PRIMARY_ID>SRS19095178</PRIMARY_ID>
+        <EXTERNAL_ID namespace="GEO">GSM7830775</EXTERNAL_ID>
+      </IDENTIFIERS>
+    </SAMPLE_DESCRIPTOR>
+    <LIBRARY_DESCRIPTOR>
+      <LIBRARY_NAME>GSM7830775</LIBRARY_NAME>
+      <LIBRARY_STRATEGY>RNA-Seq</LIBRARY_STRATEGY>
+      <LIBRARY_SOURCE>TRANSCRIPTOMIC</LIBRARY_SOURCE>
+      <LIBRARY_SELECTION>cDNA</LIBRARY_SELECTION>
+      <LIBRARY_LAYOUT>
+        <PAIRED/>
+      </LIBRARY_LAYOUT>
+      <LIBRARY_CONSTRUCTION_PROTOCOL>Pooled ROs (4-5 ROs for each replicate) were washed in RNase-free PBS-/- and incubated at 37°C in fresh 1X TrypLE (Thermo Fisher Scientific, catalog #12563029) for 20 minutes. TrypLE was then aspirated off, and samples were then resuspended in chilled RNase-free PBS with 3% bovine serum albumin (BSA) and pipetted gently up and down for about 2 min to disaggregate cells. Cells were pipetted through a 0.32μm cell strainer into FAC-sorting filter tubes (Corning Falcon cat # 352235)​​. Single-cell suspensions were then FAC-sorted at the Duke Flow Cytometry Shared Resource core on a B-C Astrios Sorter, based on presence or absence of GFP. Cells were sorted into PBS, pelleted, and resuspended in 10.5ul Clontech Lysis buffer (Takara Bio Inc. Cat # 635013). Sample libraries were prepared with SMART-Seq v4 Ultra Low Input RNA Kit (Takara Clontech Kit Cat# 63488) Embryonic day (E)16.5 fetuses were harvested from pregnant Tre-H2BGFPtg/tg dams crossed to a Pax8rtTAtg/+ male. Embryos positive for both alleles were identified by presence of green fluorescence in the urogenital epithelia. Male fetuses were discarded, and ovary/mesonephros/oviduct complexes from females were dissected in RNAse-free PBS-/-, with as little removal of surrounding tissue as possible to ensure retention and survival of RO cells. The GFP signal was then used to perform close dissection of the RO and surrounding ovarian capsule, and the oviduct was discarded. Ovaries and periovarian fat pads (in which the adult RO is embedded) were harvested from Pax8rtTA; Tre-H2BGFPtg/tg adult females. The RO was located within the fat pad by green fluorescence and closely dissected in RNase-free PBS-/-, with as much removal of surrounding tissue as possible to ensure enrichment in RO cells. To ensure capture of the IOR and CR, the dorso-lateral-most portion of the ovary was conserved, and the rest of the ovary was discarded. The samples were kept on ice until all samples were dissected. For snRNAseq analysis of the adult RO, samples were collected from 5 mice in early diestrus and 5 mice in estrus (total of 10 ROs in each group) and were snap frozen in an Ethanol/dry ice slush and stored at -80ºC until further processing.</LIBRARY_CONSTRUCTION_PROTOCOL>
+    </LIBRARY_DESCRIPTOR>
+  </DESIGN>
+  <PLATFORM>
+    <ILLUMINA>
+      <INSTRUMENT_MODEL>Illumina NovaSeq 6000</INSTRUMENT_MODEL>
+    </ILLUMINA>
+  </PLATFORM>
+  <EXPERIMENT_LINKS>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SAMPLE</DB>
+        <ID>SRS19095178</ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SUBMISSION</DB>
+        <ID>SRA1729542</ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-FASTQ-FILES</DB>
+        <ID><![CDATA[https://www.ebi.ac.uk/ena/portal/api/filereport?accession=SRX22021747&result=read_run&fields=run_accession,fastq_ftp,fastq_md5,fastq_bytes]]></ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SUBMITTED-FILES</DB>
+        <ID><![CDATA[https://www.ebi.ac.uk/ena/portal/api/filereport?accession=SRX22021747&result=read_run&fields=run_accession,submitted_ftp,submitted_md5,submitted_bytes,submitted_format]]></ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+  </EXPERIMENT_LINKS>
+  <EXPERIMENT_ATTRIBUTES>
+    <EXPERIMENT_ATTRIBUTE>
+      <TAG>ENA-STATUS</TAG>
+      <VALUE>PUBLIC</VALUE>
+    </EXPERIMENT_ATTRIBUTE>
+  </EXPERIMENT_ATTRIBUTES>
+</EXPERIMENT>
+<EXPERIMENT accession="SRX14566297" alias="GSM5965476_r1" broker_name="NCBI">
+  <IDENTIFIERS>
+    <PRIMARY_ID>SRX14566297</PRIMARY_ID>
+    <EXTERNAL_ID namespace="GEO">GSM5965476_r1</EXTERNAL_ID>
+    <SUBMITTER_ID namespace="">GSM5965476_r1</SUBMITTER_ID>
+  </IDENTIFIERS>
+  <TITLE>GSM5965476: iko-c-m1; Mus musculus; RNA-Seq</TITLE>
+  <STUDY_REF accession="SRP365305">
+    <IDENTIFIERS>
+      <PRIMARY_ID>SRP365305</PRIMARY_ID>
+      <EXTERNAL_ID namespace="BioProject">PRJNA818674</EXTERNAL_ID>
+    </IDENTIFIERS>
+  </STUDY_REF>
+  <DESIGN>
+    <DESIGN_DESCRIPTION/>
+    <SAMPLE_DESCRIPTOR accession="SRS12343293">
+      <IDENTIFIERS>
+        <PRIMARY_ID>SRS12343293</PRIMARY_ID>
+        <EXTERNAL_ID namespace="GEO">GSM5965476</EXTERNAL_ID>
+      </IDENTIFIERS>
+    </SAMPLE_DESCRIPTOR>
+    <LIBRARY_DESCRIPTOR>
+      <LIBRARY_NAME>GSM5965476</LIBRARY_NAME>
+      <LIBRARY_STRATEGY>RNA-Seq</LIBRARY_STRATEGY>
+      <LIBRARY_SOURCE>TRANSCRIPTOMIC</LIBRARY_SOURCE>
+      <LIBRARY_SELECTION>cDNA</LIBRARY_SELECTION>
+      <LIBRARY_LAYOUT>
+        <PAIRED/>
+      </LIBRARY_LAYOUT>
+      <LIBRARY_CONSTRUCTION_PROTOCOL>The colonic muscularis were isolated by manually, and flash frozen on liquid nitrogen. Total RNA was harvested using TRIZOL reagent. Single nuclei were extracted following the protocol provided by 10X Genomics (CG000375). For bulk RNA-seq, RNA libraries were prepared for sequencing using standard Illumina protocols. For snRNA-seq, nuclei RNA libraries were processed according to the 10X Genomic single cell 3' protocol. Completed 10X libraries were sequenced using standard Illumina protocols.</LIBRARY_CONSTRUCTION_PROTOCOL>
+    </LIBRARY_DESCRIPTOR>
+  </DESIGN>
+  <PLATFORM>
+    <ILLUMINA>
+      <INSTRUMENT_MODEL>Illumina NovaSeq 6000</INSTRUMENT_MODEL>
+    </ILLUMINA>
+  </PLATFORM>
+  <EXPERIMENT_LINKS>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SAMPLE</DB>
+        <ID>SRS12343293</ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SUBMISSION</DB>
+        <ID>SRA1390979</ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-FASTQ-FILES</DB>
+        <ID><![CDATA[https://www.ebi.ac.uk/ena/portal/api/filereport?accession=SRX14566297&result=read_run&fields=run_accession,fastq_ftp,fastq_md5,fastq_bytes]]></ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SUBMITTED-FILES</DB>
+        <ID><![CDATA[https://www.ebi.ac.uk/ena/portal/api/filereport?accession=SRX14566297&result=read_run&fields=run_accession,submitted_ftp,submitted_md5,submitted_bytes,submitted_format]]></ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+  </EXPERIMENT_LINKS>
+  <EXPERIMENT_ATTRIBUTES>
+    <EXPERIMENT_ATTRIBUTE>
+      <TAG>ENA-STATUS</TAG>
+      <VALUE>PUBLIC</VALUE>
+    </EXPERIMENT_ATTRIBUTE>
+  </EXPERIMENT_ATTRIBUTES>
+</EXPERIMENT>
+<EXPERIMENT accession="SRX26710551" alias="GSM8617009_r1" broker_name="NCBI">
+  <IDENTIFIERS>
+    <PRIMARY_ID>SRX26710551</PRIMARY_ID>
+    <EXTERNAL_ID namespace="GEO">GSM8617009_r1</EXTERNAL_ID>
+    <SUBMITTER_ID namespace="">GSM8617009_r1</SUBMITTER_ID>
+  </IDENTIFIERS>
+  <TITLE>GSM8617009: Smartseq2_1; Mus musculus; RNA-Seq</TITLE>
+  <STUDY_REF accession="SRP545005">
+    <IDENTIFIERS>
+      <PRIMARY_ID>SRP545005</PRIMARY_ID>
+      <EXTERNAL_ID namespace="BioProject">PRJNA1183317</EXTERNAL_ID>
+    </IDENTIFIERS>
+  </STUDY_REF>
+  <DESIGN>
+    <DESIGN_DESCRIPTION/>
+    <SAMPLE_DESCRIPTOR accession="SRS23201607">
+      <IDENTIFIERS>
+        <PRIMARY_ID>SRS23201607</PRIMARY_ID>
+        <EXTERNAL_ID namespace="GEO">GSM8617009</EXTERNAL_ID>
+      </IDENTIFIERS>
+    </SAMPLE_DESCRIPTOR>
+    <LIBRARY_DESCRIPTOR>
+      <LIBRARY_NAME>GSM8617009</LIBRARY_NAME>
+      <LIBRARY_STRATEGY>RNA-Seq</LIBRARY_STRATEGY>
+      <LIBRARY_SOURCE>TRANSCRIPTOMIC SINGLE CELL</LIBRARY_SOURCE>
+      <LIBRARY_SELECTION>cDNA</LIBRARY_SELECTION>
+      <LIBRARY_LAYOUT>
+        <PAIRED/>
+      </LIBRARY_LAYOUT>
+      <LIBRARY_CONSTRUCTION_PROTOCOL>Lymph nodes and gut tissue were dissected, finely chopped, and digested in RPMI medium with Collagenase D to obtain single-cell suspensions. For gut-associated lymph nodes, duodenal lymph nodes were identified using anatomical markers. Dendritic cells were isolated from the duodenal lamina propria by separating intestines, removing mucus with PBS and DTT, and stripping epithelium with EDTA. The tissue was further digested with DNaseI and collagenase, followed by Percoll gradient centrifugation to isolate DCs. Single-cell sorting of DCs was conducted into 96-well plates with TCL buffer and stored at –80°C. Library Preparation for Single-cell RNA-seq (SmartSeq2). Single cells were sorted onto plates, covering all conditions in each replicate. RNA was extracted using RNAClean XP SPRI beads, then reverse-transcribed into cDNA with RT and TSO primers. The cDNA was amplified, cleaned with SPRI beads, and tagmented using the Nextera XT DNA Library Preparation Kit (Illumina). Barcoded libraries were pooled and sequenced on the Illumina Nextseq 550 platform. Library Preparation for Single-cell RNA-Seq (10x Genomics). Cells were labeled with hashtag oligonucleotide (HTO)-tagged antibodies, sorted, and counted for viability. scRNA-seq libraries were generated using the 10x Genomics Chromium system, following the manufacturer's protocol. Libraries were sequenced on an Illumina NovaSeq SP flowcell at a minimum depth of 30,000 reads per cell. Library Preparation for Bulk RNA-seq. RNA was isolated using RNAClean XP beads. Reverse transcription was performed with specific primers, followed by cDNA amplification with KAPA HiFi HS Ready Mix. The amplified product was cleaned with RNAClean XP beads and tagmented using the Nextera XT DNA Library Preparation Kit (Illumina). Libraries were pooled and sequenced as 75-base single-end reads on an Illumina NextSeq platform.</LIBRARY_CONSTRUCTION_PROTOCOL>
+    </LIBRARY_DESCRIPTOR>
+  </DESIGN>
+  <PLATFORM>
+    <ILLUMINA>
+      <INSTRUMENT_MODEL>NextSeq 550</INSTRUMENT_MODEL>
+    </ILLUMINA>
+  </PLATFORM>
+  <EXPERIMENT_LINKS>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SAMPLE</DB>
+        <ID>SRS23201607</ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SUBMISSION</DB>
+        <ID>SRA2014286</ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-FASTQ-FILES</DB>
+        <ID><![CDATA[https://www.ebi.ac.uk/ena/portal/api/filereport?accession=SRX26710551&result=read_run&fields=run_accession,fastq_ftp,fastq_md5,fastq_bytes]]></ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SUBMITTED-FILES</DB>
+        <ID><![CDATA[https://www.ebi.ac.uk/ena/portal/api/filereport?accession=SRX26710551&result=read_run&fields=run_accession,submitted_ftp,submitted_md5,submitted_bytes,submitted_format]]></ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+  </EXPERIMENT_LINKS>
+  <EXPERIMENT_ATTRIBUTES>
+    <EXPERIMENT_ATTRIBUTE>
+      <TAG>ENA-STATUS</TAG>
+      <VALUE>PUBLIC</VALUE>
+    </EXPERIMENT_ATTRIBUTE>
+  </EXPERIMENT_ATTRIBUTES>
+</EXPERIMENT>
+<EXPERIMENT accession="SRX30239947" alias="smart-seq-1" center_name="SUB15560341" broker_name="NCBI">
+  <IDENTIFIERS>
+    <PRIMARY_ID>SRX30239947</PRIMARY_ID>
+    <SUBMITTER_ID namespace="SUB15560341">smart-seq-1</SUBMITTER_ID>
+  </IDENTIFIERS>
+  <TITLE>coro1a-DsRed cells, WT, 30 hpf</TITLE>
+  <STUDY_REF accession="SRP612599">
+    <IDENTIFIERS>
+      <PRIMARY_ID>SRP612599</PRIMARY_ID>
+      <SUBMITTER_ID namespace="SUB15560341">bp0</SUBMITTER_ID>
+    </IDENTIFIERS>
+  </STUDY_REF>
+  <DESIGN>
+    <DESIGN_DESCRIPTION>Bulk RNA-seq of sample1, paired-end sequencing</DESIGN_DESCRIPTION>
+    <SAMPLE_DESCRIPTOR accession="SRS26292923">
+      <IDENTIFIERS>
+        <PRIMARY_ID>SRS26292923</PRIMARY_ID>
+        <SUBMITTER_ID namespace="pda|yuepenghe@outlook.com">sample1</SUBMITTER_ID>
+      </IDENTIFIERS>
+    </SAMPLE_DESCRIPTOR>
+    <LIBRARY_DESCRIPTOR>
+      <LIBRARY_NAME>smart-seq-1</LIBRARY_NAME>
+      <LIBRARY_STRATEGY>RNA-Seq</LIBRARY_STRATEGY>
+      <LIBRARY_SOURCE>TRANSCRIPTOMIC</LIBRARY_SOURCE>
+      <LIBRARY_SELECTION>PolyA</LIBRARY_SELECTION>
+      <LIBRARY_LAYOUT>
+        <PAIRED/>
+      </LIBRARY_LAYOUT>
+    </LIBRARY_DESCRIPTOR>
+  </DESIGN>
+  <PLATFORM>
+    <ILLUMINA>
+      <INSTRUMENT_MODEL>Illumina NovaSeq 6000</INSTRUMENT_MODEL>
+    </ILLUMINA>
+  </PLATFORM>
+  <EXPERIMENT_LINKS>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SAMPLE</DB>
+        <ID>SRS26292923</ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SUBMISSION</DB>
+        <ID>SRA2204335</ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-FASTQ-FILES</DB>
+        <ID><![CDATA[https://www.ebi.ac.uk/ena/portal/api/filereport?accession=SRX30239947&result=read_run&fields=run_accession,fastq_ftp,fastq_md5,fastq_bytes]]></ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+    <EXPERIMENT_LINK>
+      <XREF_LINK>
+        <DB>ENA-SUBMITTED-FILES</DB>
+        <ID><![CDATA[https://www.ebi.ac.uk/ena/portal/api/filereport?accession=SRX30239947&result=read_run&fields=run_accession,submitted_ftp,submitted_md5,submitted_bytes,submitted_format]]></ID>
+      </XREF_LINK>
+    </EXPERIMENT_LINK>
+  </EXPERIMENT_LINKS>
+  <EXPERIMENT_ATTRIBUTES>
+    <EXPERIMENT_ATTRIBUTE>
+      <TAG>ENA-STATUS</TAG>
+      <VALUE>PUBLIC</VALUE>
+    </EXPERIMENT_ATTRIBUTE>
+  </EXPERIMENT_ATTRIBUTES>
+</EXPERIMENT>
+</EXPERIMENT_SET>

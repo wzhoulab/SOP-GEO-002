@@ -11,7 +11,7 @@ cases=json.loads((ROOT/"tests/fixtures/phase_ii_multi_srr.json").read_text())
 
 for case in cases.values():
     for experiment in case["experiments"].values():
-        experiment["technical_facts"] = [{"source_system": "ENA", "library_strategy": "RNA-Seq", "library_source": "TRANSCRIPTOMIC", "library_selection": "cDNA", "instrument_model": "Illumina HiSeq 2000"}]
+        experiment["technical_facts"] = [{"source_system": "ENA", "library_strategy": "RNA-Seq", "library_source": "TRANSCRIPTOMIC", "library_selection": "cDNA", "instrument_model": "Illumina HiSeq 2000", "title": "bulk RNA-seq", "library_prep": "Cells were harvested and total RNA was extracted. Poly(A) RNA was purified and cDNA libraries were constructed."}]
 
 def facts_for(srrs,layout):
     rows=[]

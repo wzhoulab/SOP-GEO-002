@@ -9,7 +9,7 @@ schema_version	path	mode	bytes	sha256
 1.1.0	assets/slackreport.json	644	1790	ab45a6378b20633a13ebb68b97c50ba7cdc1d5c676be61b77005ff55e865eab5
 1.1.0	bin/multiqc_mappings_config.py	755	456	7f629d1aecd27745d51a03720c404a8d6e52c5fdaad438fa79ffd15ca580b634
 1.1.0	bin/sra_ids_to_runinfo.py	755	16596	65099a9f75f1a10eb0482148ead29087350592e4e32055ea4bf96e936ffa760e
-1.1.0	bin/sra_runinfo_to_ftp.py	755	6168	1ee5f6192b7874c2a9d682c33742ed5a729a4309ec43798cbe1f1f13a3fbef95
+1.1.0	bin/sra_runinfo_to_ftp.py	755	6464	d25a59597ab14cc17084a3c220aa3a76abd5f306953bb4ed32b03670538eb664
 1.1.0	conf/base.config	644	2898	c0ebcb28ab1c1f44d9d5ea99c0323d8abce04249069faf4f7ec698919aff627e
 1.1.0	main.nf	644	2616	a0be4bf52d0b09b6776bff7745f31678e68af04671bca7f94118ec8dad7b3821
 1.1.0	modules.json	644	2554	4efff46dd7f3a5e8d715633ce2559acfd8d0b505d5dc30a8c46860a436d95664
@@ -19,12 +19,12 @@ schema_version	path	mode	bytes	sha256
 1.1.0	modules/local/multiqc_mappings_config/main.nf	644	653	82d470089989c65113e67fb2dbbc9aedd75a499e1f9e97738cf35651b0ec246b
 1.1.0	modules/local/multiqc_mappings_config/nextflow.config	644	276	c165566b5bb39051dd96cd56e4099be639e2c5a19a6340091433da36bcbf7a84
 1.1.0	modules/local/sra_fastq_ftp/main.nf	644	1743	fb19a1b884bfff3c6a46cd76f08f61404cdcd5f31a070acd659f57fc496fcbec
-1.1.0	modules/local/sra_fastq_ftp/nextflow.config	644	452	f54a16af87f73c5a9976c9fd2db90344692e0d3779cd52af2f96e8ed7e10799b
+1.1.0	modules/local/sra_fastq_ftp/nextflow.config	644	470	8a30053c4b9d4f3f896ec7ffedf650dd9e1708dc4fb3be847ee2b47913edd8f9
 1.1.0	modules/local/sra_ids_to_runinfo/main.nf	644	819	676d04b16613e2c80ac8e76d2aeb2d84093cfd6a950a1a076b67a8a0e03ea55d
 1.1.0	modules/local/sra_ids_to_runinfo/nextflow.config	644	166	6d5ab1b1e3607bd5ab87c2377e2a7be1a67112ea67d0960daedd1e43026ce705
 1.1.0	modules/local/sra_runinfo_to_ftp/main.nf	644	699	9c6450ceb86993df52a6e39524d0c1bd43df1f36e1a484d16c7090d6d7cff9f3
 1.1.0	modules/local/sra_runinfo_to_ftp/nextflow.config	644	268	f6fc10b1f42e1e84888a53b78840eb02e2c4e9df123dc72cac64abf2643c8a94
-1.1.0	modules/local/sra_to_samplesheet/main.nf	644	2355	566db4b1e08a203c60351f277be4f17b5c18548c248730735b55d33af0508850
+1.1.0	modules/local/sra_to_samplesheet/main.nf	644	2558	bc3146d09b210957a28d2d049af95dbd59ae8d76843daf47dc10a457df402588
 1.1.0	modules/local/sra_to_samplesheet/nextflow.config	644	167	639400c2c87a54b45d5960c26aaa9f9d8bed79c7a1ad2a4942362e3e9e620243
 1.1.0	modules/nf-core/custom/sratoolsncbisettings/environment.yml	644	130	531a2ceeacfb53382a3e0347ead7a2efb34931b05a712d5d691c26ee17598d22
 1.1.0	modules/nf-core/custom/sratoolsncbisettings/main.nf	644	722	119a5f7101f04efb8a95bc083ab137d92f0c5b3acf711f57752986564c26cf12

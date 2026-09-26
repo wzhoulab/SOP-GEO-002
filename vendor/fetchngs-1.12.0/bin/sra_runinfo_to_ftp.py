@@ -67,7 +67,12 @@ def parse_sra_runinfo(file_in):
         for row in reader:
             db_id = row["experiment_accession"]
             if row["fastq_ftp"]:
-                fq_files = row["fastq_ftp"].split(";")[-2:]
+                # ENA supplies scheme-less file locations. Explicit HTTPS avoids
+                # wget's implicit HTTP transport; retain raw fastq_ftp below.
+                fq_files = [
+                    "https://" + url if url.startswith("ftp.sra.ebi.ac.uk/") else url
+                    for url in row["fastq_ftp"].split(";")[-2:]
+                ]
                 fq_md5 = row["fastq_md5"].split(";")[-2:]
                 if len(fq_files) == 1:
                     assert fq_files[0].endswith(".fastq.gz"), f"Unexpected FastQ file format {file_in.name}."

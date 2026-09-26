@@ -11,8 +11,8 @@ from urllib.parse import urlsplit
 
 from delivery_core import GateError
 
-SRR_RE = re.compile(r"^SRR[0-9]+$")
-SRX_RE = re.compile(r"^SRX[0-9]+$")
+SRR_RE = re.compile(r"^[SED]RR[0-9]+$")
+SRX_RE = re.compile(r"^[SED]RX[0-9]+$")
 
 
 def sha256_file(path):
@@ -39,9 +39,17 @@ def _split_fact_values(record, field):
     return value.split(";") if value else []
 
 
-def parse_ena_source_facts(identity_dir):
-    """Locate, hash-check, and parse saved ENA read_run responses."""
+def parse_ena_source_facts(identity_dir, approved=None):
+    """Hash-check saved run responses and validate the frozen approved scope.
+
+    Experiment XML supplies library detail, not file facts. Unapproved sibling
+    files cannot block acquisition of the approved runs; those runs retain the
+    same strict topology, mate, checksum and independent-source checks.
+    """
     root = pathlib.Path(identity_dir).resolve(strict=True)
+    approved_runs = set(approved['srrs']) if approved is not None else None
+    approved_experiments = {row['srx_accession'] for row in approved['manifest']
+                            if row.get('srr_accession') in approved_runs} if approved is not None else None
     selected = []
     for evidence_name in ("metadata_evidence.tsv", "identity_evidence.tsv"):
         evidence_path = root / evidence_name
@@ -50,7 +58,10 @@ def parse_ena_source_facts(identity_dir):
         with evidence_path.open(encoding="utf-8", newline="") as handle:
             evidence = list(csv.DictReader(handle, delimiter="\t"))
         selected.extend(row for row in evidence
-                        if row.get("source_system", "").upper() == "ENA" and row.get("raw_response_path"))
+                        if row.get("source_system", "").upper() == "ENA" and row.get("raw_response_path")
+                        and row.get('record_type') not in {'EXPERIMENT_DETAIL', 'SRX_TECHNICAL'}
+                        and (approved_experiments is None or not SRX_RE.fullmatch(row.get('query_accession', ''))
+                             or row['query_accession'] in approved_experiments))
     if not selected:
         raise GateError("no ENA raw-response evidence is recorded")
     sources = {}
@@ -82,6 +93,8 @@ def parse_ena_source_facts(identity_dir):
                 raise GateError("ENA response lacks required run/file-fact fields")
             for record_index, record in enumerate(reader, 1):
                 srr = record["run_accession"].strip()
+                if approved_runs is not None and srr not in approved_runs:
+                    continue
                 srx = record["experiment_accession"].strip()
                 layout = record["library_layout"].strip().upper()
                 urls = _split_fact_values(record, "fastq_ftp")
@@ -89,6 +102,10 @@ def parse_ena_source_facts(identity_dir):
                 sizes = _split_fact_values(record, "fastq_bytes")
                 if not SRR_RE.fullmatch(srr) or not SRX_RE.fullmatch(srx):
                     raise GateError("ENA response contains invalid run topology")
+                if not urls and not md5s and not sizes:
+                    # Preserve the official successful-empty response; the
+                    # controller reports this approved run as a source gap.
+                    continue
                 expected_count = 1 if layout == "SINGLE" else 2 if layout == "PAIRED" else 0
                 if not expected_count or len(urls) != expected_count or not (len(urls) == len(md5s) == len(sizes)):
                     raise GateError("ENA response contains ambiguous file facts")

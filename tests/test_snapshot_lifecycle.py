@@ -10,8 +10,12 @@ import hashlib
 import io
 import pathlib
 import shutil
+import sys
 import tempfile
 from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'python'))
 
 import doctor
 from delivery_core import (EXPECTED_ARTIFACT_FIELDS, RECONCILIATION_FIELDS, GateError,
@@ -37,9 +41,6 @@ from snapshot_lifecycle import (
     write_snapshot_comparison,
     write_snapshot_identity,
 )
-
-
-ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def write_tsv(path, fields, rows):
@@ -202,9 +203,10 @@ def test_macos_ds_store_is_noncanonical_but_other_files_remain_fail_closed():
         with contextlib.redirect_stdout(output):
             assert doctor.main(["--formal-root", str(formal_root), "--gse", "GSE1"]) == 0
         report = output.getvalue()
-        assert "formal_status=SUCCESS" in report
-        assert "next_action=NONE" in report
-        assert "next_action_reason=FORMAL_SUCCESS_AUTHORITATIVE" in report
+        # A successful delivery is not the diagnostic object: with no retained
+        # failure, doctor says so rather than reporting success.
+        assert "No retained failure record found." in report
+        assert "Status: SUCCESS" not in report
         assert before == {path: path.read_bytes() for path in before}
 
         for foreign_name in ("foreign.txt", ".other-dotfile"):

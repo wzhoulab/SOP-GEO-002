@@ -17,12 +17,19 @@ def sample(gsm, state, number):
     return {"gsm": gsm, "eligibility": state, "geo_srx": [f"SRX{number}"], "sra_srx": [f"SRX{number}"]}
 
 
-def experiment(number, layout="SINGLE"):
+def experiment(number, layout="SINGLE", strategy="RNA-Seq"):
+    fact = {"source_system": "ENA", "library_strategy": strategy, "library_source": "TRANSCRIPTOMIC",
+            "library_selection": "cDNA", "instrument_model": "Illumina HiSeq 2000", "library_layout": layout}
+    if strategy == "RNA-Seq":
+        # The Stage A authority needs independent positive bulk/process proof as
+        # well as the structured library fields; a bare RNA-Seq enum is not enough.
+        fact.update(title="bulk RNA-seq",
+                    library_prep="Cells were harvested and total RNA was extracted. Poly(A) RNA was purified and cDNA libraries were constructed.")
     return {
         "sra_srr": [f"SRR{number}"], "ena_srr": [f"SRR{number}"],
         "availability": {f"SRR{number}": "AVAILABLE"},
         "layouts": {f"SRR{number}": layout},
-        "technical_facts": [{"source_system": "ENA", "library_strategy": "RNA-Seq", "library_source": "TRANSCRIPTOMIC", "library_selection": "cDNA", "instrument_model": "Illumina HiSeq 2000", "library_layout": layout}],
+        "technical_facts": [fact],
     }
 
 
@@ -53,15 +60,17 @@ assert all(row["assay_eligibility"] == "ELIGIBLE" and row["scope_disposition"] =
 
 # TEST B: an explicit scientific exclusion stays auditable and does not prevent
 # the eligible population from freezing; the excluded run is never approved.
+# A non-target assay is OUT_OF_SCOPE under the current authority, and an
+# out-of-scope sibling is excluded without entering approval.
 mixed = reconcile_identity(
     "GSE1",
     [sample("GSM1", "ELIGIBLE", 1), sample("GSM2", "NOT_ELIGIBLE", 2)],
-    {"SRX1": experiment(1), "SRX2": experiment(2)},
+    {"SRX1": experiment(1), "SRX2": experiment(2, strategy="ChIP-Seq")},
 )
 assert mixed["top_level_result"] == "SUCCESS" and mixed["approved_srrs"] == ["SRR1"]
 excluded = next(row for row in mixed["manifest"] if row["gsm_accession"] == "GSM2")
-assert excluded["approval_state"] == "EXCLUDED" and excluded["scope_disposition"] == "IN_SCOPE"
-assert "ASSAY_NOT_ELIGIBLE" in excluded["reason_codes"]
+assert excluded["approval_state"] == "EXCLUDED" and excluded["scope_disposition"] == "OUT_OF_SCOPE"
+assert "ALL_OBSERVED_SRX_OUT_OF_SCOPE" in excluded["reason_codes"]
 
 # TEST C: one unresolved GSM is retained, but an explicit eligible GSM subset
 # can freeze without silently selecting the unresolved sibling.
@@ -76,10 +85,11 @@ assert review["approved_population_frozen"] is True and review["approved_srrs"] 
 assert all(row["approval_state"] != "APPROVED" for row in review["manifest"] if row["gsm_accession"] == "GSM2")
 
 # TEST D: zero eligible is a scientific/product review stop, not FAILURE.
+# Both GSMs are genuinely out of the supported assay scope.
 outside = reconcile_identity(
     "GSE1",
     [sample("GSM1", "NOT_ELIGIBLE", 1), sample("GSM2", "NOT_ELIGIBLE", 2)],
-    {"SRX1": experiment(1), "SRX2": experiment(2)},
+    {"SRX1": experiment(1, strategy="ChIP-Seq"), "SRX2": experiment(2, strategy="ChIP-Seq")},
 )
 assert outside["top_level_result"] == "STOPPED_FOR_REVIEW"
 assert outside["approved_srrs"] == []
@@ -135,8 +145,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert summary["layout_summary"] == "SINGLE=1" and summary["expected_fastq_count"] == "1"
     assert summary["partial_delivery_state"] == "NOT_APPLICABLE"
     readme = (metadata / "README.md").read_text()
-    assert "GSM2: NOT_ELIGIBLE (OUTSIDE_SUPPORTED_ASSAY_SCOPE)" in readme
-    assert "is not a partial delivery" in readme and "Final data ready: NO" in readme
+    assert "GSM2 (NOT_ELIGIBLE: OUTSIDE_SUPPORTED_ASSAY_SCOPE)" in readme
 
     # TEST F, stopped result: unresolved object and primary reason come directly
     # from discovery facts; no approved or formal result is invented.

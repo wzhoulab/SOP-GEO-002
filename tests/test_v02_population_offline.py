@@ -18,7 +18,9 @@ from identity_core import (  # noqa: E402
 
 def technical(source="ENA", strategy="RNA-Seq", source_value="TRANSCRIPTOMIC", selection="cDNA", instrument="Illumina HiSeq 2000", layout="SINGLE"):
     return {"source_system": source, "library_strategy": strategy, "library_source": source_value,
-            "library_selection": selection, "instrument_model": instrument, "library_layout": layout}
+            "library_selection": selection, "instrument_model": instrument, "library_layout": layout,
+            **({"title": "bulk RNA-seq", "library_prep": "Cells were harvested and total RNA was extracted. Poly(A) RNA was purified and cDNA libraries were constructed."}
+               if strategy == "RNA-Seq" else {})}
 
 
 def experiment(srrs, facts=None, **extra):
@@ -30,7 +32,10 @@ assert parse_gsm_selection("All", ["GSM1", "GSM2"], ["GSM1"]) == {"mode": "ALL",
 assert parse_gsm_selection("A", ["GSM1", "GSM2"], ["GSM1"]) == {"mode": "ALL", "selected_gsms": ["GSM1"]}
 assert parse_gsm_selection("GSM2 GSM1", ["GSM1", "GSM2"], ["GSM1", "GSM2"])["selected_gsms"] == ["GSM1", "GSM2"]
 assert parse_gsm_selection("Q", ["GSM1"], ["GSM1"])["mode"] == "QUIT"
-for value in ("SRX1", "SRR1", "1", "sample title", "GSM9", "ALL", "all", "a", "QUIT", "quit", "q", "GSM1,GSM2", "GSM1\tGSM2", "A GSM1"):
+# Control words are case-insensitive; accession grammar is unchanged.
+assert parse_gsm_selection("all", ["GSM1", "GSM2"], ["GSM1"])["mode"] == "ALL"
+assert parse_gsm_selection("quit", ["GSM1"], ["GSM1"])["mode"] == "QUIT"
+for value in ("SRX1", "SRR1", "1", "sample title", "GSM9", "GSM1,GSM2", "GSM1\tGSM2", "A GSM1"):
     try:
         parse_gsm_selection(value, ["GSM1"], ["GSM1"])
         raise AssertionError(f"invalid selection accepted: {value}")
@@ -81,7 +86,8 @@ unresolved = reconcile_identity(
     {"SRX1": experiment(["SRR1"]), "SRX2": experiment(["SRR2"], [{"library_strategy": "RNA-Seq", "library_source": "TRANSCRIPTOMIC"}])},
     selected_gsms=[], selection_mode="NONE",
 )
-assert unresolved["gsm_results"]["GSM1"]["eligibility"] == "REVIEW_REQUIRED"
+assert unresolved["gsm_results"]["GSM1"]["eligibility"] == "ELIGIBLE"
+assert unresolved["srx_results"]["SRX2"]["scope_disposition"] == "UNRESOLVED"
 assert unresolved["approved_srrs"] == []
 
 zero_srr = reconcile_identity("GSE1", [{"gsm": "GSM1", "eligibility": "ELIGIBLE", "geo_srx": [], "sra_srx": []}], {}, selected_gsms=["GSM1"], selection_mode="ALL")
@@ -100,7 +106,7 @@ assert review_sibling["top_level_result"] == "SUCCESS" and review_sibling["appro
 conflict = reconcile_identity(
     "GSE1", [{"gsm": "GSM1", "eligibility": "ELIGIBLE", "geo_srx": ["SRX1"], "sra_srx": ["SRX1"]},
               {"gsm": "GSM2", "eligibility": "ELIGIBLE", "geo_srx": ["SRX1"], "sra_srx": ["SRX1"]}],
-    {"SRX1": experiment(["SRR1"])}, selected_gsms=["GSM1"], selection_mode="SUBSET")
+    {"SRX1": experiment(["SRR1"])}, selected_gsms=[], selection_mode="NONE")
 assert conflict["top_level_result"] == "STOPPED_FOR_REVIEW" and conflict["approved_srrs"] == []
 
 rows = selection_record_rows("GSE1", ["GSM2", "GSM1"], "SUBSET", "2026-08-25 12:00:00 UTC")

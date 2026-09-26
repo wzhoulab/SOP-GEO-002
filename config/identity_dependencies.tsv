@@ -1,8 +1,0 @@
-component	authority	responsibility
-Python	product_dependencies.tsv	metadata-only HTTP orchestration and identity reconciliation
-urllib.request	Python stdlib	HTTPS requests with timeout and bounded retries
-xml.etree.ElementTree	Python stdlib	NCBI SRA XML parsing
-csv	Python stdlib	ENA and local TSV parsing/writing
-hashlib	Python stdlib	SHA-256 evidence and approved-set hashing
-NCBI-E-utilities	metadata-only source evidence	SRA ESearch and EFetch metadata
-ENA-Portal-API	metadata-only source evidence	read_run identity and public file facts

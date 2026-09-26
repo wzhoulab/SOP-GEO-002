@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1.2 portable-bundle lifecycle tests.
+"""Portable-bundle lifecycle tests for the current candidate.
 
 The filename is retained only to keep the existing offline test entry point;
 the v1.0 platform-toolchain contract is no longer tested.
@@ -18,9 +18,9 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(ROOT / "lifecycle"))
 
-import product_lifecycle as lifecycle
+import lifecycle
 
 
 class PortableLifecycleTests(unittest.TestCase):
@@ -41,7 +41,7 @@ class PortableLifecycleTests(unittest.TestCase):
         second_dist = self.temp / "dist-second"
         second = lifecycle.build_bundle(ROOT, second_dist)
         self.assertEqual(lifecycle.sha256_file(self.bundle), lifecycle.sha256_file(second))
-        self.assertEqual(self.bundle.name, "SOP-GEO-002-v1.2.0.tar.gz")
+        self.assertEqual(self.bundle.name, "SOP-GEO-002-v1.5.0.tar.gz")
         self.assertFalse(list(self.dist.glob("*-linux-*.tar.gz")))
         self.assertFalse(list(self.dist.glob("*-darwin-*.tar.gz")))
         with tarfile.open(self.bundle, "r:gz") as archive:
@@ -63,11 +63,11 @@ class PortableLifecycleTests(unittest.TestCase):
         self.assertEqual(manifest["schema_version"], lifecycle.INSTALL_SCHEMA)
         result = subprocess.run(
             [str(home / ".local/bin/SOP-GEO-002"), "--version"],
-            env={**os.environ, "HOME": str(home)}, text=True,
+            env={**os.environ, "HOME": str(home)}, cwd=str(home), text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("SOP-GEO-002 1.2.0", result.stdout)
+        self.assertIn("SOP-GEO-002 1.5.0", result.stdout)
         self.assertEqual(lifecycle.uninstall(home), "UNINSTALLED")
         self.assertTrue((shared / "sentinel").is_file())
         self.assertTrue((data / "sentinel").is_file())
@@ -102,7 +102,7 @@ class PortableLifecycleTests(unittest.TestCase):
         environment["HOME"] = str(home)
         for command, detail in (
             ("--maintain", "installed command at $HOME/.local/bin/SOP-GEO-002 --maintain"),
-            ("--upgrade", "installed command at $HOME/.local/bin/SOP-GEO-002 --upgrade"),
+            ("--upgrade", "run from your home directory"),
         ):
             result = subprocess.run(
                 [str(bundle / "SOP-GEO-002"), command], cwd=bundle, env=environment,
@@ -144,29 +144,170 @@ class PortableLifecycleTests(unittest.TestCase):
         self.assertFalse(old_release.exists())
         self.assertFalse(old_toolchain.exists())
         self.assertTrue((home / "Lab_Project/user-data").is_file())
-        self.assertEqual(json.loads(lifecycle._manifest_path(home).read_text())["version"], "1.2.0")
+        self.assertEqual(json.loads(lifecycle._manifest_path(home).read_text())["version"], "1.5.0")
 
-    def test_failed_upgrade_restores_current_release(self):
+    def test_identical_upgrade_is_noop(self):
         home = self.home("rollback")
         self.assertEqual(lifecycle.install_bundle(self._bundle_root(), home), "INSTALLED")
-        changed_source = self.temp / "changed-source"
-        shutil.copytree(ROOT, changed_source, ignore=shutil.ignore_patterns(".git", "__pycache__"))
-        (changed_source / "README.md").write_text((changed_source / "README.md").read_text() + "\nrollback fixture\n")
-        changed_bundle = lifecycle.build_bundle(changed_source, self.temp / "changed-dist")
-        changed_temporary, changed_root = lifecycle.extract_archive(changed_bundle)
+        changed_root = self._bundle_root()
         before = json.loads(lifecycle._manifest_path(home).read_text())
-        original = lifecycle._post_activation_probe
-        try:
-            lifecycle._post_activation_probe = lambda *_args: (_ for _ in ()).throw(lifecycle.LifecycleError("SMOKE_FAILURE"))
-            with self.assertRaises(lifecycle.LifecycleError):
-                lifecycle.install_bundle(changed_root, home, upgrade=True, allow_same_version_identity_change=True)
-        finally:
-            lifecycle._post_activation_probe = original
-            shutil.rmtree(changed_temporary, ignore_errors=True)
+        self.assertEqual(lifecycle.install_bundle(changed_root, home, upgrade=True), "NOOP")
         after = json.loads(lifecycle._manifest_path(home).read_text())
         self.assertEqual(after, before)
-        self.assertTrue((home / ".local/share/SOP-GEO-002/releases/1.2.0").is_dir())
+        self.assertTrue((home / ".local/share/SOP-GEO-002/releases/1.5.0").is_dir())
         self.assertFalse(list((home / ".local/share/SOP-GEO-002/releases").glob("*.rollback-*")))
+
+    def test_same_version_different_identity_is_rejected(self):
+        home = self.home("same-version-conflict")
+        self.assertEqual(lifecycle.install_bundle(self._bundle_root(), home), "INSTALLED")
+        before = lifecycle._manifest_path(home).read_bytes()
+        altered = self.temp / "altered-source"
+        shutil.copytree(ROOT, altered, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        (altered / "README.md").write_text((altered / "README.md").read_text() + "\nidentity change\n")
+        archive = lifecycle.build_bundle(altered, self.temp / "altered-dist")
+        extracted, bundle = lifecycle.extract_archive(archive)
+        self.addCleanup(lambda: shutil.rmtree(extracted, ignore_errors=True))
+        with self.assertRaisesRegex(lifecycle.LifecycleError, "SAME_VERSION_IDENTITY_CONFLICT"):
+            lifecycle.install_bundle(bundle, home, upgrade=True)
+        self.assertEqual(lifecycle._manifest_path(home).read_bytes(), before)
+
+    def test_upgrade_preserves_foreign_empty_directory(self):
+        home = self.home("upgrade-foreign-directory")
+        self.assertEqual(lifecycle.install_bundle(self._bundle_root(), home), "INSTALLED")
+        foreign = home / ".local/share/SOP-GEO-002/releases/1.5.0/user-empty-dir"
+        foreign.mkdir()
+        with self.assertRaisesRegex(lifecycle.LifecycleError, "FOREIGN_INSTALLED_CONTENT"):
+            lifecycle.install_bundle(self._bundle_root(), home, upgrade=True)
+        self.assertTrue(foreign.is_dir())
+        self.assertTrue(lifecycle._manifest_path(home).is_file())
+
+    def test_confirmed_uninstall_allows_missing_payload_and_keeps_unlisted_file(self):
+        home = self.home("uninstall-owned")
+        self._install_command(home)
+        release = home / ".local/share/SOP-GEO-002/releases/1.5.0"
+        (release / "README.md").unlink()
+        (release / "python/runtime_preflight.py").unlink()
+        foreign = release / "user-note.txt"
+        foreign.write_text("preserve\n")
+        foreign_empty_dir = release / "user-empty-dir"
+        foreign_empty_dir.mkdir()
+        data = home / "Lab_Project/keep.txt"
+        data.parent.mkdir()
+        data.write_text("user data\n")
+        launcher = home / ".local/bin/SOP-GEO-002"
+        env = {**os.environ, "HOME": str(home)}
+        for answer in ("\n", "N\n", ""):
+            cancelled = subprocess.run([str(launcher), "--uninstall"], cwd=home, env=env,
+                                       input=answer, text=True, capture_output=True)
+            self.assertEqual(cancelled.returncode, 0, cancelled.stdout + cancelled.stderr)
+            self.assertIn("Continue uninstall? [Y/N]", cancelled.stdout)
+            self.assertIn("UNINSTALL_CANCELLED", cancelled.stdout)
+            self.assertTrue(lifecycle._manifest_path(home).is_file())
+        removed = subprocess.run([str(launcher), "--uninstall"], cwd=home, env=env,
+                                 input="yEs\n", text=True, capture_output=True)
+        self.assertEqual(removed.returncode, 0, removed.stdout + removed.stderr)
+        self.assertIn("UNINSTALLED", removed.stdout)
+        self.assertIn("retained unlisted content", removed.stdout)
+        self.assertTrue(foreign.is_file())
+        self.assertTrue(foreign_empty_dir.is_dir())
+        self.assertIn(str(foreign_empty_dir), removed.stdout)
+        self.assertFalse(launcher.exists())
+        self.assertEqual(data.read_text(), "user data\n")
+
+    def test_installed_uninstall_restores_controls_and_retries_after_deletion_fault(self):
+        # The fault runs in the real installed command's interpreter. The retry
+        # is a new, unmodified entry, so a preloaded payload cannot mask R1.
+        for victim, error in (("releases/1.5.0/python/runtime_preflight.py", "OSError"),
+                              ("lifecycle.py", "KeyboardInterrupt")):
+            with self.subTest(victim=victim):
+                home = self.home("interrupted-" + error)
+                self._install_command(home)
+                product = home / ".local/share/SOP-GEO-002"
+                launcher = home / ".local/bin/SOP-GEO-002"
+                controls = [launcher, product / "lifecycle.py", lifecycle._manifest_path(home),
+                            product / "releases/1.5.0/RELEASE_MANIFEST.json"]
+                before = {path: (path.read_bytes(), path.stat().st_mode) for path in controls}
+                data = home / "Lab_Project/keep.txt"
+                data.parent.mkdir()
+                data.write_text("preserve after interruption\n")
+                foreign = product / "user-note.txt"
+                foreign.write_text("unlisted\n")
+                fault = self.temp / ("fault-" + error)
+                fault.mkdir()
+                (fault / "sitecustomize.py").write_text(
+                    "import pathlib\n"
+                    "original_unlink = pathlib.Path.unlink\n"
+                    "def controlled_unlink(path, *args, **kwargs):\n"
+                    "    result = original_unlink(path, *args, **kwargs)\n"
+                    f"    if path == pathlib.Path({str(product / victim)!r}):\n"
+                    f"        raise {error}('controlled deletion fault after removal')\n"
+                    "    return result\n"
+                    "pathlib.Path.unlink = controlled_unlink\n")
+                clean_env = {key: value for key, value in os.environ.items()
+                             if key not in {"PYTHONPATH", "PYTHONHOME"}}
+                clean_env["HOME"] = str(home)
+                stopped = subprocess.run([str(launcher), "--uninstall"], cwd=home,
+                                         env={**clean_env, "PYTHONPATH": str(fault)},
+                                         input="Y\n", text=True, capture_output=True)
+                self.assertEqual(stopped.returncode, 2, stopped.stdout + stopped.stderr)
+                self.assertIn("UNINSTALL_INCOMPLETE", stopped.stderr)
+                self.assertFalse((product / "releases/1.5.0/python/runtime_preflight.py").exists())
+                for path, expected in before.items():
+                    self.assertEqual((path.read_bytes(), path.stat().st_mode), expected)
+                retried = subprocess.run([str(launcher), "--uninstall"], cwd=home,
+                                         env=clean_env, input="Y\n", text=True, capture_output=True)
+                self.assertEqual(retried.returncode, 0, retried.stdout + retried.stderr)
+                self.assertIn("UNINSTALLED", retried.stdout)
+                self.assertFalse(launcher.exists())
+                self.assertFalse(lifecycle._manifest_path(home).exists())
+                self.assertEqual(data.read_text(), "preserve after interruption\n")
+                self.assertEqual(foreign.read_text(), "unlisted\n")
+
+    def test_installed_uninstall_rejects_changed_or_symlink_payload(self):
+        for changed in ("bytes", "symlink"):
+            with self.subTest(changed=changed):
+                home = self.home("changed-" + changed)
+                self._install_command(home)
+                payload = home / ".local/share/SOP-GEO-002/releases/1.5.0/python/runtime_preflight.py"
+                outside = home / "user-file.txt"
+                outside.write_text("preserve\n")
+                if changed == "bytes":
+                    payload.write_text("raise RuntimeError('must not import changed payload')\n")
+                else:
+                    payload.unlink()
+                    payload.symlink_to(outside)
+                result = subprocess.run([str(home / ".local/bin/SOP-GEO-002"), "--uninstall"],
+                                        cwd=home, env={**os.environ, "HOME": str(home)},
+                                        input="Y\n", text=True, capture_output=True)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("MANAGED_FILE_CHANGED", result.stderr)
+                self.assertNotIn("Continue uninstall?", result.stdout)
+                self.assertTrue(lifecycle._manifest_path(home).is_file())
+                self.assertEqual(outside.read_text(), "preserve\n")
+
+    def test_missing_lifecycle_cannot_claim_uninstalled(self):
+        home = self.home("missing-lifecycle")
+        self.assertEqual(lifecycle.install_bundle(self._bundle_root(), home), "INSTALLED")
+        (home / ".local/share/SOP-GEO-002/lifecycle.py").unlink()
+        result = subprocess.run([str(home / ".local/bin/SOP-GEO-002"), "--uninstall"],
+                                cwd=home, env={**os.environ, "HOME": str(home)},
+                                input="Y\n", text=True, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("lifecycle is missing", result.stderr)
+        self.assertTrue(lifecycle._manifest_path(home).is_file())
+
+    def test_uninstall_rejects_redirected_release_directory(self):
+        home = self.home("redirected-release")
+        self.assertEqual(lifecycle.install_bundle(self._bundle_root(), home), "INSTALLED")
+        release = home / ".local/share/SOP-GEO-002/releases/1.5.0"
+        redirected = home / "redirected-user-data"
+        shutil.copytree(release, redirected)
+        shutil.rmtree(release)
+        release.symlink_to(redirected, target_is_directory=True)
+        with self.assertRaisesRegex(lifecycle.LifecycleError, "INSTALL_PARENT_SYMLINK"):
+            lifecycle.uninstall(home)
+        self.assertTrue((redirected / "README.md").is_file())
+        self.assertTrue(lifecycle._manifest_path(home).is_file())
 
     def test_fresh_install_rejects_foreign_product_content(self):
         home = self.home("collision")
@@ -181,6 +322,14 @@ class PortableLifecycleTests(unittest.TestCase):
         temporary, bundle = lifecycle.extract_archive(self.bundle)
         self.addCleanup(lambda: shutil.rmtree(temporary, ignore_errors=True))
         return bundle
+
+    def _install_command(self, home):
+        bundle = self._bundle_root()
+        result = subprocess.run([str(bundle / "SOP-GEO-002"), "--install"], cwd=bundle,
+                                env={**os.environ, "HOME": str(home)},
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("INSTALLED", result.stdout)
 
 
 if __name__ == "__main__":

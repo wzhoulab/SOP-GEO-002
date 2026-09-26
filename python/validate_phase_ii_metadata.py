@@ -18,7 +18,7 @@ require_supported_python()
 
 from deliver import (FetchngsRuntimeRunner, TechnicalFailure, load_dependency_expectations,
                      validate_execution_trace)
-from delivery_core import (build_expected_artifacts, expected_file_facts, parse_resolved_sets,
+from delivery_core import (GateError, build_expected_artifacts, expected_file_facts, parse_resolved_sets,
                            validate_approved, write_execution_input, write_expected_artifacts)
 from phase_ii_provenance import compare_file_facts, parse_ena_source_facts, topology_audit_join
 from run_topology import evaluate_delivery_branches, summarize_run_file_facts
@@ -86,7 +86,7 @@ def validate_no_task_retries(trace_path, approved_srrs, process_name=FETCHNGS_PR
     observed = []
     malformed = False
     for row in rows:
-        match = re.search(r"\((SRR[0-9]+)\)$", row.get("name", ""))
+        match = re.search(r"\(([SED]RR[0-9]+)\)$", row.get("name", ""))
         if not match:
             malformed = True
             continue
@@ -161,9 +161,19 @@ class MetadataValidationController:
         provenance = {}
         try:
             approved = validate_approved(identity_dir)
-            source_facts, evidence_rows = parse_ena_source_facts(identity_dir)
+            source_facts, evidence_rows = parse_ena_source_facts(identity_dir, approved)
             approved_srrs = set(approved["srrs"])
             source_facts = [row for row in source_facts if row.get("srr") in approved_srrs]
+            missing_source_srrs = approved_srrs - {row["srr"] for row in source_facts}
+            if missing_source_srrs:
+                resolution_rows = [{"srr_accession": srr, "approval_state": "APPROVED",
+                                    "resolution_state": "MISSING" if srr in missing_source_srrs else "SOURCE_FACTS_OBSERVED",
+                                    "reason_code": "ENA_RUN_FILE_FACTS_NOT_OBSERVED" if srr in missing_source_srrs else ""}
+                                   for srr in sorted(approved_srrs)]
+                return self._persist(root, STOPPED, ["ENA_APPROVED_RUN_FILE_FACTS_NOT_OBSERVED"],
+                                     approved, summaries, resolution_rows, comparison_rows, audit_rows,
+                                     branch_rows, evidence_rows, observations, preflight_exit, start, end,
+                                     command, input_hash, provenance)
             execution_input = root / "execution_input.csv"
             input_hash = write_execution_input(execution_input, approved)
             observations = self.preflight_runner.probe(root)
@@ -217,9 +227,20 @@ class MetadataValidationController:
         except TechnicalFailure as error:
             observations = error.observations or observations
             reasons = error.reasons
+        except GateError as error:
+            # An official ENA row can advertise PAIRED while listing only one
+            # combined FASTQ. That is a real source limitation for this direct
+            # mate route, not a local execution failure or permission to recast
+            # the file as a supported SE unit.
+            if str(error) == "ENA response contains ambiguous file facts":
+                state, reasons = STOPPED, ["ENA_FILE_FACTS_AMBIGUOUS"]
+            elif str(error) == "no ENA raw-response evidence is recorded":
+                state, reasons = STOPPED, ["ENA_APPROVED_RUN_FILE_FACTS_NOT_OBSERVED"]
+            else:
+                reasons = ["SOURCE_OR_IDENTITY_GATE_FAILED", type(error).__name__]
         except Exception as error:
             reasons = ["METADATA_VALIDATION_TECHNICAL_FAILURE", type(error).__name__]
-        return self._persist(root, FAILURE, reasons, approved, summaries, resolution_rows,
+        return self._persist(root, state, reasons, approved, summaries, resolution_rows,
                              comparison_rows, audit_rows, branch_rows, evidence_rows, observations,
                              preflight_exit, start, end, command, input_hash, provenance)
 

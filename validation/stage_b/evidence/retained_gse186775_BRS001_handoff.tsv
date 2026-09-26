@@ -1,0 +1,2 @@
+unit_id	sample_id	source_experiment	source_run	organism	organism_context	assay	library_selection	layout	fastq_1	fastq_2
+SRR16612849	GSM5660823	SRX12813867	SRR16612849	Homo sapiens	RESOLVED	RNA-Seq	cDNA	PE	SRX12813867_SRR16612849_1.fastq.gz	SRX12813867_SRR16612849_2.fastq.gz

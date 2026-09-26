@@ -117,11 +117,15 @@ def test_manifest_and_publication_recovery():
         record = validate_recovery_manifest(candidate, base); row = record["row"]
         assert row["checkpoint_stage"] == "PUBLICATION_FAILED_CANDIDATE_RETAINED" and row["expected_artifacts_sha256"] == expected_hash
         assert "state" not in (candidate / "09_manifest/expected_artifacts.tsv").read_text().splitlines()[0].split("\t")
+        # A retained failed candidate must not advertise a runnable handoff.
+        assert not (candidate / "02_fastq/BRS001_handoff.tsv").exists()
         assert len(runner.probe_roots) == 1 and runner.run_roots == [work]
         assert discover_resumable_candidates(base)[0]["classification"] == "UNFINISHED"
         assert select_resumable_candidate(discover_resumable_candidates(base))["status"] == "RESUMABLE"
         assert deliver.DeliveryController(workflow_runner=runner).resume(base, ROOT, "GSE1", base / "tools") == deliver.SUCCESS
         assert formal.is_dir() and not candidate.exists()
+        # Successful supported recovery publishes the handoff beside the files.
+        assert (formal / "02_fastq/BRS001_handoff.tsv").is_file()
         workflow = list(csv.DictReader((formal / "09_manifest/workflow_manifest.tsv").open(), delimiter="\t"))[0]
         assert workflow["schema_version"] == "0.6.0-dev" and workflow["checkpoint_stage"] == "ACCEPTED_FORMAL_CLOSE" and workflow["run_mode"] == "RESUME"
 
@@ -204,118 +208,123 @@ def test_malformed_execution_input_evidence_is_not_resumable_or_runnable():
             assert len(runner.run_roots) == 1 and not formal.exists(), case
 
 
-def test_doctor_never_falls_back_from_canonical_completeness_conflict():
-    from run_topology import COMPLETENESS_FIELDS
-
-    def invoke(root):
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            assert doctor.main(["--formal-root", str(root), "--gse", "GSE1"]) == 0
-        return output.getvalue()
-
-    scenarios = ("absent_before_stage", "absent_when_required", "zero_gse", "duplicate_gse", "mixed_gse",
-                 "malformed_value", "canonical_workflow_disagreement", "coherent")
-    for scenario in scenarios:
-        with tempfile.TemporaryDirectory() as temporary:
-            base = pathlib.Path(temporary); candidate, _, _ = retained_candidate(base)
-            completeness_path = candidate / "09_manifest/delivery_completeness.tsv"
-            rows = list(csv.DictReader(completeness_path.open(), delimiter="\t"))
-            row = workflow_row(candidate)
-            if scenario == "absent_before_stage":
-                completeness_path.unlink(); row["checkpoint_stage"] = "SCOPE_AUTH_FROZEN"; row["delivery_completeness"] = "COMPLETE"
-            elif scenario == "absent_when_required":
-                completeness_path.unlink(); row["checkpoint_stage"] = "PUBLICATION_READY"; row["delivery_completeness"] = "COMPLETE"
-            elif scenario == "zero_gse":
-                rows = [item for item in rows if item["entity_level"] != "GSE"]
-            elif scenario == "duplicate_gse":
-                rows.append(dict(next(item for item in rows if item["entity_level"] == "GSE")))
-            elif scenario == "mixed_gse":
-                mixed = dict(next(item for item in rows if item["entity_level"] == "GSE")); mixed["entity_accession"] = "GSE2"; rows.append(mixed)
-            elif scenario == "malformed_value":
-                next(item for item in rows if item["entity_level"] == "GSE")["completeness"] = "BROKEN"
-            elif scenario == "canonical_workflow_disagreement":
-                next(item for item in rows if item["entity_level"] == "GSE")["completeness"] = "PARTIAL"; row["delivery_completeness"] = "COMPLETE"
-            if completeness_path.exists():
-                write_tsv(completeness_path, COMPLETENESS_FIELDS, rows)
-            rewrite_workflow(candidate, row)
-            before = {str(path.relative_to(base)): path.read_bytes() for path in base.rglob("*") if path.is_file()}
-            output = invoke(base)
-            after = {str(path.relative_to(base)): path.read_bytes() for path in base.rglob("*") if path.is_file()}
-            assert before == after, scenario
-            if scenario == "absent_before_stage":
-                assert "completeness=NOT_RECORDED" in output and "next_action=RESUME" in output, output
-            elif scenario == "coherent":
-                assert "completeness=COMPLETE" in output and "next_action=RESUME" in output, output
-            elif scenario == "canonical_workflow_disagreement":
-                assert "completeness=PARTIAL" in output and "next_action=NO_SAFE_ACTION" in output, output
-            else:
-                assert "completeness=CANONICAL_RECORD_CONFLICT" in output and "next_action=NO_SAFE_ACTION" in output, output
+def _doctor_output(root, gse=None):
+    output = io.StringIO()
+    args = ["--formal-root", str(root)] + (["--gse", gse] if gse else [])
+    with contextlib.redirect_stdout(output):
+        assert doctor.main(args) == 0
+    return output.getvalue()
 
 
-def test_doctor_formal_success_precedence_and_read_only_behavior():
-    def invoke(root, candidates, formal=None):
-        output = io.StringIO()
-        patches = [
-            mock.patch.object(doctor, "discover_resumable_candidates", return_value=candidates),
-        ]
-        if formal is not None:
-            patches.append(mock.patch.object(doctor, "classify_candidate", return_value=formal))
-        with patches[0]:
-            context = patches[1] if len(patches) == 2 else contextlib.nullcontext()
-            with context, contextlib.redirect_stdout(output):
-                assert doctor.main(["--formal-root", str(root), "--gse", "GSE1"]) == 0
-        return output.getvalue()
-
+def test_doctor_selects_real_failure_never_valid_empty_or_success():
     with tempfile.TemporaryDirectory() as temporary:
         root = pathlib.Path(temporary)
-        formal_path = root / "GSE1"
-        formal_path.mkdir()
-        (formal_path / "sentinel").write_text("formal immutable\n")
-        candidates = []
-        for index in range(6):
-            path = root / f".GSE1.candidate.{index}"
-            path.mkdir()
-            (path / "sentinel").write_text(f"candidate {index}\n")
-            candidates.append({"path": str(path), "classification": "AMBIGUOUS", "reason": "historical failure"})
+        older = root / ".GSE1.candidate.20260101T000000Z-1-sop-geo-invocation-old"
+        newer = root / ".GSE2.candidate.20260202T000000Z-2-sop-geo-invocation-new"
+        (older / "01_metadata").mkdir(parents=True)
+        (newer / "01_metadata").mkdir(parents=True)
+        write_tsv(older / "01_metadata/discovery_summary.tsv",
+                  ["gse_accession", "run_result", "reason_codes"],
+                  [{"gse_accession": "GSE1", "run_result": "STOPPED_FOR_REVIEW", "reason_codes": "ELIGIBILITY_EVIDENCE_CONFLICT"}])
+        # A newer, scientifically valid empty result must not mask the real failure.
+        write_tsv(newer / "01_metadata/identity_summary.tsv",
+                  ["gse_accession", "top_level_result", "selection_mode", "selected_gsm_count", "reason_codes"],
+                  [{"gse_accession": "GSE2", "top_level_result": "SUCCESS", "selection_mode": "NONE",
+                    "selected_gsm_count": "0", "reason_codes": ""}])
         before = {str(path.relative_to(root)): path.read_bytes() for path in root.rglob("*") if path.is_file()}
-        accepted = {"path": formal_path, "classification": "ACCEPTED_FORMAL", "gse_accession": "GSE1"}
-        output = invoke(root, candidates, accepted)
+        output = _doctor_output(root)
         after = {str(path.relative_to(root)): path.read_bytes() for path in root.rglob("*") if path.is_file()}
-        assert before == after
-        assert output.count("\tclassification=AMBIGUOUS\t") == 6
-        assert "formal_status=SUCCESS" in output
-        assert "next_action=NONE" in output
-        assert "next_action_reason=FORMAL_SUCCESS_AUTHORITATIVE" in output
-        assert "classification=AMBIGUOUgse=" not in output
+        assert before == after, "doctor must not modify retained records"
+        assert "Dataset: GSE1" in output and "ELIGIBILITY_EVIDENCE_CONFLICT" in output, output
+        assert "GSE2" not in output, output
+        assert "classification=" not in output and "[Errno" not in output
 
-        output = invoke(root, [], accepted)
-        assert "candidate_count=0" in output and "next_action=NONE" in output
+        # A later retained failure is chosen over an older accepted formal result;
+        # a successful delivery never short-circuits failure selection.
+        formal = root / "GSE1"
+        formal.mkdir()
+        (formal / "sentinel").write_text("formal\n")
+        latest = root / ".GSE1.candidate.20260303T000000Z-3-sop-geo-invocation-late"
+        (latest / "09_manifest").mkdir(parents=True)
+        write_tsv(latest / "09_manifest/workflow_manifest.tsv",
+                  ["gse_accession", "top_level_result", "failure_stage", "last_failure_code", "start_utc"],
+                  [{"gse_accession": "GSE1", "top_level_result": "FAILURE", "failure_stage": "download_state",
+                    "last_failure_code": "FETCHNGS_EXIT_NONZERO", "start_utc": "2026-03-03T00:00:00Z"}])
+        filtered = _doctor_output(root, "GSE1")
+        assert str(latest) in filtered and "FETCHNGS_EXIT_NONZERO" in filtered, filtered
+        assert "Status: SUCCESS" not in filtered
 
-        corrupt = {"path": formal_path, "classification": "AMBIGUOUS", "gse_accession": "GSE1", "reason_code": "INCOHERENT_NATIVE_PUBLICATION"}
-        output = invoke(root, candidates, corrupt)
-        assert "formal_status=SUCCESS" not in output
-        assert "next_action=AMBIGUOUS" in output
-        assert "INVALID_OR_UNPROVEN_UNFINISHED_OCCURRENCE" in output
 
-        shutil.rmtree(formal_path)
-        output = invoke(root, candidates)
-        assert "formal_target=ABSENT" in output and "next_action=AMBIGUOUS" in output
+def test_doctor_recovery_advice_uses_existing_selection():
+    with tempfile.TemporaryDirectory() as temporary:
+        root = pathlib.Path(temporary)
+        candidate = root / ".GSE1.candidate.20260404T000000Z-4-sop-geo-invocation-rec"
+        (candidate / "09_manifest").mkdir(parents=True)
+        write_tsv(candidate / "09_manifest/workflow_manifest.tsv",
+                  ["gse_accession", "top_level_result", "start_utc", "checkpoint_stage", "delivery_completeness",
+                   "publication_state", "approved_srr_count", "delivered_srr_count", "last_attempt", "max_acquisition_attempts"],
+                  [{"gse_accession": "GSE1", "top_level_result": "FAILURE", "start_utc": "2026-04-04T00:00:00Z",
+                    "checkpoint_stage": "PUBLICATION_FAILED_CANDIDATE_RETAINED", "delivery_completeness": "COMPLETE",
+                    "publication_state": "FAILURE", "approved_srr_count": "1", "delivered_srr_count": "1",
+                    "last_attempt": "1", "max_acquisition_attempts": "3"}])
+        item = {"path": str(candidate), "classification": "AMBIGUOUS"}
+        with mock.patch.object(doctor, "discover_resumable_candidates", return_value=[item]), \
+             mock.patch.object(doctor, "select_resumable_candidate",
+                               return_value={"status": "AMBIGUOUS", "candidate": {"path": str(candidate)}, "reason": "x"}):
+            ambiguous = _doctor_output(root)
+        # The recovery selector rejects the record, so no usable resume is offered.
+        assert "No reliable automatic recovery is established" in ambiguous, ambiguous
+        assert "Resume can complete" not in ambiguous
 
-        resumable = [{
-            "path": str(root / ".GSE1.candidate.resumable"), "classification": "UNFINISHED",
-            "record": {"row": {"gse_accession": "GSE1"}},
-        }]
-        with mock.patch.object(doctor, "recorded_projection", return_value={
-            "completeness": "NOT_RECORDED", "expected_hash": "", "reconciliation_rows": "",
-            "next_action": "RESUME", "reason": "",
-        }):
-            output = invoke(root, resumable)
-        assert "next_action=RESUME" in output and "resume_gse=GSE1" in output
+        item["classification"] = "UNFINISHED"
+        with mock.patch.object(doctor, "discover_resumable_candidates", return_value=[item]), \
+             mock.patch.object(doctor, "select_resumable_candidate",
+                               return_value={"status": "RESUMABLE", "candidate": {"path": str(candidate)}}):
+            recoverable = _doctor_output(root)
+        assert "Resume can complete validation/publication" in recoverable, recoverable
+
+        write_tsv(candidate / "09_manifest/workflow_manifest.tsv",
+                  ["gse_accession", "top_level_result", "start_utc", "checkpoint_stage", "delivery_completeness",
+                   "publication_state", "approved_srr_count", "delivered_srr_count", "last_attempt", "max_acquisition_attempts"],
+                  [{"gse_accession": "GSE1", "top_level_result": "FAILURE", "start_utc": "2026-04-04T00:00:00Z",
+                    "checkpoint_stage": "ACQUISITION_ATTEMPT_FAILED", "delivery_completeness": "NONE",
+                    "publication_state": "NOT_STARTED", "approved_srr_count": "1", "delivered_srr_count": "0",
+                    "last_attempt": "3", "max_acquisition_attempts": "3"}])
+        with mock.patch.object(doctor, "discover_resumable_candidates", return_value=[item]), \
+             mock.patch.object(doctor, "select_resumable_candidate",
+                               return_value={"status": "RESUMABLE", "candidate": {"path": str(candidate)}}):
+            exhausted = _doctor_output(root)
+        assert "retry budget is exhausted" in exhausted, exhausted
+
+
+def test_doctor_reports_unreadable_record_without_erasing_failure():
+    with tempfile.TemporaryDirectory() as temporary:
+        root = pathlib.Path(temporary)
+        readable = root / ".GSE1.candidate.20260101T000000Z-1-sop-geo-invocation-old"
+        (readable / "01_metadata").mkdir(parents=True)
+        write_tsv(readable / "01_metadata/discovery_summary.tsv",
+                  ["gse_accession", "run_result", "reason_codes"],
+                  [{"gse_accession": "GSE1", "run_result": "STOPPED_FOR_REVIEW",
+                    "reason_codes": "ELIGIBILITY_EVIDENCE_CONFLICT"}])
+        broken = root / ".GSE2.candidate.20260202T000000Z-2-sop-geo-invocation-bad"
+        (broken / "09_manifest").mkdir(parents=True)
+        (broken / "09_manifest/workflow_manifest.tsv").write_bytes(b"field\n\xff\n")
+        output = _doctor_output(root)
+        # An unreadable record must not collapse into a false "no failure" claim.
+        assert "No retained failure record found." not in output, output
+        assert "UNREADABLE_WORKFLOW_RECORD" in output, output
+        assert "ELIGIBILITY_EVIDENCE_CONFLICT" in output, output
+        assert "[Errno" not in output
+        # A listing rebuilt after recovery discovery failed must not offer resume.
+        filtered = _doctor_output(root, "GSE1")
+        assert "Resume the retained occurrence" not in filtered, filtered
+        assert "No reliable automatic recovery" in filtered, filtered
 
 
 if __name__ == "__main__":
     test_manifest_and_publication_recovery(); test_invalid_occurrence_fails_closed(); test_retry_budget_and_stable_occurrence_roots()
     test_malformed_execution_input_evidence_is_not_resumable_or_runnable()
-    test_doctor_never_falls_back_from_canonical_completeness_conflict()
-    test_doctor_formal_success_precedence_and_read_only_behavior()
+    test_doctor_selects_real_failure_never_valid_empty_or_success()
+    test_doctor_recovery_advice_uses_existing_selection()
+    test_doctor_reports_unreadable_record_without_erasing_failure()
     print("PASS: v0.6 checkpoint manifest, fail-closed execution evidence, Doctor precedence, bounded retry, and publication recovery")

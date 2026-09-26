@@ -90,7 +90,50 @@ run_summary=list(csv.DictReader((ctx.formal/"09_manifest/run_summary.tsv").open(
 assert run_summary["final_data_ready"]==run_summary["formal_project_published"]=="YES"
 assert run_summary["approved_srr_count"]==run_summary["delivered_srr_count"]=="1"
 assert run_summary["delivery_completeness"]=="COMPLETE" and run_summary["delivered_fastq_count"]=="1"
-assert "Final data ready: YES" in (ctx.formal/"README.md").read_text()
+assert run_summary["brs_handoff_path"]=="02_fastq/BRS001_handoff.tsv" and run_summary["brs_handoff_unit_count"]=="1"
+handoff=list(csv.DictReader((ctx.formal/"02_fastq/BRS001_handoff.tsv").open(),delimiter="\t"))
+assert len(handoff)==1 and handoff[0]["unit_id"]=="SRR1" and handoff[0]["layout"]=="SE" and handoff[0]["fastq_1"]=="SRR1.fastq.gz"
+readme_text=(ctx.formal/"README.md").read_text()
+assert "## 1. Run summary" in readme_text and "SUCCESS" in readme_text and "(02_fastq/BRS001_handoff.tsv)" in readme_text
+h.cleanup()
+
+# A failed post-publication verification must not leave an apparently runnable
+# handoff beside invalid files, and the summary must not advertise units.
+def corrupt_boundary(root):
+    (pathlib.Path(root)/"02_fastq/SRR1.fastq.gz").write_bytes(b"corrupted")
+    raise OSError("post-publication corruption")
+h,ctx,state,_=run_scenario(codes=(0,),boundary=corrupt_boundary)
+assert state==deliver.FAILURE
+retained=ctx.candidate if ctx.candidate.exists() else pathlib.Path(h.name)/".GSE1.recovery"
+assert not (retained/"02_fastq/BRS001_handoff.tsv").exists()
+assert (retained/"09_manifest/run_summary.tsv").is_file()
+run_summary=list(csv.DictReader((retained/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
+assert run_summary["brs_handoff_unit_count"]=="0" and run_summary["brs_handoff_path"]==""
+assert "No runnable FASTQ deliverable was published" in (retained/"README.md").read_text()
+h.cleanup()
+
+# Authorization alone is not performed acquisition: a runtime-probe failure with
+# zero acquisition attempts must not be reported as an executed acquisition.
+def failing_probe(path):
+    raise deliver.TechnicalFailure(["RUNTIME_VERSION_MISMATCH"])
+h,ctx,state,_=run_scenario(codes=(0,), probe=failing_probe)
+assert state==deliver.FAILURE and not ctx.formal.exists()
+probe_readme=(ctx.candidate/"README.md").read_text()
+assert "| Acquisition |" not in probe_readme, probe_readme
+assert "FASTQ acquisition was authorized but did not start" in probe_readme, probe_readme
+probe_summary=list(csv.DictReader((ctx.candidate/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
+assert probe_summary["acquisition_attempt_count"]=="0" and probe_summary["download_state"]=="NOT_STARTED"
+h.cleanup()
+
+# An attempted-but-failed acquisition must be reported as an incomplete attempt,
+# not as a successful download.
+h,ctx,state,_=run_scenario(codes=(1,))
+assert state==deliver.FAILURE
+failed_readme=(ctx.candidate/"README.md").read_text()
+assert "| Acquisition |" in failed_readme
+assert "did not complete" in failed_readme and "Downloaded the expected FASTQ objects" not in failed_readme, failed_readme
+failed_summary=list(csv.DictReader((ctx.candidate/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
+assert failed_summary["acquisition_attempt_count"]=="1" and failed_summary["download_state"]=="FAILURE"
 h.cleanup()
 
 # Finder metadata can appear after publication rename.  It remains on disk but
@@ -115,7 +158,8 @@ h,ctx,state,runner=run_scenario(authorized=False); assert state==deliver.FAILURE
 workflow,_=manifests(ctx.candidate); assert "DOWNLOAD_NOT_AUTHORIZED" in workflow["reason_codes"] and workflow["download_authorized"]=="FALSE"
 run_summary=list(csv.DictReader((ctx.candidate/"09_manifest/run_summary.tsv").open(),delimiter="\t"))[0]
 assert run_summary["final_data_ready"]=="NO" and run_summary["primary_reason_code"]=="DOWNLOAD_NOT_AUTHORIZED"
-assert "Formal project published: NO" in (ctx.candidate/"README.md").read_text()
+candidate_readme=(ctx.candidate/"README.md").read_text()
+assert "FAILURE" in candidate_readme and "No runnable FASTQ deliverable was published" in candidate_readme
 h.cleanup()
 
 # The production Linux primitive moves only to an absent target and never clobbers.
@@ -265,7 +309,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The unified production entry obtains fresh metadata PASS before invoking the
 # explicitly authorized delivery controller with that exact validation root.
-entry=(ROOT/"SOP_GEO_002_v1.2.0.R").read_text()
+entry=(ROOT/"SOP_GEO_002_v1.5.0.R").read_text()
 assert entry.index('validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")') < entry.index("metadata_status <-") < entry.rindex("delivery_status <-")
 for token in ("--maintainer-metadata-only","--metadata-validation-dir","--proceed-handoff"):
     assert token in entry

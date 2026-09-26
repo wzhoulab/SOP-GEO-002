@@ -1,0 +1,42 @@
+{
+  "cohort": {
+    "gse": 1000,
+    "stages": {
+      "stage0": 100,
+      "stage1": 500,
+      "stage2": 400
+    },
+    "member_rows": 30330,
+    "file_reference_rows": 18829,
+    "historical_rows": 1006,
+    "all_stage_d_blobs_unchanged": 58,
+    "download_authorized": 0,
+    "summary_and_per_gse_counts_match": true
+  },
+  "artifact": {
+    "baseline_archive_sha256": "0e6a5006f7a19d2773849764bca4f30066706d4f28472754a7cb9d93537d0c24",
+    "archive_sha256": "8e6b479ffcea8c2ed01c87c0a3a7708a49dd4a5b80166485d29df4c96de7c1f8",
+    "archive_bytes": 257129,
+    "release_identity": "aa3efcb0ddabd42956db5bde7ceb2c70e1b6d394d4ccf3afdd72b03d8adad586",
+    "changed_members": [
+      "SOP-GEO-002-v1.5.0/BUNDLE_INVENTORY.tsv",
+      "SOP-GEO-002-v1.5.0/RELEASE_MANIFEST.json",
+      "SOP-GEO-002-v1.5.0/SHA256SUMS",
+      "SOP-GEO-002-v1.5.0/SOP-GEO-002",
+      "SOP-GEO-002-v1.5.0/release/1.5.0/CHANGELOG.md",
+      "SOP-GEO-002-v1.5.0/release/1.5.0/README.md",
+      "SOP-GEO-002-v1.5.0/release/1.5.0/docs/architecture_decisions.md",
+      "SOP-GEO-002-v1.5.0/release/1.5.0/docs/download_delivery.md",
+      "SOP-GEO-002-v1.5.0/release/1.5.0/docs/geo_discovery.md",
+      "SOP-GEO-002-v1.5.0/release/1.5.0/docs/identity_resolution.md",
+      "SOP-GEO-002-v1.5.0/release/1.5.0/docs/installation_and_runtime.md",
+      "SOP-GEO-002-v1.5.0/release/1.5.0/docs/scientific_contract.md"
+    ],
+    "functional_payload_byte_identical": true
+  },
+  "environment": {
+    "platform": "Linux-6.18.44-x86_64-with-glibc2.39",
+    "python": "3.12.14",
+    "Rscript_available": false
+  }
+}

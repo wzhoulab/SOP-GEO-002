@@ -3,7 +3,7 @@ script <- sub("^--file=", "", grep("^--file=", args, value = TRUE))
 root <- normalizePath(file.path(dirname(script), ".."), mustWork = TRUE)
 source(file.path(root, "R", "eligibility.R"))
 Sys.setenv(SOP_GEO_002_ROOT = root)
-source(file.path(root, "SOP_GEO_002_v1.2.0.R"))
+source(file.path(root, "SOP_GEO_002_v1.5.0.R"))
 Sys.unsetenv("SOP_GEO_002_ROOT")
 
 expect_error <- function(expression) {
@@ -23,7 +23,7 @@ expect_error(parse_cli(c("GSE148465", "GSE2")))
 expect_error(parse_cli(c("--gse", "GSE148465", "--outdir", "/tmp/example")))
 
 strategy_fields <- list(
-  title = "bulk RNA from cultured cells",
+  title = "bulk RNA-seq from cultured cells",
   source_name = "cell line",
   sample_type = "SRA",
   molecule = "total RNA",
@@ -31,7 +31,7 @@ strategy_fields <- list(
   library_source = "transcriptomic",
   library_selection = "cDNA",
   instrument_model = "Illumina HiSeq 2000",
-  protocol = "one million cells were seeded; total cellular RNA"
+  protocol = "Cells were harvested and total RNA was extracted. Poly(A) RNA was purified and cDNA libraries were constructed."
 )
 repeated_strategy <- assess_eligibility(strategy_fields)
 stopifnot(
@@ -39,7 +39,7 @@ stopifnot(
   identical(repeated_strategy$eligibility_state, "ELIGIBLE"),
   identical(repeated_strategy$eligibility_reason_code, "TARGET_ASSAY_CONFIRMED"),
   nzchar(repeated_strategy$eligibility_explanation),
-  grepl("RNA-Seq \\| RNA-Seq", repeated_strategy$supporting_evidence)
+  grepl("RNA-Seq", repeated_strategy$supporting_evidence, fixed = TRUE)
 )
 
 strategy_fields$library_strategy <- c("RNA-Seq", "ChIP-Seq")
@@ -48,8 +48,8 @@ stopifnot(
   identical(conflicting_strategy$rnaseq_assessment, "CONFLICT"),
   identical(conflicting_strategy$eligibility_state, "REVIEW_REQUIRED"),
   identical(conflicting_strategy$eligibility_reason_code, "ELIGIBILITY_EVIDENCE_CONFLICT"),
-  "library_strategy" %in% strsplit(conflicting_strategy$conflicting_evidence_fields, ";", fixed = TRUE)[[1L]],
-  grepl("RNA-Seq \\| ChIP-Seq", conflicting_strategy$supporting_evidence)
+  "conventional_task" %in% strsplit(conflicting_strategy$conflicting_evidence_fields, ";", fixed = TRUE)[[1L]],
+  grepl("ChIP-Seq", conflicting_strategy$supporting_evidence, fixed = TRUE)
 )
 
 all_eligible <- aggregate_gse_eligibility(c("ELIGIBLE", "ELIGIBLE"))

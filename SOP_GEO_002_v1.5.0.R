@@ -50,7 +50,11 @@ check_home_directory <- function(current_directory = getwd(), home_directory = p
 }
 
 product_parent <- function(home_directory = path.expand("~")) {
-  normalizePath(file.path(home_directory, "Lab_Project", "Public_GEO_RNAseq_FASTQ"), winslash = "/", mustWork = FALSE)
+  configured <- Sys.getenv("SOP_GEO_002_FORMAL_ROOT", unset = "")
+  path <- if (nzchar(configured)) configured else file.path(home_directory, "Lab_Project", "Public_GEO_RNAseq_FASTQ")
+  if (!grepl("^/", path)) stop("Product output root must be an absolute path", call. = FALSE)
+  if (file.exists(path) && !dir.exists(path)) stop("Product output root is not a directory", call. = FALSE)
+  normalizePath(path, winslash = "/", mustWork = FALSE)
 }
 
 new_invocation_paths <- function(parent, gse) {
@@ -142,6 +146,20 @@ durable_checkpoint_exists <- function(python, formal_root, gse, paths) {
   if (status == 0L) TRUE else if (status == 1L) FALSE else NA
 }
 
+resumable_target <- function(python, formal_root, gse) {
+  if (!nzchar(python)) return("")
+  code <- paste0(
+    "import sys; sys.path.insert(0, ", shQuote(file.path(project_root, "python")), ")\n",
+    "try:\n import snapshot_lifecycle as s\nexcept Exception:\n raise SystemExit(3)\n",
+    "gse = ", shQuote(gse), " or None\n",
+    "cands = s.discover_resumable_candidates(", shQuote(formal_root), ", gse)\n",
+    "sel = s.select_resumable_candidate(cands, gse)\n",
+    "if sel.get('status') == 'RESUMABLE':\n print(sel['candidate']['path'])\n",
+    "raise SystemExit(0)\n")
+  out <- tryCatch(suppressWarnings(system2(python, args = c("-c", shQuote(code)), stdout = TRUE, stderr = FALSE, env = "PYTHONDONTWRITEBYTECODE=1")), error = function(error) character())
+  if (length(out)) trimws(out[[1]]) else ""
+}
+
 emit_stage <- function(description) message("[STAGE] ", description)
 
 read_one_tsv <- function(path) {
@@ -175,6 +193,9 @@ display_acquisition_summary <- function(identity_out, validation_root, gse, form
   }
   expected_bytes <- if (nrow(expected) && "expected_bytes" %in% names(expected)) sum(as.numeric(expected$expected_bytes), na.rm = TRUE) else "UNKNOWN"
   cat("\nAcquisition summary\n", "GSE: ", gse, "\n", "Selected GSMs: ", value(identity, "selected_gsm_count", "0"), "\n", "Approved SRRs: ", value(identity, "approved_srr_count", "0"), "\n", "Expected FASTQ objects: ", if (nrow(expected)) nrow(expected) else "0", "\n", "Read layout: ", value(identity, "layout_summary"), "\n", "Expected bytes: ", expected_bytes, "\n", "Formal destination: ", formal, "\n", sep = "")
+  if (identical(value(identity, "approved_srr_count", "0"), "0")) {
+    cat("Scientific eligibility does not guarantee public runs or FASTQs. No approved run is available for acquisition. Selected GSMs will still count when delivery completeness is reported.\n")
+  }
   invisible(NULL)
 }
 
@@ -191,14 +212,14 @@ read_authorization_line <- function(prompt) {
 }
 
 prompt_authorization <- function(input_fn = read_authorization_line, output_fn = cat) {
-  output_fn("Proceed [P]\nQuit [Q]\n\n")
+  output_fn("Proceed [P] / Quit [Q]\n")
   repeat {
     response <- tryCatch(input_fn("Authorization: "), error = function(error) NA_character_)
     if (length(response) == 0L || is.na(response)) return("EOF")
-    response <- trimws(response)
-    if (response %in% c("Proceed", "P")) return("PROCEED")
-    if (response %in% c("Quit", "Q")) return("QUIT")
-    output_fn("Rejected authorization: enter Proceed, P, Quit, or Q.\n")
+    response <- tolower(trimws(response))
+    if (response %in% c("p", "proceed")) return("PROCEED")
+    if (response %in% c("q", "quit")) return("QUIT")
+    output_fn("Rejected authorization: enter P (Proceed) or Q (Quit).\n")
   }
 }
 
@@ -221,12 +242,26 @@ emit_final_result <- function(root) {
     display_status <- "STOPPED_FOR_REVIEW"
     display_completeness <- "CANONICAL_RECORD_CONFLICT"
   }
-  emit_stage("Final result")
+  emit_stage("Final result...")
   cat("Status: ", display_status, "\n", "Delivery completeness: ", display_completeness, "\n", "Selected GSM count: ", value("selected_gsm_count", "0"), "\n", "Complete GSM count: ", value("complete_selected_gsm_count", "0"), "\n", "BRS-ready GSM count: ", value("selected_brs_ready_count", "0"), "\n", "Formal project location: ", value("formal_project_location", "none"), "\n", sep = "")
-  if (!identical(display_status, "SUCCESS")) {
+  location <- value("formal_project_location", "none")
+  if (identical(display_status, "SUCCESS")) {
+    if (identical(display_completeness, "NONE")) {
+      cat("[SUCCESS] SOP-GEO-002 completed; no usable FASTQ deliverable was published (delivery completeness NONE).\n")
+    } else if (identical(display_completeness, "PARTIAL")) {
+      cat("[SUCCESS] SOP-GEO-002 completed with a PARTIAL delivery; accepted complete units are usable and some selected scope was withheld.\n")
+    } else {
+      cat("[SUCCESS] SOP-GEO-002 completed.\n")
+    }
+    if (!identical(location, "none")) cat("Results: ", location, "\n", sep = "")
+    if (!identical(location, "none") && file.exists(file.path(location, "README.md"))) {
+      cat("Run report: ", file.path(location, "README.md"), "\n", sep = "")
+    }
+  } else {
     stage <- workflow_value("failure_stage", workflow_value("checkpoint_stage"))
     reason <- value("primary_reason_code", workflow_value("last_failure_code"))
     evidence <- workflow_value("last_failure_evidence_ref")
+    if (identical(evidence, "UNKNOWN")) evidence <- root
     if (canonical_conflict) {
       stage <- "final_result"
       reason <- if (canonical$valid) "CANONICAL_WORKFLOW_DISAGREEMENT" else canonical$reason
@@ -235,9 +270,31 @@ emit_final_result <- function(root) {
     } else {
       next_action <- if (value("gse_accession") != "UNKNOWN" && stage != "UNKNOWN") paste0("Run `SOP-GEO-002 ", value("gse_accession"), " --doctor` to inspect retained evidence.") else "NO_SAFE_ACTION"
     }
-    cat("Stage: ", stage, "\n", "Reason: ", reason, "\n", "Evidence: ", evidence, "\n", "Next action: ", next_action, "\n", sep = "")
+    cat("[FAIL] SOP-GEO-002 stopped during ", stage, ".\n", sep = "")
+    cat("Stage: ", stage, "\n", sep = "")
+    cat("Reason: ", reason, "\n", sep = "")
+    cat("Evidence: ", evidence, "\n", sep = "")
+    cat("Next action: ", next_action, "\n", sep = "")
+    if (value("gse_accession") != "UNKNOWN") {
+      cat("For more information, run from Home:\n  cd ~\n  SOP-GEO-002 ", value("gse_accession"), " --doctor\n", sep = "")
+    }
   }
   invisible(NULL)
+}
+
+emit_early_stop <- function(gse, stage, reason, evidence) {
+  if (!nzchar(reason)) reason <- "UNKNOWN"
+  cat("[FAIL] SOP-GEO-002 stopped during ", stage, ".\n", sep = "")
+  cat("Stage: ", stage, "\n", sep = "")
+  cat("Reason: ", reason, "\n", sep = "")
+  cat("Evidence: ", evidence, "\n", sep = "")
+  cat("Next action: Run `SOP-GEO-002 ", gse, " --doctor` to inspect retained evidence.\n", sep = "")
+  cat("For more information, run from Home:\n  cd ~\n  SOP-GEO-002 ", gse, " --doctor\n", sep = "")
+}
+
+gse_from_path <- function(path) {
+  match <- regmatches(path, regexpr("GSE[0-9]+", path))
+  if (length(match)) match else ""
 }
 
 run_resume_or_doctor <- function(args, python, formal_root) {
@@ -250,10 +307,47 @@ run_resume_or_doctor <- function(args, python, formal_root) {
     return(as.integer(system2(python, args = doctor_args)))
   }
   deliver <- file.path(project_root, "python", "deliver.py")
+  target <- resumable_target(python, formal_root, args$gse)
+  if (nzchar(target)) {
+    cat("Action: resume the retained unfinished occurrence\n")
+    cat("Dataset: ", if (nzchar(args$gse)) args$gse else "(selected by the retained occurrence)", "\n", sep = "")
+    cat("Output root: ", formal_root, "\n", sep = "")
+    cat("Proposed work: continue from the recorded recovery checkpoint; no new scientific selection\n")
+    authorization <- prompt_authorization()
+    if (identical(authorization, "QUIT")) {
+      message("Run cancelled; the recovery action was not started.")
+      return(0L)
+    }
+    if (identical(authorization, "EOF")) {
+      message("Input ended before recovery authorization; the recovery action was not started.")
+      return(130L)
+    }
+  }
   resume_args <- c(shQuote(deliver), "--resume", "--formal-root", shQuote(formal_root), "--project-root", shQuote(project_root))
   if (nzchar(args$gse)) resume_args <- c(resume_args, "--gse", args$gse)
   status <- as.integer(system2(python, args = resume_args))
-  if (identical(status, 0L) && nzchar(args$gse)) emit_final_result(file.path(formal_root, args$gse))
+  resolved_gse <- if (nzchar(args$gse)) toupper(args$gse) else gse_from_path(target)
+  result_root <- ""
+  if (identical(status, 0L)) {
+    # Success: render the delivered result for this invocation.
+    if (nzchar(resolved_gse)) {
+      formal_candidate <- file.path(formal_root, resolved_gse)
+      if (dir.exists(formal_candidate)) result_root <- formal_candidate
+    }
+    if (!nzchar(result_root) && nzchar(target) && dir.exists(target)) result_root <- target
+  } else if (nzchar(target) && dir.exists(target)) {
+    # Failure/stop: render only this occurrence's retained result, never an
+    # unrelated existing formal summary.
+    result_root <- target
+  }
+  has_summary <- nzchar(result_root) && file.exists(file.path(result_root, "09_manifest", "run_summary.tsv"))
+  if (has_summary) {
+    emit_final_result(result_root)
+  } else if (identical(status, 2L)) {
+    message("No resumable occurrence was found; no recovery action was taken.")
+  } else if (!identical(status, 0L)) {
+    emit_early_stop(if (nzchar(resolved_gse)) resolved_gse else "GSE", "recovery", "RECOVERY_FAILED", formal_root)
+  }
   status
 }
 
@@ -283,20 +377,24 @@ main <- function() {
   on.exit({ if (preauthorization_cleanup && !durable_authorization) cleanup_invocation_paths(paths) }, add = TRUE)
   identity_out <- file.path(paths$candidate, "01_metadata")
 
-  emit_stage("GEO discovery and eligibility")
+  emit_stage("GEO discovery and eligibility...")
   discovery <- discover_geo(gse, identity_out)
   if (!identical(discovery$summary$run_result[[1L]], "SUCCESS")) {
     preauthorization_cleanup <- FALSE
+    reason_codes <- if ("reason_codes" %in% names(discovery$summary)) strsplit(as.character(discovery$summary$reason_codes[[1L]]), ";")[[1]] else character()
+    reason <- if (length(reason_codes) && nzchar(reason_codes[[1L]])) reason_codes[[1L]] else "DISCOVERY_REVIEW_REQUIRED"
+    emit_early_stop(gse, "geo_discovery", reason, paths$candidate)
     message("Scientific/product review stop; evidence retained at ", paths$candidate)
     return(2L)
   }
 
-  emit_stage("Identity resolution")
+  emit_stage("Identity resolution...")
   resolver <- file.path(project_root, "python", "resolve_identity.py")
-  resolver_env <- c("PYTHONDONTWRITEBYTECODE=1", "SOP_GEO_002_PRODUCT_VERSION=1.2.0", paste0("SOP_GEO_002_FORMAL_ROOT=", formal_root), paste0("SOP_GEO_002_PROJECT_ROOT=", project_root), paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())), paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))), paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase"))))
+  product_version <- trimws(readLines(file.path(project_root, "VERSION"), n = 1L, warn = FALSE))
+  resolver_env <- c("PYTHONDONTWRITEBYTECODE=1", paste0("SOP_GEO_002_PRODUCT_VERSION=", product_version), paste0("SOP_GEO_002_FORMAL_ROOT=", formal_root), paste0("SOP_GEO_002_PROJECT_ROOT=", project_root), paste0("SOP_GEO_002_R_VERSION=", as.character(getRversion())), paste0("SOP_GEO_002_GEOQUERY_VERSION=", as.character(utils::packageVersion("GEOquery"))), paste0("SOP_GEO_002_BIOBASE_VERSION=", as.character(utils::packageVersion("Biobase"))))
   status <- as.integer(system2(python, args = c(shQuote(resolver), "--gse", gse, "--outdir", shQuote(identity_out)), env = resolver_env))
   if (identical(status, 3L)) {
-    message("Run cancelled; no current-invocation evidence was retained.")
+    message("Run cancelled; the formal action was not started.")
     return(0L)
   }
   if (identical(status, 4L)) {
@@ -305,6 +403,10 @@ main <- function() {
   }
   if (identical(status, 2L)) {
     preauthorization_cleanup <- FALSE
+    id_rows <- read_one_tsv(file.path(identity_out, "identity_summary.tsv"))
+    id_codes <- if (nrow(id_rows) == 1L && "reason_codes" %in% names(id_rows)) strsplit(as.character(id_rows$reason_codes[[1L]]), ";")[[1]] else character()
+    reason <- if (length(id_codes) && nzchar(id_codes[[1L]])) id_codes[[1L]] else "IDENTITY_OR_SELECTION_REVIEW"
+    emit_early_stop(gse, "identity_resolution", reason, paths$candidate)
     message("Identity/selection stopped for review; evidence retained at ", paths$candidate)
     return(2L)
   }
@@ -313,8 +415,9 @@ main <- function() {
   identity_summary <- read_one_tsv(file.path(identity_out, "identity_summary.tsv"))
   if (nrow(identity_summary) == 1L && "selection_mode" %in% names(identity_summary) && identical(identity_summary$selection_mode[[1L]], "NONE")) {
     preauthorization_cleanup <- FALSE
-    emit_stage("Final result")
+    emit_stage("Final result...")
     cat("Status: SUCCESS\nDelivery completeness: NOT_EVALUATED\nSelected GSM count: 0\nComplete GSM count: 0\nBRS-ready GSM count: 0\nFormal project location: none\n")
+    cat("[SUCCESS] SOP-GEO-002 completed; no final ELIGIBLE GSM is selectable and no acquisition was created.\n")
     message("No final ELIGIBLE GSM is selectable; no acquisition state was created. Evidence retained at ", paths$candidate)
     return(0L)
   }
@@ -322,22 +425,26 @@ main <- function() {
   approved_path <- file.path(identity_out, "approved_srrs.txt")
   validation_root <- file.path(paths$work, "metadata-validation")
   if (file.exists(approved_path)) {
-    emit_stage("Acquisition preflight")
+    emit_stage("Acquisition preflight...")
     validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")
     metadata_status <- as.integer(system2(python, args = c(shQuote(validator), "--maintainer-metadata-only", "--identity-dir", shQuote(identity_out), "--validation-root", shQuote(validation_root), "--tool-root", shQuote(project_root)), env = resolver_env))
     if (!identical(metadata_status, 0L)) {
       preauthorization_cleanup <- FALSE
+      pf_rows <- read_one_tsv(file.path(validation_root, "metadata_validation_summary.tsv"))
+      pf_codes <- if (nrow(pf_rows) == 1L && "reason_codes" %in% names(pf_rows)) strsplit(as.character(pf_rows$reason_codes[[1L]]), ";")[[1]] else character()
+      reason <- if (length(pf_codes) && nzchar(pf_codes[[1L]])) pf_codes[[1L]] else if (identical(metadata_status, 2L)) "PREFLIGHT_REVIEW" else "PREFLIGHT_FAILED"
+      emit_early_stop(gse, "acquisition_preflight", reason, paths$candidate)
       message("Acquisition preflight stopped before authorization; evidence retained at ", paths$candidate)
       return(if (identical(metadata_status, 2L)) 2L else 1L)
     }
   } else {
-    emit_stage("Acquisition preflight")
+    emit_stage("Acquisition preflight...")
   }
 
   display_acquisition_summary(identity_out, validation_root, gse, formal)
   authorization <- prompt_authorization()
   if (identical(authorization, "QUIT")) {
-    message("Run cancelled; no current-invocation evidence was retained.")
+    message("Run cancelled; the formal action was not started.")
     return(0L)
   }
   if (identical(authorization, "EOF")) {

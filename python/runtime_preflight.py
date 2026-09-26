@@ -70,11 +70,11 @@ def require_supported_python(python_executable: pathlib.Path | None = None,
     return parts
 
 
-def _existing_host_nxf_home() -> str:
+def _host_nxf_home() -> str:
     configured = os.environ.get("SOP_GEO_002_NXF_HOME", "") or str(pathlib.Path.home() / ".nextflow")
     path = pathlib.Path(configured).expanduser()
-    if not path.is_dir():
-        raise PreflightError("NXF_HOME_HOST_CACHE_MISSING:" + str(path))
+    if path.exists() and not path.is_dir():
+        raise PreflightError("NXF_HOME_NOT_DIRECTORY:" + str(path))
     return str(path.resolve())
 
 
@@ -104,9 +104,10 @@ def _probe_environment(work_root: pathlib.Path) -> dict[str, str]:
         if key.startswith("CONDA_") or key.startswith("NXF_") or key in {"JAVA_HOME", "R_LIBS", "R_LIBS_USER", "R_LIBS_SITE"}:
             environment.pop(key, None)
     # A normal Nextflow installation already carries or locates its framework.
-    # A qualification host may provide an existing host cache explicitly; the
-    # product never chooses, downloads, owns, or creates a cache path.
-    host_nxf_home = _existing_host_nxf_home()
+    # The host runtime can initialize its own cache. Directory absence does
+    # not imply an absent framework (packaged launchers may carry it elsewhere).
+    # GEO-002 neither precreates this cache nor installs a framework fallback.
+    host_nxf_home = _host_nxf_home()
     if host_nxf_home:
         environment["NXF_HOME"] = host_nxf_home
     # Some host-provided Nextflow launchers select a cached version through
@@ -359,7 +360,7 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
         if entry and entry not in directories:
             directories.append(entry)
     environment["PATH"] = os.pathsep.join(directories)
-    host_nxf_home = _existing_host_nxf_home()
+    host_nxf_home = _host_nxf_home()
     if host_nxf_home:
         environment["NXF_HOME"] = host_nxf_home
     host_nxf_version = os.environ.get("SOP_GEO_002_NEXTFLOW_VERSION_HINT", "")

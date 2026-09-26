@@ -1,24 +1,61 @@
-# SOP-GEO-002 v1.2.0 Scientific Contract
+# SOP-GEO-002 v1.5.0 scientific contract
 
-This document carries forward the frozen scientific and data-product contract
-from the historical v1.1.0 product into v1.2.0. Formal v1.0.0 is the
-historical release baseline. The v0.2 population/identity, v0.3
-acquisition/completeness, v0.4 producer-readiness, v0.5 snapshot, v0.6
-recovery, v0.7 routine interaction, and v1.0 product contracts remain frozen.
-The v1.2.0 scale, runtime, and dependency-declaration changes do not redefine
-eligibility, identity, expected artifacts, completeness, or publication
-semantics.
+This is the current v1.5.0 contract accepted through Stages A–D (#11–#14).
+It replaces GEO-only preliminary-result lock-in with scoped member/library
+judgments and precisely linked official supplementation before selection, and
+adds the producer BRS-001 handoff with conditional UMI/strand interpretation.
+Acquisition formats, exact approved sets, artifact integrity, completeness and
+recovery responsibilities remain in force. Historical releases and results
+retain their original contracts and identities; upgrading does not reanalyze
+them. Release authorization and evidence are recorded in
+[issue #15](https://github.com/wzhoulab/SOP-GEO-002/issues/15).
 
 ## Population and eligibility
 
 1. Input is exactly one GSE accession. GEO family SOFT establishes the complete GSM roster before any selection. Every roster GSM receives retained preliminary biological evidence and one of `ELIGIBLE`, `NOT_ELIGIBLE`, or `REVIEW_REQUIRED`.
-2. GEO remains authoritative for GSM biological/sample semantics: bulk context, RNA-seq context, conventional transcript coverage, and source sample metadata. SRA/ENA metadata cannot override unresolved GSM biology.
-3. Final GSM eligibility combines the preliminary GSM assessment with every observed relevant SRX:
-   - biological `NOT_ELIGIBLE` remains not selectable;
-   - at least one `IN_SCOPE` SRX with all other SRXs clearly `OUT_OF_SCOPE` leaves the GSM `ELIGIBLE`;
-   - any relevant `UNRESOLVED` SRX makes the GSM `REVIEW_REQUIRED`;
-   - all observed SRXs `OUT_OF_SCOPE` makes the GSM `NOT_ELIGIBLE`;
-   - no observed SRX does not itself make an otherwise biologically eligible GSM ineligible.
+2. Scientific eligibility requires independent positive evidence for the current
+   member/library on all three axes: `bulk` observation, conventional broad RNA
+   transcriptome task, and `short` read technology. Tissue, cell-line, total RNA,
+   FACS, RNA-Seq/TRANSCRIPTOMIC enums, brands, generic cDNA or absence of exclusion
+   words cannot fill missing proof. Explicit non-target evidence remains an
+   exclusion when another axis is unknown; genuine same-object conflict and
+   specific missing evidence remain traceable.
+3. Assign methods to the current library before interpreting the axes. Current
+   title, source, characteristics, method/role and exact official experiment
+   declarations distinguish common preparation, current branches, siblings and
+   unassigned methods. Conditional/numeric/name/platform branches, joint headers
+   and postfix qualifiers cannot spread sibling positive or exclusion evidence.
+   Normalized matching retains original source text and provenance. Cross-field
+   construction requires the same library; generic titles and copied mirrors
+   cannot erase relevant methods or create independent votes.
+   - Population handling/extraction or population-to-RNA/library provenance can
+     establish bulk. Actual single-cell/nucleus/oocyte partitioning, GEM, cell
+     identities, current sorting count of one or spatial measurement remains
+     cell/spatial; suspension, low input, ordinary sample barcodes and UMI alone
+     do not establish that exclusion. Pseudobulk retains its cell origin.
+   - Ordinary poly(A)/mRNA, rRNA depletion/RNase H, adapters, cleanup beads,
+     artificial cDNA circularization/nanoballs and library qPCR are compatible
+     processes. Extraction-kit miRNA wording is not small-RNA measurement.
+   - Actual end tags, small/ribosome/nascent RNA, limited panels/amplification,
+     receptor/CAR/HLA libraries, native circRNA/RNase R, protein/antibody/RBP,
+     nucleic-acid probe, affinity/proximity, chemical/enzymatic/structure and
+     synthetic/reporter measurements retain their specific non-target reasons.
+     Ordinary downstream preparation cannot cancel upstream selection. IgG and
+     negative probes may still undergo capture. Ordinary Input needs its own RNA
+     retention/preparation and conventional library proof; its name or absence
+     of antibody cannot confer eligibility. GEX/VDJ/ADT/HTO and combined objects
+     keep current task and cell identity separately.
+   - Current instrument/read context identifies short/long; arrays/imaging and
+     reagent suppliers cannot substitute for sequencing. Recognition never
+     expands acquisition support.
+   - Precisely linked SRA/ENA experiment facts enter this same evaluation before
+     final selection, including when the preliminary label is determinate.
+     GEO-only missing or erroneous labels are re-evaluated from permitted
+     official facts. Papers/external protocols remain leads, not runtime judges.
+   - A qualified target library can remain selectable with an independently
+     unresolved or non-target sibling; only qualified in-scope descendants can
+     enter approval. A conflict affecting selected identity remains withheld.
+     No observed experiment/run does not erase established scientific eligibility.
 4. Selection authority is GSM only. The final eligible GSM set is shown after identity/scope resolution. `All`/`A` means exactly that set; a subset must contain only uppercase final eligible GSM accessions separated by ASCII spaces; `Quit`/`Q` does not enter acquisition. Invalid input is rejected without a partial `gsm_selection.tsv`.
 5. `gsm_selection.tsv` is the single canonical selection record. It contains GSE, selected GSM, `ALL`/`SUBSET`, and UTC time only. Selected GSMs remain the v0.2 denominator even when they have no SRX, no SRR, no public file facts, or later acquisition failure.
 
@@ -30,23 +67,23 @@ The hierarchy is always:
 GSE → GSM → SRX → SRR → FASTQ
 ```
 
-GSM is biological, SRX is experiment/library identity, SRR is run identity, and FASTQ is a delivered physical object. No lane, replicate, rerun, mate, or other identity is inferred. One GSM → multiple SRX and one SRX → multiple SRR are valid.
+The retained level names SRX/SRR cover SRX/ERX/DRX experiments and SRR/ERR/DRR runs. GSM is the member identity; an experiment is not automatically a physical library or biological replicate, and FASTQ is a delivered physical object. No lane, replicate, rerun, mate, or other identity is inferred. One GSM → multiple SRX and one SRX → multiple SRR are valid.
 
 Every observed relevant SRX has exactly one technical scope disposition: `IN_SCOPE`, `OUT_OF_SCOPE`, or `UNRESOLVED`. SRA/ENA technical evidence preserves raw values and provenance. Qualified positive conventional short-read bulk RNA-seq facts support `IN_SCOPE`; explicit different assay/technology facts support `OUT_OF_SCOPE`; missing, ambiguous, or contradictory facts are `UNRESOLVED`. SE/PE, instrument, read length, and supported library-prep heterogeneity do not require equality.
 
-GEO supplies the complete roster and GSM semantics. SRA supplies SRX identity and SRX → SRR relationships. ENA supplies qualified accession cross-checks, technical/file facts, and availability facts. fetchngs resolves execution metadata only and cannot expand the expected set.
+GEO supplies the original complete roster and current member declarations. SRA/ENA supply precisely linked experiment/library facts and experiment/run assertions. ENA portal file facts and XML library detail retain their distinct observations. BioSample provides material background and BioProject project context; neither shared identity nor similar names assign a GSM to a library. fetchngs resolves execution metadata only and cannot expand the expected set.
 
 ## Source proof, asymmetry, and conflict
 
 Identity resolution is relationship-level. One qualified positive proof confirms a relationship. A missing or successful-empty cross-check source is an absence/asymmetry observation, not a conflict. A bounded retry failure is recorded as `TEMPORARY_UNAVAILABLE`; permanent not-found, restricted, and withdrawn responses retain their distinct evidence. Other sufficient positive proof may allow continuation; without sufficient proof the relationship remains unresolved.
 
-True conflict is fail-closed and requires contradictory qualified positive assertions, such as one SRR with incompatible SRX parents, one SRX with incompatible GSM parents, or incompatible qualified values for the same technical fact. A source asserting an additional edge that another source does not report is not automatically conflict.
+True identity conflict is fail-closed and requires contradictory qualified positive assertions, such as one SRR with incompatible SRX parents or one SRX with incompatible GSM parents. Same-object scientific/technical contradictions remain scientific review reasons independently of relationship identity. A source asserting an additional edge that another source does not report is not automatically conflict.
 
-`identity_edges.tsv` stores positive relationship assertions only. `identity_evidence.tsv` stores positive, absent/asymmetric, and temporary-unavailable observations. `identity_nodes.tsv`, the manifest, and summaries are derived projections.
+`identity_edges.tsv` stores positive relationship assertions only. `identity_evidence.tsv` stores raw positive, absent/asymmetric, not-public, restricted/withdrawn, invalid/API-error and temporary-unavailable observations, plus explicitly `DERIVED` scoped scientific assessments and their source-attributed clauses. `identity_nodes.tsv`, the manifest, and summaries are derived projections.
 
 ## Supplementary candidate awareness
 
-GEO SOFT series/sample supplementary-file fields are scanned case-insensitively for direct `.fastq`, `.fq`, `.fastq.gz`, and `.fq.gz` candidates. Container names such as `.tar` or `.zip` do not imply FASTQ contents. `supplementary_candidates.tsv` retains original field/value, optional GSM association, recognized kind, directly observable compression, `UNKNOWN` size/checksum when not stated by the source, UTC observation, and `DISCOVERY_ONLY` disposition.
+GEO SOFT series/sample `supplementary_file` and `supplementary_file_N` fields are scanned case-insensitively for direct `.fastq`, `.fq`, `.fastq.gz`, and `.fq.gz` candidates. Container names such as `.tar` or `.zip` do not imply FASTQ contents. `supplementary_candidates.tsv` retains original field/value, optional GSM association, recognized kind, directly observable compression, `UNKNOWN` size/checksum when not stated by the source, UTC observation, and `DISCOVERY_ONLY` disposition.
 
 Candidates are never downloaded, used as fallback, used for eligibility, added to selected or approved sets, used to infer GSM/SRX/SRR or R1/R2, or used to patch missing descendants.
 
@@ -58,15 +95,19 @@ SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback
 
 ## Bounded occurrence recovery
 
-v0.6 adds `--resume` and the read-only `--doctor` product modes. Recovery consumes one validated unfinished occurrence from the existing formal-root candidates and its `workflow_manifest.tsv`; it does not rerun discovery, selection, identity resolution, or expected-artifact freezing. The occurrence manifest records the operation identity, frozen hashes, checkpoint stage, bounded three-attempt history, stable owned roots, and publication evidence. A malformed, mixed, ambiguous, accepted, or formally closed occurrence fails closed. Recovery is available only from the canonical home directory and remains a local operational facility, not a mutable history registry or generalized state engine.
+The product includes `--resume` and the read-only `--doctor` modes, introduced in v0.6. Recovery consumes one validated unfinished occurrence from the existing formal-root candidates and its `workflow_manifest.tsv`; it does not rerun discovery, selection, identity resolution, or expected-artifact freezing. The occurrence manifest records the operation identity, frozen hashes, checkpoint stage, bounded three-attempt history, stable owned roots, and publication evidence. A malformed, mixed, ambiguous, accepted, or formally closed occurrence fails closed. Recovery is available only from the canonical home directory and remains a local operational facility, not a mutable history registry or generalized state engine.
 
 ## Producer metadata and readiness
 
-v0.4 preserves explicit deposited organism/taxon, reference context, library, instrument, read-structure, preservation, barcode, adapter, and UMI facts without sequence inspection or scientific inference from filenames, kit names, platform conventions, or FASTQ content. Missing, unreported, source-failure, and positive-conflict observations remain distinct. Strandedness uses `FORWARD`, `REVERSE`, `UNSTRANDED`, `UNKNOWN`, or `CONFLICT`; `UNKNOWN` is not `UNSTRANDED`.
+The metadata layer, introduced in v0.4, preserves explicit deposited organism/taxon, reference context, library, instrument, read-structure, preservation, barcode, adapter, and UMI facts without sequence inspection or scientific inference from filenames, kit names, platform conventions, or FASTQ content. Missing, unreported, source-failure, and positive-conflict observations remain distinct. Declared extraction, method, strand and UMI statements are read from text scoped to the current GSM/experiment/library through the same branch resolution used for eligibility, so a shared protocol does not lend a sibling branch's declaration; the archive `library_selection` enum is preserved while the independently supported method and RNA selection are promoted into `library_prep_text` and `rna_selection_context`. Strandedness uses `FORWARD`, `REVERSE`, `UNSTRANDED`, `UNKNOWN`, or `CONFLICT`; `UNKNOWN` is not `UNSTRANDED`. A single/double-stranded synthesis state is not library direction; an unselected either/or directional-versus-non-directional workflow stays unresolved rather than two asserted declarations; a stranded-use declaration without an explicit forward/reverse convention stays `UNKNOWN` and is compatible with one explicit orientation; and opposing current-library stranded and unstranded declarations retain both sources as `CONFLICT`. Molecular UMI uses `NOT_REPORTED`, `ABSENT`, `PRESENT_RESOLVED`, `PRESENT_UNRESOLVED`, or `CONFLICT`; presence and structure are kept distinct and merged by meaning so differing explicit-absence wordings agree, only a present/absent opposition is `CONFLICT`, structure assertions are bound to the clause that actually describes the UMI, incompatible structure assertions stay `CONFLICT` whether they appear in one field or several, a structure is `PRESENT_RESOLVED` only when a read identification and a length are both asserted consistently and are not explicitly unknown, and otherwise stays `PRESENT_UNRESOLVED`. An explicitly unknown length still asserts presence, an explicit presence-unknown does not manufacture presence, an unknown declaration does not erase an explicit absence, explicit absence such as `UMI: not used` is not `NOT_REPORTED`, and an analysis-only statement such as `no UMI-based deduplication` does not declare library absence. A clear deposited UMI statement without a leading key (for example a read/length protocol sentence) is retained with its source. Evidence references name the actual retained source record (GEO `metadata_evidence.tsv` or the SRA/ENA record), including for GEO-only, SRA/ENA-only and mixed-source assertions, and identical wording deposited in several records keeps every real origin.
 
-`library_metadata.tsv` contains one normalized row per selected GSM and confirmed in-scope SRX. `sample_readiness.tsv` contains one row per selected GSM and is the sole canonical authority for `BRS_READY`. Its fixed profile is `SOP_GEO_002_PRODUCER_READINESS_V0.4`; `BRS_READY` is only `YES` or `NO` with deterministic reasons. A selected GSM is `YES` only when its delivery completeness is `COMPLETE`, its organism/reference context is resolved, every in-scope SRX has supported analysis-read structure, all required analysis FASTQ roles are qualified, and any explicitly present molecular UMI is structurally resolved.
+`library_metadata.tsv` contains one normalized row per selected GSM and confirmed in-scope SRX. `sample_readiness.tsv` contains one row per selected GSM and is the sole canonical authority for `BRS_READY`. Its fixed profile is `SOP_GEO_002_PRODUCER_READINESS_V0.4`; `BRS_READY` is only `YES` or `NO` with deterministic reasons. A selected GSM is `YES` only when its delivery completeness is `COMPLETE`, its organism/reference context is resolved, every in-scope SRX has supported analysis-read structure, and all required analysis FASTQ roles are qualified.
 
-Exact assembly, strandedness, library-prep details, instrument, FFPE/preservation, read length, adapter context, and unreported UMI do not independently block readiness. Explicit unresolved molecular UMI, missing/conflicting organism context, unsupported analysis-read structure, and non-complete delivery do block readiness. `BRS_READY=NO` never changes eligibility, identity, delivery completeness, top-level acquisition status, or formal FASTQ publication. I1/I2 and technical/demultiplexing-only reads are recorded as context only and never enter `expected_artifacts.tsv`. v0.4 does not create `read_structure.tsv`, a BRS schema, or a formal BRS handoff.
+Exact assembly, strandedness, library-prep details, instrument, FFPE/preservation, read length, adapter context, unreported UMI, and a present-but-structurally-unresolved UMI do not independently block readiness. A `BRS_READY=NO` remains a producer conclusion: missing/conflicting organism context, unsupported analysis-read structure, and non-complete delivery do block readiness; a present-but-unresolved or conflicting UMI is carried in `molecular_umi_context_status` as a per-unit limitation that BRS verifies on the actual FASTQs and is not a universal start-up rejection. `BRS_READY=NO` never changes eligibility, identity, delivery completeness, top-level acquisition status, or formal FASTQ publication. I1/I2 and technical/demultiplexing-only reads are recorded as context only and never enter `expected_artifacts.tsv`.
+
+## BRS-001 handoff
+
+At publication, GEO-002 automatically writes `02_fastq/BRS001_handoff.tsv` alongside the delivered, integrity-checked short-read FASTQs of a run that has at least one complete physical unit. One row is one complete physical sequencing unit: one FASTQ for SE, one explicitly corresponding R1/R2 pair for PE. A row is not automatically one GSM, one biological replicate, one SRX or one SRR. The four frozen identifiers are `unit_id` (unique in the delivery), `sample_id` (the actual GSM for GEO data), `source_experiment` (the explicitly linked SRX/ERX/DRX) and `source_run` (the actual SRR/ERR/DRR origin(s), preserving all origins of a real merge). The table also carries organism and known mixed-background context, the declared assay/library selection, the actual SE/PE layout, and `fastq_1`/`fastq_2` relative to the handoff file's own directory. Only complete, delivered, checked units become rows; a withheld or incomplete mate is never recast as SE or as a usable pair and no physical FASTQ is duplicated across rows. The handoff is projected from the published facts, so its rows, the artifact inventory and the run report agree; a failed or partial candidate never carries a handoff its own files cannot support. Withheld and incomplete selected scope remains in `delivery_completeness.tsv`, `sample_readiness.tsv` and the Run README. The field guide and examples are in `docs/brs_handoff.md`.
 
 ## Archive snapshot lifecycle
 

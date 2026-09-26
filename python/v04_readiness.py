@@ -21,7 +21,7 @@ LIBRARY_METADATA_FIELDS = [
     "schema_version", "gse_accession", "gsm_accession", "srx_accession",
     "organism", "tax_id", "reference_context_status", "reference_text", "assembly_text",
     "preservation", "ffpe_status", "library_strategy", "library_source", "library_selection",
-    "library_prep_text", "strandedness", "instrument_platform", "instrument_model",
+    "rna_selection_context", "library_prep_text", "strandedness", "instrument_platform", "instrument_model",
     "declared_analysis_layout", "analysis_read_roles", "technical_read_roles",
     "index_read_context", "read_length_context", "sample_index_context",
     "molecular_umi_context", "molecular_umi_status", "cell_barcode_context",
@@ -127,14 +127,25 @@ def _fact_values(facts, names):
 
 
 def _dedupe_pairs(values):
-    seen = set()
-    result = []
+    """Collapse identical text while keeping every real source reference.
+
+    Duplicate wording is one semantic assertion, but it may have been deposited
+    in several retained records (for example two GEO occurrences and a linked
+    SRA fact).  All origins are retained so a consumer can resolve each one.
+    """
+    order = []
+    refs_by_value = {}
     for value, ref in values:
         key = _clean(value)
-        if key and key not in seen:
-            result.append((key, ref))
-            seen.add(key)
-    return result
+        if not key:
+            continue
+        if key not in refs_by_value:
+            refs_by_value[key] = []
+            order.append(key)
+        for token in str(ref or "").split(";"):
+            if token and token not in refs_by_value[key]:
+                refs_by_value[key].append(token)
+    return [(key, ";".join(sorted(refs_by_value[key]))) for key in order]
 
 
 def _resolve_source_field(primary, supplementary):
@@ -198,6 +209,15 @@ def _resolve_organism_context(sample, geo, sra, ena):
 
 
 def _normalize_strandedness(values):
+    """Merge declared strand facts by meaning, keeping use distinct from direction.
+
+    ``FORWARD``/``REVERSE``/``UNSTRANDED`` are explicit orientation declarations.
+    A bare stranded/directional/strand-specific declaration establishes strand
+    use but not orientation, so it is compatible with exactly one explicit
+    orientation instead of manufacturing a conflict.  A genuine conflict is two
+    opposing orientations, or an explicit unstranded declaration opposed by
+    either a stranded use or a definite orientation.
+    """
     normalized = set()
     refs = []
     for value, ref in _dedupe_pairs(values):
@@ -206,16 +226,24 @@ def _normalize_strandedness(values):
             normalized.add("FORWARD")
         elif text in {"reverse", "reverse_stranded", "rf", "antisense"}:
             normalized.add("REVERSE")
-        elif text in {"unstranded", "non_stranded", "non_directional", "not_stranded"}:
+        elif text in {"unstranded", "non_stranded", "non_directional", "not_stranded",
+                      "not_directional", "non_strand_specific", "not_strand_specific"}:
             normalized.add("UNSTRANDED")
+        elif text in {"stranded", "strand_specific", "directional", "stranded_directional"}:
+            normalized.add("STRANDED_USE")
         else:
             normalized.add("UNKNOWN")
         refs.append(ref)
     if not values:
         return "UNKNOWN", refs
-    if len(normalized - {"UNKNOWN"}) > 1 or ("UNKNOWN" in normalized and len(normalized) > 1):
+    definite = normalized - {"UNKNOWN", "STRANDED_USE"}
+    if len(definite) > 1:
         return "CONFLICT", refs
-    return next(iter(normalized)), refs
+    if definite == {"UNSTRANDED"} and "STRANDED_USE" in normalized:
+        return "CONFLICT", refs
+    if definite:
+        return next(iter(definite)), refs
+    return "UNKNOWN", refs
 
 
 def _normalize_ffpe(values):
@@ -237,17 +265,330 @@ def _normalize_ffpe(values):
     return next(iter(states)), _join(raw)
 
 
+_UMI_ABSENCE_TOKENS = {"not_used", "no", "none", "absent", "false", "not_present", "without",
+                       "no_umi", "without_umi", "umi_absent", "umi_not_used", "not_applicable_no_umi"}
+_UMI_ABSENCE_PATTERN = re.compile(
+    r"\b(?:no|without)\s+(?:umis?|unique molecular identifiers?)\b"
+    r"|\bumis?\s*[:=]\s*(?:none|no|not used)\b"
+    r"|\bumis?\s+(?:were |was )?not (?:used|added|incorporated)\b"
+    r"|\b(?:molecular barcode|molecular umi)\s*[:=]?\s*(?:none|no|not used|absent)\b", re.I)
+_UMI_ANALYSIS_GUARD = re.compile(
+    r"\bno\s+umi[\s-]*(?:based|dedup|extract|trim|collaps|process|analys|filter|remov)", re.I)
+_UMI_KEYWORD = re.compile(r"\bumis?\b|unique molecular (?:identifier|barcode)s?|molecular barcode", re.I)
+_UMI_UNKNOWN_TOKENS = {"unknown", "not_reported", "unreported", "unspecified", "not_specified",
+                       "undetermined", "not_available", "na", "n_a"}
+_UMI_UNKNOWN_PRESENCE = re.compile(
+    r"\bumis?\b\s*[:=]?\s*(?:unknown|unspecified|undetermined|not (?:reported|specified|available)|unreported)\b", re.I)
+_UMI_UNKNOWN_STRUCTURE = re.compile(
+    r"\bunknown\s+(?:length|size|position|sequence|structure|sequence context|barcode)\b", re.I)
+_UMI_PRESENT_TOKENS = {"present", "yes", "true", "detected", "included", "used", "added", "incorporated"}
+_UMI_LENGTH = re.compile(r"\b(\d+)\s*(?:bp|base|bases|nt|nucleotides|cycles)\b", re.I)
+_UMI_READ = re.compile(r"\b(?:r|read\s*)([12])\b", re.I)
+_UMI_OFFSET = re.compile(r"\b(first|last|start|end)\b", re.I)
+
+
+_UMI_UNKNOWN_WORDS = (
+    r"\b(?:unknown|unspecified|undetermined|not\s+(?:reported|specified|known|available)|unreported)\b")
+_UMI_LENGTH_WORDS = r"\b(?:length|size|sequence|nt|bp|bases|nucleotides|barcode)\b"
+_UMI_READ_WORDS = r"\b(?:read|r1|r2)\b"
+_UMI_OFFSET_WORDS = r"\b(?:position|location|offset|first|last|start|end)\b"
+
+
+def _umi_clause(text):
+    """Return the clause(s) that actually describe the UMI."""
+    text = str(text or "")
+    if not _UMI_KEYWORD.search(text):
+        # A bare value under a UMI key (``present``/``unknown``/``R1 8bp``).
+        return [text]
+    return [clause for clause in re.split(r"(?<=[.;])\s+|\n+", text)
+            if _UMI_KEYWORD.search(clause)] or [text]
+
+
+def _umi_structure_assertions(clauses):
+    """Collect per-clause read/length/offset assertions without overwriting."""
+    assertions = []
+    for clause in clauses:
+        structure = {}
+        if not _UMI_UNKNOWN_STRUCTURE.search(clause):
+            match = _UMI_LENGTH.search(clause)
+            if match:
+                structure["length"] = match.group(1)
+        read = _UMI_READ.search(clause)
+        if read:
+            structure["read"] = f"R{read.group(1)}"
+        offset = _UMI_OFFSET.search(clause)
+        if offset:
+            structure["offset"] = offset.group(1).lower()
+        if structure:
+            assertions.append(structure)
+    return assertions
+
+
+def _umi_unknown_dimensions(text):
+    """Dimensions the declaration explicitly leaves unknown, if any."""
+    text = str(text or "")
+    if not re.search(_UMI_UNKNOWN_WORDS, text, re.I):
+        return set()
+    dimensions = set()
+    if re.search(_UMI_LENGTH_WORDS, text, re.I):
+        dimensions.add("length")
+    if re.search(_UMI_READ_WORDS, text, re.I):
+        dimensions.add("read")
+    if re.search(_UMI_OFFSET_WORDS, text, re.I):
+        dimensions.add("offset")
+    return dimensions or {"length", "read", "offset"}
+
+
+def _umi_declaration(value):
+    """Return ``(presence, data)`` for one UMI statement, or None.
+
+    ``presence`` is ``absent``, ``present`` or ``unknown``.  For a present
+    declaration ``data`` carries the individual read/length/offset assertions
+    bound to the clauses that actually describe the UMI, plus any dimension the
+    statement explicitly leaves unknown.  An unrelated sequencing read length
+    outside the UMI clause is never bound.
+    """
+    text = str(value or "")
+    if _UMI_ANALYSIS_GUARD.search(text):
+        return None
+    if _UMI_ABSENCE_PATTERN.search(text) or _norm_key(text) in _UMI_ABSENCE_TOKENS:
+        return "absent", None
+    if _norm_key(text) in _UMI_UNKNOWN_TOKENS:
+        return "unknown", None
+    if not _UMI_KEYWORD.search(text):
+        # A bare value under a UMI key: it declares this UMI's presence.
+        return "present", {"structures": _umi_structure_assertions([text]), "unknown": _umi_unknown_dimensions(text)}
+    if _UMI_UNKNOWN_PRESENCE.search(text) and not _UMI_UNKNOWN_STRUCTURE.search(text):
+        return "unknown", None
+    return "present", {"structures": _umi_structure_assertions(_umi_clause(text)),
+                       "unknown": _umi_unknown_dimensions(text)}
+
+
 def _umi_status(values):
+    """Classify declared UMI facts into distinct presence and structure states.
+
+    Explicit absence stays separate from a missing statement; different absence
+    wordings agree; an explicit ``unknown`` does not manufacture presence; and
+    incompatible structure declarations stay conflicting rather than silently
+    resolving.  Presence with an incomplete or explicitly unknown structure stays
+    ``PRESENT_UNRESOLVED``.  An analysis-only statement ("no UMI-based
+    deduplication") is not a library declaration.
+    """
     if not values:
         return "NOT_REPORTED", ""
-    normalized = {_norm_key(value) for value, _ in values}
-    if len(normalized) > 1:
-        return "CONFLICT", _join(value for value, _ in values)
-    text = " ".join(value.lower() for value, _ in values)
-    if any(token in text for token in ("no umi", "without umi", "umi absent", "no molecular barcode")):
-        return "NOT_REPORTED", _join(value for value, _ in values)
-    resolved = bool(re.search(r"\b(r1|r2|read\s*[12])\b", text) and re.search(r"\b\d+\s*(bp|base|bases|nt|cycle|cycles)\b", text))
-    return ("PRESENT_RESOLVED" if resolved else "PRESENT_UNRESOLVED", _join(value for value, _ in values))
+    context = _join(value for value, _ in values)
+    declarations = [declaration for declaration in (_umi_declaration(value) for value, _ in values) if declaration]
+    presence = {declaration[0] for declaration in declarations}
+    if "absent" in presence and "present" in presence:
+        return "CONFLICT", context
+    if "absent" in presence:
+        # Unknown is not a contrary assertion; an explicit absence stands.
+        return "ABSENT", context
+    if "present" in presence:
+        assertions = []
+        unknown = set()
+        for declaration in declarations:
+            if declaration[0] != "present" or not declaration[1]:
+                continue
+            assertions.extend(declaration[1].get("structures", []))
+            unknown |= declaration[1].get("unknown", set())
+        for dimension in ("length", "read", "offset"):
+            observed = {assertion[dimension] for assertion in assertions if assertion.get(dimension)}
+            if len(observed) > 1:
+                return "CONFLICT", context
+        read_known = any(assertion.get("read") for assertion in assertions)
+        length_known = any(assertion.get("length") for assertion in assertions)
+        if read_known and length_known and not ({"read", "length"} & unknown):
+            return "PRESENT_RESOLVED", context
+        return "PRESENT_UNRESOLVED", context
+    return "NOT_REPORTED", context
+
+
+_STRAND_ALTERNATIVE = re.compile(
+    r"\beither\b.{0,120}\b(?:directional|stranded)\b.{0,80}\bor\b.{0,120}\b(?:directional|stranded)\b", re.I)
+_STRAND_NEGATIVE = re.compile(
+    r"\b(?:unstranded|non[- ]?(?:stranded|directional|strand[- ]specific)|not\s+(?:stranded|directional|strand[- ]specific))\b", re.I)
+_STRAND_POSITIVE = re.compile(r"\b(?:stranded|strand[- ]specific|directional)\b", re.I)
+_PREP_FIELDS = ("extract_protocol_ch1", "library_construction_protocol", "experimental_protocol",
+                "growth_protocol_ch1", "treatment_protocol_ch1", "sample_protocol")
+_UMI_TEXT_FIELDS = ("extract_protocol_ch1", "library_construction_protocol", "experimental_protocol",
+                    "data_processing", "characteristics_ch1", "description", "sample_protocol")
+_LABEL_FIELDS = ("title", "description", "source_name_ch1", "characteristics_ch1", "sample_type")
+_STRAND_DUTP_PROCESS = re.compile(
+    r"\bsecond[- ]strand\b.{0,90}\bdUTP\b|\bdUTP\b.{0,90}\bsecond[- ]strand\b", re.I)
+_STRAND_UDG_PROCESS = re.compile(
+    r"\b(?:treated\s+with\s+(?:the\s+)?UDG|uracil[- ]DNA\s+glycosylase|UDG\s+(?:treatment|digestion))\b"
+    r"|\b(?:dUTP|uracil)[- ](?:marked|containing)\b.{0,100}\b(?:not\s+amplif|degrad|digest|remov)", re.I)
+
+
+def _declared_strand_direction(values):
+    """Expand declared direction text into canonical direction tokens.
+
+    Every assertion in a field is retained independently, so an opposing
+    declaration in the same value is not dropped just because another field
+    occurrence would have been parsed separately.  ``single/double-stranded``
+    describes a synthesis state, not library direction; an unselected
+    either/or directional-versus-non-directional workflow is not two asserted
+    declarations; and a kit name alone never assigns forward/reverse.  A
+    stranded declaration without an explicit forward/reverse convention stays a
+    strand use with unresolved orientation, which normalizes to ``UNKNOWN``.
+    """
+    result = []
+    for value, ref in values:
+        text = re.sub(r"\b(?:single|double)[ -]+stranded\b", "DNA synthesis state", str(value or ""), flags=re.I)
+        if _STRAND_ALTERNATIVE.search(text):
+            continue
+        negative = _STRAND_NEGATIVE.search(text)
+        positive = _STRAND_POSITIVE.search(_STRAND_NEGATIVE.sub(" ", text))
+        if negative:
+            result.append(("unstranded", ref))
+        if positive:
+            result.append(("stranded", ref))
+        if not negative and not positive and _STRAND_DUTP_PROCESS.search(text) and _STRAND_UDG_PROCESS.search(text):
+            result.append(("stranded", ref))
+    return result
+
+
+_GROUP_HEADER = re.compile(
+    r"(?:^|[.;]\s+|\n+)\s*(?:for|in)\s+([^,.:;]{1,80}?)\s*"
+    r"(?:samples?|cells?|cell\s*lines?|lines?|tissues?|librar(?:y|ies)|transcriptomes?)\s*[,:]", re.I)
+_METHOD_KEYWORD = re.compile(
+    r"\b(?:TruSeq\w*|NEBNext|KAPA|SMART(?:er)?[- ]?(?:sm)?RNA[- ]?seq|SMART[- ]?seq\d*|ScriptSeq|QuantSeq|Nextera)\b"
+    r"|\b(?:RNA[- ]?seq|mRNA[- ]?seq)\b.{0,85}\b(?:prep\w*|kit|protocol)\b", re.I)
+_METHOD_OPERATIONS = re.compile(
+    r"\b(?:fragment\w*|reverse\s+transcri\w*|ligat\w*|amplif\w*|end[- ]repair\w*|cDNA\s+synthesi\w*)\b", re.I)
+_METHOD_NAMED_CONTEXT = re.compile(
+    r"\b(?:Lib)?TruSeq\w*|\b(?:stranded|directional)\s+(?:total\s+)?mRNA\s+prep\b|\blibrary\s+(?:prep\s+)?kit\b"
+    r"|\bChromium\s+(?:Next\s+GEM\s+)?Single[- ]Cell\s+[35]['\u2019]|\bGemCode\b.{0,100}\b(?:rtPCR|cDNA|barcoding)\b", re.I)
+_LIBRARY_WORD = re.compile(r"\blibrar(?:y|ies|es)\b|\blib(?:rary)?\s+prep\b", re.I)
+_CONSTRUCTION = re.compile(
+    r"\blibrar(?:y|ies|es)\b.{0,100}\b(?:prep\w*|construct\w*|generat\w*|perform\w*)\b"
+    r"|\b(?:prep\w*|construct\w*|generat\w*)\b.{0,100}\blibrar(?:y|ies|es)\b", re.I)
+_CONSTRUCTION_MARKER = re.compile(r"\b(?:using|with|by|at|according|through|via)\b", re.I)
+_METHOD_NAMED_TAIL = re.compile(r"\b(?:RNA[- ]?seq|mRNA[- ]?seq|SMART|TruSeq|NEBNext|ScriptSeq|QuantSeq)", re.I)
+_SELECTION_PATTERN = re.compile(
+    r"poly[- ]?\(?a\)?\+?\s*(?:m?rna )?(?:selection|selected|purifi\w*|enrich\w*|captur\w*)"
+    r"|poly[- ]?a\+?[- ]selected"
+    r"|(?:rrna|ribosomal rna)\s*(?:was |were )?(?:deplet\w*|remov\w*)"
+    r"|(?:deplet\w*|remov\w*)\s+(?:of )?(?:rrna|ribosomal rna)"
+    r"|\bmrna\b.{0,60}\bpurified\b.{0,70}\bpoly[- ]t\b.{0,50}\b(?:magnetic )?beads\b"
+    r"|\bpoly\s*[-( ]?a\)?\s*\+?\s*(?:m?rna\s+)?(?:was\s+|were\s+|is\s+)?(?:enrich\w*|select\w*|purifi\w*|isolat\w*|captur\w*)\b", re.I)
+
+
+def _stem(word):
+    return re.sub(r"ies$", "y", str(word or "").lower()).rstrip("s")
+
+
+def _group_applicable_values(value, label):
+    """Scope an explicitly group-headed protocol to the current library.
+
+    A shared protocol may declare different properties for different sample
+    groups (for example tissue versus cell-line).  When two or more distinct
+    group headers exist and the current library's own label selects exactly one,
+    only that segment (plus shared prefix) applies.  Otherwise the declaration
+    is unassigned and must not be borrowed.
+    """
+    text = str(value or "")
+    headers = list(_GROUP_HEADER.finditer(text))
+    groups = {header.group(1).strip().lower() for header in headers}
+    if len(groups) < 2:
+        return [text]
+    label_tokens = {_stem(token) for token in re.findall(r"[A-Za-z]+", str(label or "").lower())}
+    matched = []
+    for index, header in enumerate(headers):
+        tokens = {_stem(token) for token in re.findall(r"[A-Za-z]+", header.group(1).lower())}
+        if tokens & label_tokens:
+            matched.append(index)
+    if len(matched) != 1:
+        return []
+    index = matched[0]
+    segments = []
+    prefix = text[:headers[0].start()].strip(" ;")
+    if prefix:
+        segments.append(prefix)
+    end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
+    segments.append(text[headers[index].start():end])
+    return segments
+
+
+def _library_fields(geo_rows, facts, gsm):
+    """Build the merged field map plus a resolvable source ref per occurrence.
+
+    The merged field order mirrors ``geo_eligibility.merge_fields`` exactly
+    (GEO values first, then SRA/ENA facts), so the ``field, occurrence`` index
+    returned by the scope evaluator maps back to the retained record that
+    actually supplied the text.
+    """
+    from geo_eligibility import norm, scientific_fields
+    merged = {}
+    refs = {}
+    def add(field, value, ref):
+        normalized = norm(value)
+        if not normalized:
+            return
+        values = merged.setdefault(field, [])
+        if normalized not in values:
+            values.append(normalized)
+        index = values.index(normalized) + 1
+        bucket = refs.setdefault(field, {}).setdefault(index, [])
+        if ref and ref not in bucket:
+            bucket.append(ref)
+    for row in geo_rows:
+        name = str(row.get("field_name", ""))
+        if name.startswith("!Sample_"):
+            add(name[len("!Sample_"):], row.get("value", ""),
+                f"metadata_evidence.tsv:{gsm}:{name}:{row.get('occurrence_index','')}")
+    for fact in facts:
+        source = fact.get("source_system", "UNKNOWN")
+        provenance = fact.get("provenance", {})
+        record = provenance.get("record_type", "technical")
+        record_ref = f"{source}:{record}:{provenance.get('record_index','')}"
+        for field, values in scientific_fields(fact).items():
+            for value in values:
+                add(field, value, record_ref)
+    return merged, refs
+
+
+def _scoped_rows(geo, facts, gsm):
+    """Apply the accepted current-library branch resolution with source refs."""
+    from geo_eligibility import scoped_task_rows
+    fields, refs = _library_fields(geo, facts, gsm)
+    return scoped_task_rows(fields), refs
+
+
+def _scoped_pairs(scoped, field_refs, fields, label):
+    pairs = []
+    for field, occurrence, value in scoped:
+        if field not in fields:
+            continue
+        origins = field_refs.get(field, {}).get(occurrence) or [""]
+        for segment in _group_applicable_values(value, label):
+            if _clean(segment):
+                for origin in origins:
+                    pairs.append((_clean(segment), origin))
+    return pairs
+
+
+def _library_method_context(text):
+    """Return (is_context, is_sufficient) for a scoped preparation declaration."""
+    text = str(text or "")
+    library = bool(_LIBRARY_WORD.search(text))
+    named = bool(_METHOD_KEYWORD.search(text))
+    named_context = bool(_METHOD_NAMED_CONTEXT.search(text))
+    operations = len({match.group(0).lower() for match in _METHOD_OPERATIONS.finditer(text)})
+    process_context = operations >= 2 and bool(re.search(r"\b(?:cDNA|RNA)\b", text, re.I))
+    is_context = library or named or named_context or process_context
+    sufficient = bool(
+        named_context or process_context
+        or (library and (named or (_CONSTRUCTION.search(text) and _CONSTRUCTION_MARKER.search(text))))
+        or (named and _METHOD_NAMED_TAIL.search(text)))
+    return is_context, sufficient
+
+
+def _selection_declaration(value):
+    text = str(value or "")
+    return bool(_SELECTION_PATTERN.search(text)) or _norm_key(text) in {
+        "poly_a", "polya", "oligo_dt", "oligodt", "rrna_depletion", "ribosomal_depletion"}
 
 
 def _layout_facts(manifest_rows, srx, facts):
@@ -313,10 +654,22 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
             reasons.append("ANALYSIS_READ_STRUCTURE_CONFLICT")
         refs.extend(ref for _, ref in strategy_evidence + source_evidence + selection_evidence)
 
+        scoped, scoped_refs = _scoped_rows(geo, all_facts, gsm)
+        label_values = [str(sample.get(key, "")) for key in ("title", "source_name", "sample_type", "extracted_molecule")]
+        label_values += [value for field, _, value in scoped if field in _LABEL_FIELDS]
+        label = " ".join(label_values)
+
         prep_values = _explicit_values(geo, ("library_prep", "library_preparation", "library_construction"))
         prep_values += _fact_values(sra + ena, ("library_prep", "library_preparation", "library_construction_protocol"))
+        prep_text = _scoped_pairs(scoped, scoped_refs, _PREP_FIELDS, label)
+        prep_values += [(value, ref) for value, ref in prep_text if _library_method_context(value)[0]]
+        rna_selection_values = [(value, ref) for value, ref in prep_text if _selection_declaration(value)]
+        rna_selection_values += _explicit_values(geo, ("selection", "rna_selection", "rna_selection_process"))
+        rna_selection_values += _fact_values(all_facts, ("library_selection",))
+        rna_selection_values = _dedupe_pairs([(value, ref) for value, ref in rna_selection_values if _selection_declaration(value)])
         stranded_values = _explicit_values(geo, ("strandedness", "strand_specificity", "strand"))
-        strandedness, stranded_refs = _normalize_strandedness(stranded_values + _fact_values(all_facts, ("strandedness", "strand_specificity")))
+        stranded_values += _fact_values(all_facts, ("strandedness", "strand_specificity"))
+        strandedness, stranded_refs = _normalize_strandedness(stranded_values + _declared_strand_direction(prep_text))
         refs.extend(stranded_refs)
 
         layout, roles, read_status = _layout_facts(manifest_rows, srx, all_facts)
@@ -338,6 +691,9 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
         sample_index = _explicit_values(geo, ("sample_index", "sample_indices", "index_barcode"))
         umi_values = _explicit_values(geo, ("umi", "molecular_umi", "molecular_barcode"))
         umi_values += _fact_values(all_facts, ("umi", "molecular_umi", "molecular_barcode"))
+        umi_values += [(value, ref) for value, ref in _scoped_pairs(scoped, scoped_refs, _UMI_TEXT_FIELDS, label)
+                       if _UMI_KEYWORD.search(value)]
+        umi_values = _dedupe_pairs(umi_values)
         cell_barcode = _explicit_values(geo, ("cell_barcode", "cell_barcode_sequence"))
         adapter = _explicit_values(geo, ("adapter", "adapter_context", "adapter_sequence"))
         umi_status, umi_context = _umi_status(umi_values)
@@ -359,7 +715,7 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
             if reference_status == "MISSING":
                 reference_status = "SOURCE_FAILURE_UNRESOLVED"
 
-        raw_refs = [ref for _, ref in prep_values + preservation_values + ffpe_values + technical_roles + index_values + read_lengths + sample_index + umi_values + cell_barcode + adapter]
+        raw_refs = [ref for _, ref in prep_values + rna_selection_values + preservation_values + ffpe_values + technical_roles + index_values + read_lengths + sample_index + umi_values + cell_barcode + adapter]
         refs.extend(raw_refs)
         row = {
             "schema_version": SCHEMA, "gse_accession": gse, "gsm_accession": gsm, "srx_accession": srx,
@@ -369,6 +725,7 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
             "preservation": _join([value for value, _ in preservation_values]),
             "ffpe_status": _normalize_ffpe(ffpe_values)[0],
             "library_strategy": library_strategy, "library_source": library_source, "library_selection": library_selection,
+            "rna_selection_context": _join([value for value, _ in rna_selection_values]),
             "library_prep_text": _join([value for value, _ in prep_values]),
             "strandedness": strandedness,
             "instrument_platform": _join([value for value, _ in _fact_values(all_facts, ("instrument_platform", "platform"))]),
@@ -384,7 +741,7 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
             "analysis_read_structure_status": read_status,
             "metadata_resolution_status": "CONFLICT" if reference_status == "CONFLICT" or any(reason.endswith("CONFLICT") for reason in reasons) else "UNRESOLVED" if source_failure_blocks or reference_status in {"MISSING", "MIXED_UNRESOLVED", "SOURCE_FAILURE_UNRESOLVED"} else "RESOLVED",
             "reason_codes": ";".join(ordered_reasons(reasons)),
-            "evidence_refs": ";".join(sorted(set(refs))),
+            "evidence_refs": ";".join(sorted({token for ref in refs for token in str(ref or "").split(";") if token})),
         }
         rows.append(row)
     return rows
@@ -485,10 +842,18 @@ def build_sample_readiness(selected_gsms, library_rows, completeness_rows, expec
                 umi_status = "PRESENT_UNRESOLVED"
             elif "PRESENT_RESOLVED" in umi_statuses:
                 umi_status = "PRESENT_RESOLVED"
+            elif umi_statuses == {"ABSENT"}:
+                umi_status = "ABSENT"
+            elif umi_statuses == {"NOT_REPORTED"}:
+                umi_status = "NOT_REPORTED"
+            elif umi_statuses <= {"ABSENT", "NOT_REPORTED"}:
+                umi_status = "MIXED_ABSENT_AND_NOT_REPORTED"
             else:
                 umi_status = "NOT_REPORTED"
-            if umi_status in {"CONFLICT", "PRESENT_UNRESOLVED"}:
-                reasons.append("MOLECULAR_UMI_STRUCTURE_UNRESOLVED")
+            # A present-but-unresolved UMI structure is a per-unit limitation
+            # reported in molecular_umi_context_status, not a universal BRS
+            # start-up rejection: unrelated complete units stay READY and BRS
+            # verifies the structure on the actual FASTQs.
         if completeness == "COMPLETE" and expected_by_gsm.get(gsm):
             expected_roles_by_srx = defaultdict(set)
             for expected in expected_by_gsm[gsm]:

@@ -1,209 +1,161 @@
-# SOP-GEO-002 v1.2.0
+# SOP-GEO-002 v1.5.0
 
-## 1. What SOP-GEO-002 does
+SOP-GEO-002 accepts one public GEO Series accession (`GSE<number>`), identifies
+member libraries that meet its **bulk RNA-seq, conventional broad-transcriptome,
+short-read** contract, and delivers supported public direct-archive FASTQ files
+with their GEO → GSM → experiment → run → file relationships. It also supplies
+library metadata, a result README, and a BRS-001 producer handoff for complete
+physical sequencing units. It does not perform sequencing, QC, alignment,
+quantification, or downstream BRS intake.
 
-SOP-GEO-002 accepts one GEO Series accession (`GSE<number>`) and produces an
-auditable public bulk RNA-seq FASTQ delivery. GEO/GEOquery establishes the
-complete GSM roster and sample semantics, SRA establishes SRX-SRR identity,
-ENA supplies direct FASTQ facts, and the bundled fetchngs projection executes
-only the approved exact SRR set.
+The formal v1.5.0 bundle and checksum are available from the
+[v1.5.0 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.5.0).
+The [scientific contract](docs/scientific_contract.md) defines the exact scope;
+[CHANGELOG](CHANGELOG.md) explains changes from v1.2.0. Updating software does
+not alter existing results or automatically rerun earlier studies.
 
-The product delivers FASTQ files and their evidence. It does not perform QC,
-alignment, quantification, or other downstream analysis.
+## Scope and host requirements
 
-## 2. Supported scope
+GEO defines the GSM roster. Precisely linked official SRA/ENA records supply
+experiment, run and file facts. Selection is at GSM scope; mixed studies retain
+member-level decisions. A scientifically eligible library may still have no
+supported public FASTQ route. A review stop is not a biological exclusion.
+Acquisition supports direct archive `.fastq.gz` files through the controlled
+fetchngs FTP route (including its normalized HTTPS file URLs); supplementary
+GEO files, Aspera and SRA-to-FASTQ conversion are not acquisition routes.
 
-The v1.2.0 release preserves the v1.1.0 scientific scope. It is formally
-released as one platform-independent archive for WSL x86_64 and native macOS
-arm64 (Apple Silicon), on the direct and inherited qualification evidence
-recorded in the formal release identity. The final archive received focused
-dependency, installation, and package-identity checks; it is not represented
-as a second full two-platform FASTQ delivery. The scope is one GSE per run,
-with the frozen GEO -> GSM -> SRX -> SRR -> FASTQ identity chain and supported
-`SINGLE` or `PAIRED` delivery objects. GSM selection is the selection
-authority, and the approved SRR file is an exact sorted set: fetchngs cannot
-add, remove, or reinterpret those SRRs.
+The bundle owns the product code and controlled fetchngs 1.12.0 projection.
+The host provides Python >=3.11, R/Rscript and declared R packages, Java,
+Nextflow, GNU wget, MD5 and the required millisecond `date` capability. See the
+[runtime checklist](config/product_dependencies.tsv) and
+[installation guide](docs/installation_and_runtime.md). Python is checked
+numerically; other declared floors are not all numerically enforced. The
+implemented presence/API/capability probes still apply. Missing declared R
+packages may be installed in the selected host library; compatible installed
+packages are reused. The product does not install shared runtimes.
 
-The only download route is ENA direct `.fastq.gz` over FTP through the bundled
-fetchngs 1.12.0 projection. SRA conversion, Aspera, supplementary-file
-fallback, and other routes are not available. The host provides R, Python
-`>=3.11`, Java, Nextflow, GNU wget, MD5, a `date` command compatible with the
-frozen Nextflow task wrapper's `date +%s%3N` output, and the required R
-packages; the
-bundle does not contain or install those runtimes. Python 3.9 and 3.10 are
-outside this revision's support range, and the product does not change the
-host's global interpreter.
+**Platform evidence:** v1.5.0 installed-entry scientific, transfer and lifecycle
+validation was performed on WSL x86_64. macOS arm64 qualification belongs to
+older release identities; this release does not claim a fresh v1.5.0 macOS
+qualification. Native Linux is not established as a separate supported profile
+by the release build host. See the
+[release validation record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/v1.5.0_release_closeout.md)
+for exact evidence and limits.
 
-This release removes the former fixed total limits on
-approved SRRs, expected FASTQ objects, and expected download bytes. It retains
-the exact approved set, expected-artifact, direct-FTP, checksum, completeness,
-no-clobber, and real free-space gates. The prior v1.1.0 assets and historical
-records retain their original identity.
+## Quick Start
 
-The formal release assets are downloaded from the same GitHub Release:
+Download `SOP-GEO-002-v1.5.0.tar.gz` and its matching `.sha256` sidecar from
+the same official release. Use these product assets, not GitHub's automatically
+generated source archive. With both files in `~/Downloads/SOP-GEO-002-v1.5.0/`:
 
-```text
-SOP-GEO-002-v1.2.0.tar.gz
-SOP-GEO-002-v1.2.0.tar.gz.sha256
+```bash
+cd ~/Downloads/SOP-GEO-002-v1.5.0
+sha256sum -c SOP-GEO-002-v1.5.0.tar.gz.sha256
+tar -xzf SOP-GEO-002-v1.5.0.tar.gz
+cd SOP-GEO-002-v1.5.0
+./SOP-GEO-002 --install
+cd ~
+export PATH="$HOME/.local/bin:$PATH"
+SOP-GEO-002 --version
+SOP-GEO-002 --doctor
+SOP-GEO-002 GSE203518
 ```
 
-Release page: <https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.2.0>
+This install path is for a new installation. If v1.2.0 is already installed,
+use the upgrade instructions below. The example GSE is a real study, not a
+promise of a fixed current size. Review eligible GSMs and select the required
+subset; `All`/`A` selects all offered eligible members. The final
+`Proceed [P] / Quit [Q]` prompt shows the proposed acquisition scope.
+Proceed authorizes transfer; Quit cancels and cleans that invocation's
+preauthorization work. Blank input or EOF does not authorize acquisition.
 
-Download the archive and its matching sidecar from that release. Do not use
-GitHub's automatically generated Source archive as the product bundle. Use
-`sha256sum` on WSL and `shasum -a 256` on native macOS.
+## Routine use and results
 
-## 3. Quick Start
+Run installed commands from Home itself (`cd ~`), not a subdirectory. Progress
+identifies the current stage and downloaded file count. That count is not an
+integrity or publication decision.
 
-For a formal release install, place the two downloaded assets in
-`~/Downloads/SOP-GEO-002-v1.2.0/` and run the following from the canonical
-home directory. For this private repository, obtain the assets through an
-authenticated GitHub download.
+Open `~/Lab_Project/Public_GEO_RNAseq_FASTQ/<GSE>/README.md` first after a
+published run. It explains the outcome, Methods draft, actual usable files,
+selected-scope coverage, limitations and next steps. Relative links remain
+valid when the complete delivery directory is moved.
+
+- `SUCCESS` is accompanied by the actual result location or a statement that
+  no usable FASTQ was published; it does not always mean a download occurred.
+- `PARTIAL` exposes only complete usable units and identifies withheld scope.
+  `NONE` means no usable unit. A valid empty result is not a transfer failure.
+- A failure or review stop retains its reason. Run `SOP-GEO-002 --doctor` to
+  inspect the most recent retained failure/stop; it does not repair or resume.
+  Do not reset an exhausted acquisition attempt.
+
+Only complete, delivered and checked physical SE/PE units appear in the
+11-column `02_fastq/BRS001_handoff.tsv`. GEO-002 readiness and handoff records
+are producer conclusions, not BRS acceptance. See the
+[handoff field guide](docs/brs_handoff.md).
+
+## Commands
+
+| Command | Purpose | Working directory |
+| --- | --- | --- |
+| `./SOP-GEO-002 --install` | Install a verified new product | Extracted bundle root |
+| `SOP-GEO-002 --help` / `--version` | Usage / installed identity | Home |
+| `SOP-GEO-002 GSE<number>` | Discover, select and optionally acquire | Home |
+| `SOP-GEO-002 [GSE<number>] --resume` | Resume an eligible retained occurrence after confirmation | Home |
+| `SOP-GEO-002 [GSE<number>] --doctor` | Read the latest retained failure/stop | Home |
+| `SOP-GEO-002 --maintain` | Check runtime, packages and upstream candidate | Home |
+| `SOP-GEO-002 --upgrade [--from ARCHIVE]` | Upgrade to an exact newer release | Home |
+| `SOP-GEO-002 --uninstall` | Confirm removal of verified product-owned files | Home |
+
+`--maintain` may install missing declared R packages. It requests package
+updates only with `SOP_GEO_002_MAINTAIN_UPGRADE=1`; it does not activate an
+upstream candidate or upgrade the product. Read the printed report and actual
+component outcomes, including `CHANGED` or unavailable checks.
+
+## Upgrade from v1.2.0 and uninstall
+
+First download, verify and extract the v1.5.0 archive as above, **without
+running `--install` over the old installation**. Then invoke the extracted
+v1.5.0 entry by absolute path while in Home:
 
 ```bash
 cd ~
-cd ~/Downloads/SOP-GEO-002-v1.2.0
-
-# WSL x86_64:
-sha256sum -c SOP-GEO-002-v1.2.0.tar.gz.sha256
-
-# native macOS arm64 (Apple Silicon):
-shasum -a 256 -c SOP-GEO-002-v1.2.0.tar.gz.sha256
-
-cd ~
-tar -xzf ~/Downloads/SOP-GEO-002-v1.2.0/SOP-GEO-002-v1.2.0.tar.gz
-cd ~/SOP-GEO-002-v1.2.0
-./SOP-GEO-002 --install
-
-export PATH="$HOME/.local/bin:$PATH"
-cd ~
-SOP-GEO-002 --doctor
-SOP-GEO-002 GSE148465
+"$HOME/Downloads/SOP-GEO-002-v1.5.0/SOP-GEO-002-v1.5.0/SOP-GEO-002" \
+  --upgrade --from "$HOME/Downloads/SOP-GEO-002-v1.5.0/SOP-GEO-002-v1.5.0.tar.gz"
+SOP-GEO-002 --version
 ```
 
-Run the checksum command for the current platform. The extracted top-level
-`SOP-GEO-002` is the bundle-root installer: it validates and
-stages the release. It is not the installed acquisition command.
+This verified migration route is necessary because the old installed v1.2.0
+lifecycle cannot consume the new package without its retired uninstall shell.
+After migration, use the installed command for future upgrades. Same-version
+identical content returns already current; different content at the same
+version and downgrades are refused. Direct migration from other old versions
+is not newly qualified here.
 
-## 4. Common commands
+Installation deploys one stable command and versioned product files under
+`~/.local/bin` and `~/.local/share/SOP-GEO-002`. Uninstall requires one Y/N
+confirmation. It preserves `~/Lab_Project`, unlisted user content, shared
+libraries, runtimes, downloaded archives and extracted bundles. Missing
+ordinary payload does not prevent an ownership-valid uninstall retry;
+altered files or invalid controls stop removal. There is no user rollback
+command or guarantee of recovery after power loss. See the
+[installation guide](docs/installation_and_runtime.md) for boundaries.
 
-Run installed commands from `~` unless a command says otherwise.
+## Documentation and validation
 
-| Command | Purpose |
-| --- | --- |
-| `./SOP-GEO-002 --install` | Install the extracted top-level bundle directory. |
-| `SOP-GEO-002 GSE<number>` | Discover, resolve, acquire, reconcile, and publish one GSE. |
-| `SOP-GEO-002 GSE<number> --resume` | Resume one validated unfinished occurrence. |
-| `SOP-GEO-002 --resume` | Resume when the retained occurrence identifies the GSE. |
-| `SOP-GEO-002 --doctor` | Inspect retained unfinished or failed-occurrence evidence read-only. |
-| `SOP-GEO-002 GSE<number> --doctor` | Inspect evidence for one GSE. |
-| `SOP-GEO-002 --maintain` | Check the current installation, host capabilities, R packages, and projection without a GSE. |
-| `SOP-GEO-002 --upgrade` | Upgrade from the single newer archive found in the current directory. |
-| `SOP-GEO-002 --upgrade --from /absolute/path/to/archive.tar.gz` | Upgrade from one explicitly selected absolute-path archive; it must have a higher version than the active release. |
-| `SOP-GEO-002 --version` | Show the installed version and identity when available. |
-| `SOP-GEO-002 --help` | Show command usage. |
-| `SOP-GEO-002 --uninstall` | Remove only manifest-owned product installation paths. |
+- [Discovery](docs/geo_discovery.md), [identity resolution](docs/identity_resolution.md),
+  [delivery](docs/download_delivery.md) and [architecture](docs/architecture_decisions.md).
+- [Validation navigation](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/README.md):
+  accepted A–D evidence, the complete 1,000-GSE joint-survey cohort and release checks.
+- The cohort contains member decisions, declared file references and historical
+  comparisons. It performed no read-file transfers; 969 studies lack complete
+  historical final-member baselines and 229 retain identity-source gaps.
+  GSE328870 separately lacks a usable GEO member roster.
+- [Issues](https://github.com/wzhoulab/SOP-GEO-002/issues) are the support route.
+  Share the concise terminal/Doctor report and relevant small records; do not
+  upload FASTQs or unrelated user data. Version-specific historical evidence
+  remains attached to its original identity.
 
-The bundle-root and installed launchers have separate responsibilities:
-
-| Launcher | Responsibility |
-| --- | --- |
-| `./SOP-GEO-002` at the extracted bundle root | Validate and install the bundle with `--install`. |
-| `$HOME/.local/bin/SOP-GEO-002` | Run acquisition, resume, Doctor, maintenance, upgrade, version/help, and uninstall operations against the installed release. |
-
-`--maintain` may install missing declared R packages and may update declared
-packages only under its explicit maintenance authorization. It does not
-upgrade R, change the Bioconductor release line, or run a GSE acquisition.
-`--upgrade --from` requires an absolute path and a single higher-version
-unified archive; the transaction remains manifest-controlled.
-
-## 5. Where to go after a run
-
-Formal output is rooted at:
-
-```text
-~/Lab_Project/Public_GEO_RNAseq_FASTQ/<GSE_ACCESSION>/
-```
-
-Each formal result uses these six directories:
-
-| Directory | Contents |
-| --- | --- |
-| `00_source/` | Retained source and metadata-validation evidence, including machine command records when present. |
-| `01_metadata/` | GEO metadata, GSM selection, identity observations, identity projections, and library metadata. |
-| `02_fastq/` | Published FASTQ delivery objects. |
-| `07_reports/` | Runtime and delivery reports. |
-| `08_logs/` | Attempt logs, Nextflow logs, and execution configuration evidence. |
-| `09_manifest/` | Approved-set, accession, expected-artifact, reconciliation, completeness, readiness, workflow, configuration, and run-summary records. |
-
-The product publishes formal results only after the applicable expected-
-artifact, reconciliation, completeness, publication, and no-clobber gates
-pass. User data and shared host libraries remain outside the product-owned
-installation lifecycle.
-
-## 6. How to read the output
-
-The identity hierarchy is:
-
-```text
-GSE -> GSM -> SRX -> SRR -> FASTQ
-```
-
-GEO supplies the complete GSE/GSM roster and GSM semantics. SRA supplies SRX
-identity and SRX-SRR relationships. ENA supplies qualified direct FASTQ facts.
-`01_metadata/gsm_selection.tsv` records the GSM selection authority;
-`09_manifest/approved_srrs.txt` is the exact execution set.
-
-The primary machine records use these relative paths:
-
-- `01_metadata/sample_metadata.tsv`
-- `01_metadata/gsm_selection.tsv`
-- `01_metadata/identity_nodes.tsv`
-- `01_metadata/identity_edges.tsv`
-- `01_metadata/identity_evidence.tsv`
-- `01_metadata/identity_summary.tsv`
-- `01_metadata/library_metadata.tsv`
-- `09_manifest/accession_manifest.tsv`
-- `09_manifest/approved_srrs.txt`
-- `09_manifest/expected_artifacts.tsv`
-- `09_manifest/artifact_reconciliation.tsv`
-- `09_manifest/delivery_completeness.tsv`
-- `09_manifest/sample_readiness.tsv`
-- `09_manifest/workflow_manifest.tsv`
-- `09_manifest/configuration_snapshot.tsv`
-- `09_manifest/run_summary.tsv`
-- `README.md`
-
-`COMPLETE`, `PARTIAL`, `NONE`, and `UNRESOLVED` are delivery conclusions
-recorded by the formal completeness and manifest records. `BRS_READY` is a
-producer-readiness projection derived from the retained producer metadata and
-delivery evidence; it is not BRS intake acceptance and does not alter FASTQ
-publication. A published FASTQ is a delivered data object, not a QC,
-alignment, or quantification result.
-
-## 7. More help and version identity
-
-The six bundled user documents are:
-
-- [Scientific contract](docs/scientific_contract.md)
-- [GEO discovery](docs/geo_discovery.md)
-- [Identity resolution](docs/identity_resolution.md)
-- [Download and delivery](docs/download_delivery.md)
-- [Architecture decisions](docs/architecture_decisions.md)
-- [Installation and runtime](docs/installation_and_runtime.md)
-
-Validation records are repository-only evidence and are not included in the
-release archive.
-
-`SOP-GEO-002 v1.0.0` is the formal historical release baseline. v1.1.0 is
-the prior product baseline. The v1.2.0 release carries the frozen scientific,
-identity, artifact, reconciliation, publication, and no-clobber contracts plus
-three published revisions: removal of fixed acquisition-total gates, Python
-`>=3.11` support with the related compatibility fixes, and the BENEDICT
-four-column host dependency checklist. The formal publication identity is
-recorded in [validation/v1.2.0_formal_release_identity.md](validation/v1.2.0_formal_release_identity.md).
-
-This repository documentation was corrected after publication. The original
-tagged archive and sidecar were not replaced; users who inspect the installed
-package may still see the earlier development-stage wording described by that
-erratum.
+Maintainers build from the tagged source using
+`scripts/build_release_bundle.sh /absolute/output-directory`. Tests and
+`validation/` remain in the source repository; they are not installed runtime
+requirements or additional scientific authorities.

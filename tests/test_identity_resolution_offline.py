@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
 from identity_core import approved_bytes, approved_sha256, reconcile_identity
-from resolve_identity import MetadataClient, build_node_rows, edge_row, retrieve_all_sra_uids
+from resolve_identity import MetadataClient, MetadataRecordError, build_node_rows, edge_row, retrieve_all_sra_uids
 
 
 def load_cases():
@@ -133,7 +133,9 @@ for broken_pages in (
     try:
         retrieve_all_sra_uids(PageClient(broken_pages), "GSM1", page_size=2)
         raise AssertionError("incomplete or duplicate ESearch pagination was accepted")
-    except RuntimeError:
-        pass
+    except MetadataRecordError as error:
+        assert error.observation_kind == "INVALID_RESPONSE"
+        assert len(error.response_pages) == 2
+        assert error.response_pages[1]["data"] == broken_pages[2]
 
 print("PASS: identity-resolution offline contracts, audit semantics, and ESearch pagination")

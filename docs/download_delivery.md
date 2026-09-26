@@ -1,8 +1,21 @@
 # Download and delivery boundary
 
-The v1.2.0 release preserves the v1.0.0 scientific and delivery contract.
-This document records the runtime implementation and the published v1.2.0
-scale/Python compatibility changes used to preserve it.
+This document describes the v1.5.0 delivery implementation. Accepted identity,
+expected-set, integrity, completeness, recovery and no-clobber boundaries
+remain authoritative. Earlier releases retain their own evidence.
+
+The retired `config/delivery_dependencies.tsv` only explained component
+responsibilities. The current runtime reads `config/product_dependencies.tsv`,
+`config/r_dependencies.tsv`, the fetchngs provenance/projection declarations,
+and the implemented preflight. Nextflow and Java are host capabilities;
+GNU wget follows approved direct FTP references; Python performs frozen-set,
+reconciliation, checksum, and manifest gates; R provides GEO discovery and
+the single controller handoff.
+The pinned fetchngs projection escapes deposited quotes in its generated CSV
+samplesheet and mapping fields, so a title containing quotes or commas cannot
+shift approved run, mate, size, or checksum columns. This local projection
+change and its exact file identity are recorded in
+`config/fetchngs_provenance.tsv` and its inventory.
 
 ## Sources and route
 
@@ -15,6 +28,11 @@ Before execution, GEO-002 requires every approved SRR to have a qualified
 `.fastq.gz` direct FTP fact. The metadata command and full command both use the
 bundled local fetchngs projection, the GEO-002 override, and
 `--download_method ftp`; no Nextflow profile or environment backend is used.
+The product records an approved SRR with no observed ENA
+run-file facts as `STOPPED_FOR_REVIEW / ENA_APPROVED_RUN_FILE_FACTS_NOT_OBSERVED`
+before calling fetchngs. An ENA row whose file or mate facts are ambiguous
+also stops for review. Neither case freezes expected artifacts or authorizes a
+download; an empty ENA response does not erase the SRA-approved run identity.
 The controller compares the resolved SRR set with the frozen approved set
 before any download and again after execution. Any extra,
 missing, non-FTP, Aspera, SRA-converted, or unsupported object is withheld.
@@ -25,7 +43,7 @@ user profile or public argument to replace the fixed route, and rejects input
 without direct FTP facts. Static route checks and negative tests verify that
 the alternate branches are unreachable at the GEO-002 boundary.
 
-The current v1.2.0 release does not impose a fixed total
+The current release does not impose a fixed total
 approved-SRR count, expected-FASTQ count, or expected-byte ceiling. The complete
 logical approved set remains the execution authority; additive runs submit only
 the existing exact delta, and recovery retains the existing checkpoint,
@@ -38,6 +56,9 @@ task retries are set to zero by the GEO-002 override, so a task retry cannot
 silently expand the controller attempt budget. Each attempt has isolated work,
 logs, and evidence roots. `expected_artifacts.tsv` is frozen before an
 authorized full run; it is never rewritten from observed output.
+The wget invocation records server response headers in the existing task log
+so interrupted transfers can be distinguished from explicit HTTP failures.
+This does not change its retry count, timeout, resume behavior or checksum gate.
 
 The existing reconciliation and completeness writers remain the authorities.
 Publication is atomic and no-clobber. Formal paths are created only after
@@ -46,20 +67,36 @@ expected objects qualify for the frozen direct-FTP route, with one `SINGLE` or
 those records. No supplementary file, SRA object, or filename inference can
 enter the expected or published set.
 
+When a candidate publishes at least one complete short-read unit, the controller
+also writes `02_fastq/BRS001_handoff.tsv` from those published facts before the
+atomic rename, so its rows, the final inventory and the Run README agree. Only
+complete delivered units are rows; an incomplete or withheld mate is excluded
+rather than recast, and a failed or partial candidate never publishes a handoff
+its own files cannot support. The handoff never changes the approved set,
+expected artifacts, reconciliation, completeness or publication gates; see
+[the BRS-001 handoff field guide](brs_handoff.md).
+
+The published `README.md` is the seven-section Run report (run summary, Methods
+draft, key outputs, next steps, inputs and task scope, processing and
+interpretation, checks and limitations). It is generated from the same
+canonical records and uses relative links, so the report stays readable when the
+whole delivery directory is moved. Detailed logs, manifests and hashes remain
+in their existing diagnostic locations.
+
 ## Runtime boundaries
 
 R, Python, Java, Nextflow, GNU wget, and an MD5 utility are resolved from the
 host and probed before the fetchngs command. The frozen Nextflow task wrapper
 also requires a host `date` command whose `date +%s%3N` output is a 13-digit
-millisecond value. A supplied `NXF_HOME` must be an
-existing host cache; the product does not select or create one. In the final
+millisecond value. An explicitly selected cache path may be absent; the host
+launcher initializes it. An existing non-directory is rejected. In the final
 workflow child environment, inherited `NXF_*` variables are removed and
 GEO-002 sets `NXF_SYNTAX_PARSER=v1` for fetchngs 1.12.0. The product-owned
 value is recorded and cannot be overridden by the host environment.
 Nextflow work, logs, and reports are occurrence-local execution evidence; they
 are not bundle contents or formal result paths. The product does not create
-Conda environments, install/remove host runtimes, change shared R packages
-outside the explicit maintenance operation, or touch user data.
+Conda environments, install/remove host runtimes, upgrade compatible shared R packages
+outside explicitly authorized maintenance, or touch user data.
 
 For a first acquisition, the retained conservative free-space admission
 condition is `3 × expected_fastq_bytes + metadata_runtime_footprint`; recovery

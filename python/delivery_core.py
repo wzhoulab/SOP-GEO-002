@@ -10,9 +10,9 @@ import re
 import urllib.parse
 
 SCHEMA = "0.3.0-dev"
-SRR_RE = re.compile(r"^SRR[0-9]+$")
+SRR_RE = re.compile(r"^[SED]RR[0-9]+$")
 EXPERIMENT_RE = re.compile(r"^[SED]RX[0-9]+$")
-SRR_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])SRR[0-9]+(?![A-Za-z0-9])")
+SRR_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])[SED]RR[0-9]+(?![A-Za-z0-9])")
 MACOS_NONCANONICAL_HOST_METADATA = frozenset({".DS_Store"})
 
 
@@ -406,7 +406,7 @@ def parse_resolved_sets(outdir):
     for path in runinfo_files:
         rows, values = read_artifact(path, "\t")
         group = "metadata/*.runinfo_ftp.tsv" if path.name.endswith(".runinfo_ftp.tsv") else "metadata/*.runinfo.tsv"
-        match = re.fullmatch(r"(SRR[0-9]+)\.runinfo(?:_ftp)?\.tsv", path.name)
+        match = re.fullmatch(r"([SED]RR[0-9]+)\.runinfo(?:_ftp)?\.tsv", path.name)
         if not match:
             raise GateError(f"runinfo artifact lacks submitted-accession context: {path.name}")
         submitted = match.group(1)
