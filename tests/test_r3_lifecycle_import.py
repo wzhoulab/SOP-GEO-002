@@ -95,7 +95,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r3-import-") as temporary:
             stderr=subprocess.STDOUT,
             check=False,
         )
-        expected = (bundle / "release/1.5.0/python/runtime_preflight.py").resolve()
+        expected = (bundle / "release" / lifecycle.VERSION / "python/runtime_preflight.py").resolve()
         assert result.returncode == 0, result.stdout
         assert f"MODULE_ORIGIN={expected}" in result.stdout
         assert f"SYSPATH_ZERO={expected.parent}" in result.stdout
@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r3-import-") as temporary:
         tmp = root / "missing-tmp"
         home.mkdir()
         tmp.mkdir()
-        expected = bundle / "release/1.5.0/python/runtime_preflight.py"
+        expected = bundle / "release" / lifecycle.VERSION / "python/runtime_preflight.py"
         expected.unlink()
         result = run_documented(bundle, home, tmp)
         assert result.returncode != 0
@@ -129,8 +129,8 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r3-import-") as temporary:
         tmp = root / "layout-tmp"
         home.mkdir()
         tmp.mkdir()
-        release = bundle / "release/1.5.0"
-        release.rename(bundle / "release/1.5.0-hidden")
+        release = bundle / "release" / lifecycle.VERSION
+        release.rename(bundle / "release" / (lifecycle.VERSION + "-hidden"))
         result = run_documented(bundle, home, tmp)
         assert result.returncode != 0
         assert "BUNDLE_LAYOUT_INVALID" in result.stdout

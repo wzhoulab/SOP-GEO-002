@@ -449,6 +449,25 @@ def test_inherited_mapping_is_unique_coherent_and_representation_safe():
                     target_path.unlink()
                 inherited_path.write_bytes(original_bytes)
         write_tsv(recon, RECONCILIATION_FIELDS, [base])
+        # A real v1.5.0 published reconciliation records the observed FASTQ
+        # basename (or an acquisition-relative path) while the delivery-local
+        # object lives under 02_fastq/.  The canonical inventory entry is the
+        # only permitted fallback, and it must confirm that exact location.
+        write_tsv(recon, RECONCILIATION_FIELDS, [dict(base, observed_relative_path=expected["expected_local_basename"])])
+        assert requalify_inherited_artifacts([expected], prior, "GSE1", [])[0]["state"] == "DELIVERED"
+        write_tsv(recon, RECONCILIATION_FIELDS, [dict(base, observed_relative_path="fastq/" + expected["expected_local_basename"])])
+        assert requalify_inherited_artifacts([expected], prior, "GSE1", [])[0]["state"] == "DELIVERED"
+        inventory = prior_root / "09_manifest/artifact_inventory.tsv"
+        saved_inventory = inventory.read_bytes()
+        write_tsv(inventory, ["relative_path", "file_size", "sha256"], [])
+        try:
+            requalify_inherited_artifacts([expected], prior, "GSE1", [])
+            raise AssertionError("unconfirmed basename source was accepted")
+        except LifecycleError:
+            pass
+        finally:
+            inventory.write_bytes(saved_inventory)
+        write_tsv(recon, RECONCILIATION_FIELDS, [base])
 
 
 def test_lifecycle_writers_and_candidate_readers_fail_closed():
@@ -530,6 +549,36 @@ def test_materiality_and_withdrawal_rules_have_direct_comparison_evidence():
         withdrawn_current = current_scope("GSE1", withdrawn_identity, metadata)
         _, withdrawal_decision = compare_scope(withdrawn_current, prior, "comparison-withdrawn", "observation-withdrawn", "2026-01-01T00:00:00Z")
         assert withdrawal_decision["action"] == "BLOCKED"
+
+
+def test_pre_acquisition_payload_observation_does_not_block_additive():
+    """A pure additive superset is decidable before any delivered payload exists."""
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        identity = root / "identity"
+        make_identity(identity, ["SRR1"])
+        metadata = root / "metadata"
+        expected_one = expected_row("SRR1")
+        write_expected_artifacts(metadata, [expected_one])
+        delivered = [{
+            "object_role": "EXPECTED_OBJECT", "state": "DELIVERED", "artifact_id": expected_one["artifact_id"],
+            "srr": "SRR1", "srr_accession": "SRR1", "artifact_role": "SINGLE", "mate": "SINGLE",
+            "expected_bytes": expected_one["expected_bytes"], "actual_bytes": expected_one["expected_bytes"],
+            "remote_md5": expected_one["source_md5"], "local_md5": expected_one["source_md5"],
+            "local_sha256": "0" * 64,
+        }]
+        prior = current_scope("GSE1", identity, metadata, delivered)
+        current_identity = root / "identity-additive"
+        make_identity(current_identity, ["SRR1", "SRR2"])
+        current_metadata = root / "metadata-additive"
+        write_expected_artifacts(current_metadata, [expected_one, expected_row("SRR2")])
+        current = current_scope("GSE1", current_identity, current_metadata)
+        assert current["accepted_payload_sha256"] == "NOT_APPLICABLE"
+        rows, decision = compare_scope(current, prior, "comparison-pre", "observation-pre", "2026-01-01T00:00:00Z")
+        assert decision["action"] == "ADDITIVE_ACQUISITION"
+        payload = next(row for row in rows if row["dimension"] == "ACCEPTED_PAYLOAD")
+        assert payload["change_class"] == "RECORD_ONLY_CHANGE" and payload["acquisition_action"] == "NO_ACQUISITION"
+        assert payload["review_disposition"] == "RECORD_ONLY" and payload["reason_code"] == "ACCEPTED_PAYLOAD_NOT_OBSERVED"
 
 
 def test_additive_seam_uses_delta_and_requalifies_inherited_artifact():
@@ -627,6 +676,7 @@ if __name__ == "__main__":
                      test_inherited_mapping_is_unique_coherent_and_representation_safe,
                      test_lifecycle_writers_and_candidate_readers_fail_closed,
                      test_materiality_and_withdrawal_rules_have_direct_comparison_evidence,
+                     test_pre_acquisition_payload_observation_does_not_block_additive,
                      test_additive_seam_uses_delta_and_requalifies_inherited_artifact,
                      test_unchanged_controller_path_publishes_observation_without_runner):
         function()

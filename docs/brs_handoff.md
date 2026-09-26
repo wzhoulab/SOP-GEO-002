@@ -36,7 +36,11 @@ physical FASTQ never appears in two rows.
 | `fastq_2` | Right FASTQ path for `PE`; empty for `SE`. |
 
 Paths are relative to `02_fastq/`, so copying or moving the whole isolated
-delivery directory keeps them resolvable without rewriting the table.
+delivery directory keeps them resolvable without rewriting the table. Every
+relative FASTQ path in a published handoff resolves inside that same delivery,
+including additive deliveries whose inherited units were materialized from a
+prior accepted delivery; consuming the new delivery never requires the prior
+snapshot.
 
 ## Relationship to the other records
 

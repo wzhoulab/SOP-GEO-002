@@ -1,10 +1,12 @@
 # SOP-GEO-002 validation navigation
 
-Current release preparation: [v1.5.0 closeout](v1.5.0_release_closeout.md).
-Stage A–D development was accepted at source
+Current release preparation: [v1.5.1 closeout](v1.5.1_release_closeout.md).
+It integrates the accepted [issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17)
+additive-delivery repair on the [v1.5.0 release](v1.5.0_release_closeout.md)
+baseline. Stage A–D development was accepted at source
 `ab0c5806bb8574c47e02449aeb904f179ca8d25e`; #11–#14 are closed.
 Historical stage reports describe their own time and identity, including
-then-pending work. The final closeout record explains evidence inheritance;
+then-pending work. The final closeout records explain evidence inheritance;
 publication does not rewrite historical runs as new executions.
 
 | Evidence | What to read |
@@ -14,6 +16,8 @@ publication does not rewrite historical runs as new executions.
 | Stage C user interaction/Run README/Doctor/Maintain | [Implementation and evidence](stage_c/implementation_and_evidence.md) |
 | Stage D complete joint-survey exercise | [Scope, outcomes, differences and limits](stage_d/README.md) |
 | Installed integration and real transfer | [Exact candidate identities and observations](stage_d/integrated_installed_evidence.md) |
+| Current v1.5.1 patch closeout | [Additive-delivery repair release record](v1.5.1_release_closeout.md) |
+| Historical v1.5.0 release | [Release closeout record](v1.5.0_release_closeout.md) |
 | Prior Formal v1.2.0 | [Historical identity](v1.2.0_formal_release_identity.md) |
 
 ## Original joint-survey cohort and short-read results

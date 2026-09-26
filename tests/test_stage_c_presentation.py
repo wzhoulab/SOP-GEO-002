@@ -64,10 +64,10 @@ def test_readme_no_usable_result():
 def test_maintain_reports_failure_path_readably():
     with tempfile.TemporaryDirectory() as temporary:
         home = pathlib.Path(temporary)
-        release = home / ".local/share/SOP-GEO-002/releases/1.5.0"
+        release = home / ".local/share/SOP-GEO-002/releases/1.5.1"
         release.mkdir(parents=True)
-        (release / "SOP_GEO_002_v1.5.0.R").write_text("# engine\n", encoding="utf-8")
-        (home / "manifest.json").write_text('{"active_release_path": ".local/share/SOP-GEO-002/releases/1.5.0", "version": "1.5.0"}\n', encoding="utf-8")
+        (release / "SOP_GEO_002_v1.5.1.R").write_text("# engine\n", encoding="utf-8")
+        (home / "manifest.json").write_text('{"active_release_path": ".local/share/SOP-GEO-002/releases/1.5.1", "version": "1.5.1"}\n', encoding="utf-8")
         formal_root = home / "formal"
         formal_root.mkdir()
 
@@ -125,6 +125,15 @@ def test_readme_projects_execution_and_reason():
     assert "Downloaded the expected FASTQ objects" not in failed_readme
 
 
+def test_readme_methods_describe_additive_delivery():
+    """An additive run must not imply the inherited units were re-downloaded."""
+    readme = render_readme(base_summary(acquisition_action="ADDITIVE_ACQUISITION"), [])
+    methods = readme.split("## 2. Methods draft\n\n", 1)[1].split("\n\n", 1)[1].split("\n\n", 1)[0].strip()
+    assert methods.count(".") == 2
+    assert "without re-downloading" in methods and "inherited" in methods
+    assert "governance" not in methods.lower()
+
+
 def test_maintain_uses_preserved_task_identity_and_tolerates_unreadable():
     with tempfile.TemporaryDirectory() as temporary:
         home = pathlib.Path(temporary)
@@ -138,7 +147,7 @@ def test_maintain_uses_preserved_task_identity_and_tolerates_unreadable():
             "gse_accession\tsop_version\tprimary_reason_code\nGSE1\t1.2.0\tFETCHNGS_EXIT_NONZERO\n", encoding="utf-8")
         with mock.patch.dict("os.environ", {"SOP_GEO_002_FORMAL_ROOT": str(formal_root)}):
             rows = product_lifecycle._recent_task_rows(home)
-        assert rows and "1.2.0" in rows[0]["detail"] and "1.5.0" not in rows[0]["detail"], rows
+        assert rows and "1.2.0" in rows[0]["detail"] and "1.5.1" not in rows[0]["detail"], rows
         # An unreadable retained record is isolated, not raised, and retained as a limitation.
         broken = formal_root / ".GSE2.candidate.20260202T000000Z-2-sop-geo-invocation-bad"
         (broken / "01_metadata").mkdir(parents=True)
@@ -152,5 +161,6 @@ test_readme_seven_sections_and_links()
 test_readme_no_usable_result()
 test_maintain_reports_failure_path_readably()
 test_readme_projects_execution_and_reason()
+test_readme_methods_describe_additive_delivery()
 test_maintain_uses_preserved_task_identity_and_tolerates_unreadable()
 print("PASS: Stage C terminal/report/maintain presentation")

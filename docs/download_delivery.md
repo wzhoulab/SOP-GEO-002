@@ -1,6 +1,6 @@
 # Download and delivery boundary
 
-This document describes the v1.5.0 delivery implementation. Accepted identity,
+This document describes the v1.5.1 delivery implementation. Accepted identity,
 expected-set, integrity, completeness, recovery and no-clobber boundaries
 remain authoritative. Earlier releases retain their own evidence.
 
@@ -48,6 +48,18 @@ approved-SRR count, expected-FASTQ count, or expected-byte ceiling. The complete
 logical approved set remains the execution authority; additive runs submit only
 the existing exact delta, and recovery retains the existing checkpoint,
 identity, retry, and resource gates.
+
+An additive run remains delta-only at the network boundary, but its formal
+delivery is physically self-contained. After each inherited FASTQ passes the
+existing requalification against the accepted source snapshot, the controller
+copies the qualified object from the prior delivery into the new candidate
+`02_fastq/`, re-qualifies the physical target copy against the frozen expected
+artifact before publication, and repeats that verification inside the renamed
+formal delivery. Copying does not re-download the object and does not change its
+archive identity or `INHERITED_SNAPSHOT` provenance. A copy failure, a vanished
+source, a damaged target copy, a failed target qualification, or insufficient
+space fails closed; the prior accepted delivery is never modified, and a
+published handoff never names a FASTQ that is absent from its own delivery.
 
 ## Attempts and records
 
@@ -100,5 +112,11 @@ outside explicitly authorized maintenance, or touch user data.
 
 For a first acquisition, the retained conservative free-space admission
 condition is `3 × expected_fastq_bytes + metadata_runtime_footprint`; recovery
-uses `3 × expected_fastq_bytes`. Missing or invalid expected bytes fail closed
-and are not treated as zero or unlimited capacity.
+uses `3 × expected_fastq_bytes`. An additive delivery adds
+`inherited_copy_bytes`, the frozen byte total of the inherited expected
+objects, because those qualified FASTQs must be materialized into the new
+candidate before publication. The condition is therefore
+`3 × expected_fastq_bytes + metadata_runtime_footprint + inherited_copy_bytes`
+for a first acquisition and `3 × expected_fastq_bytes + inherited_copy_bytes`
+for recovery. Missing or invalid expected bytes fail closed and are not treated
+as zero or unlimited capacity.

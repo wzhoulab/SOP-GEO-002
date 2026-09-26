@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 
-import csv, errno, gzip, hashlib, os, pathlib, shutil, sys, tempfile, types
+import csv, errno, gzip, hashlib, os, pathlib, re, shutil, sys, tempfile, types
 from unittest import mock
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT/"python"))
 import deliver
-from delivery_core import RECONCILIATION_FIELDS, SCHEMA, extract_unique_srr_token, reconcile_files, write_expected_artifacts
-from snapshot_lifecycle import current_scope
+from delivery_core import RECONCILIATION_FIELDS, SCHEMA, extract_unique_srr_token, reconcile_files, validate_artifact_inventory, write_expected_artifacts
+from snapshot_lifecycle import classify_candidate
 
 
 def write_tsv(path,fields,rows):
@@ -43,8 +43,8 @@ class Runner:
         return {"exit_code":self.codes.pop(0),"trace_path":root/"logs/download.trace.txt","nextflow_log":root/".nextflow.log",
                 "provenance":{"override_config_sha256":"x","workflow_path_sha256":"y","conda_launcher_shim":"shim","conda_launcher_python":"python"}}
 
-def case_setup(tmp):
-    base=pathlib.Path(tmp); ident=base/"identity"; identity(ident); work=base/"work"; candidate=base/"candidate"; formal=base/"formal"; work.mkdir()
+def case_setup(tmp, formal=None, candidate=None, work=None):
+    base=pathlib.Path(tmp); ident=base/"identity"; identity(ident); work=work or base/"work"; candidate=candidate or base/"candidate"; formal=formal or base/"formal"; work.mkdir(parents=True)
     source=base/"source/SRR1.fastq.gz"; fact=gzip_file(source)
     metadata=base/"metadata"; pre=metadata/"preflight"; pre.mkdir(parents=True)
     approved=(ident/"approved_srrs.txt").read_bytes(); (metadata/"execution_input.csv").write_bytes(approved)
@@ -309,73 +309,296 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The unified production entry obtains fresh metadata PASS before invoking the
 # explicitly authorized delivery controller with that exact validation root.
-entry=(ROOT/"SOP_GEO_002_v1.5.0.R").read_text()
+entry=(ROOT/"SOP_GEO_002_v1.5.1.R").read_text()
 assert entry.index('validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")') < entry.index("metadata_status <-") < entry.rindex("delivery_status <-")
 for token in ("--maintainer-metadata-only","--metadata-validation-dir","--proceed-handoff"):
     assert token in entry
 assert "--authorized-download" not in entry
 
 # Additive production path retains the exact physical delta input while the
-# full logical approved/expected authorities remain unchanged.
+# full logical approved/expected authorities remain unchanged.  Only the delta
+# run is submitted to fetchngs; the prior accepted FASTQ is requalified from the
+# real published delivery and copied into the new one so the handoff is
+# physically self-contained.
+class AdditiveRunner:
+    """fetchngs substitute that delivers exactly the delta run."""
+    def __init__(self, new_source):
+        self.new_source = new_source; self.calls = []; self.captured = []
+    def probe(self, root): return observations()
+    def run_full(self, execution_input, outdir, root):
+        execution_input = pathlib.Path(execution_input); outdir = pathlib.Path(outdir); root = pathlib.Path(root)
+        self.calls.append(execution_input); self.captured.append(execution_input.read_bytes())
+        (root / "logs").mkdir(parents=True); (root / "reports").mkdir(parents=True)
+        (root / "full_download_override.config").write_text(deliver.full_override_config_text()); (root / ".nextflow.log").write_text("WorkflowStats[succeededCount=1; failedCount=0; retriesCount=0]\n")
+        write_tsv(root / "logs/download.trace.txt", ["task_id", "hash", "native_id", "name", "status", "exit", "attempt"], [{"task_id": "1", "hash": "aa/bb", "native_id": "123", "name": "TASK (SRR2)", "status": "COMPLETED", "exit": "0", "attempt": "1"}])
+        (root / "logs/download.command.json").write_text("[]\n"); (root / "reports/download.report.html").write_text("report\n")
+        target = outdir / "fastq" / self.new_source.name; target.parent.mkdir(parents=True); shutil.copy2(self.new_source, target)
+        return {"exit_code": 0, "trace_path": root / "logs/download.trace.txt", "nextflow_log": root / ".nextflow.log", "provenance": {"override_config_sha256": "x", "workflow_path_sha256": "y", "conda_launcher_shim": "shim", "conda_launcher_python": "python"}}
+
+
+def publish_prior(build_base, prior_root):
+    """Publish the inherited prior through the real full-delivery controller.
+
+    The prior is therefore a genuine published delivery with its own
+    reconciliation, inventory and snapshot records; the additive run later
+    consumes exactly those records.
+    """
+    build_base = pathlib.Path(build_base); prior_root = pathlib.Path(prior_root)
+    build_base.mkdir(parents=True, exist_ok=True); prior_root.parent.mkdir(parents=True, exist_ok=True)
+    ctx, fact, source = case_setup(build_base, formal=prior_root)
+    runner = Runner(source, codes=(0,))
+    with mock.patch.object(deliver, "parse_resolved_sets", return_value=(["SRR1"], {})), \
+         mock.patch.object(deliver, "expected_file_facts", return_value=[fact]), \
+         mock.patch.object(deliver.shutil, "disk_usage", return_value=types.SimpleNamespace(free=100 * 1024**3)):
+        state = deliver.DeliveryController(runner, boundary=lambda root: None).run(ctx)
+    assert state == deliver.SUCCESS and prior_root.is_dir(), "prior fixture did not publish"
+    classification = classify_candidate(prior_root, "GSE1")
+    assert classification["classification"] == "ACCEPTED_FORMAL", classification
+    return types.SimpleNamespace(root=prior_root, fact=fact, fastq=prior_root / "02_fastq" / fact["basename"],
+                                 expected=deliver.read_tsv(prior_root / "09_manifest/expected_artifacts.tsv"),
+                                 classification=classification)
+
+
+class AdditiveCase:
+    """SRR1-inherited + SRR2-delta fixture over a real published prior."""
+    def __init__(self, base, candidate_name="candidate", work_name="work"):
+        self.base = pathlib.Path(base)
+        self.formal_root = self.base / "formal"
+        self.prior = publish_prior(self.base / "prior-build", self.formal_root / "GSE1-prior")
+        current_identity = self.base / "current-identity"; identity(current_identity)
+        approved = b"SRR1\nSRR2\n"; approved_hash = hashlib.sha256(approved).hexdigest()
+        (current_identity / "approved_srrs.txt").write_bytes(approved)
+        (current_identity / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n")
+        manifest_fields = ["gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "scope_disposition", "identity_state", "library_layout", "approval_state"]
+        current_manifest = [
+            {"gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR1", "assay_eligibility": "ELIGIBLE", "scope_disposition": "IN_SCOPE", "identity_state": "CONFIRMED", "library_layout": "SINGLE", "approval_state": "APPROVED"},
+            {"gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR2", "assay_eligibility": "ELIGIBLE", "scope_disposition": "IN_SCOPE", "identity_state": "CONFIRMED", "library_layout": "SINGLE", "approval_state": "APPROVED"},
+        ]
+        write_tsv(current_identity / "accession_manifest.tsv", manifest_fields, current_manifest)
+        current_summary = list(csv.DictReader((current_identity / "identity_summary.tsv").open(), delimiter="\t"))[0]
+        current_summary.update(approved_set_sha256=approved_hash, approved_srr_count="2", expected_fastq_count="2")
+        write_tsv(current_identity / "identity_summary.tsv", list(current_summary), [current_summary])
+        self.new_source = self.base / "new-source" / "SRX1_SRR2.fastq.gz"; self.new_fact = gzip_file(self.new_source); self.new_fact.update(srr="SRR2")
+        self.current_expected = [dict(self.prior.expected[0])]
+        delta = dict(self.prior.expected[0]); delta.update(
+            srr_accession="SRR2", artifact_id="SRR2|SINGLE|SRX1_SRR2.fastq.gz",
+            source_url="ftp://host/SRX1_SRR2.fastq.gz", source_basename="SRX1_SRR2.fastq.gz",
+            expected_local_basename="SRX1_SRR2.fastq.gz", source_md5=self.new_fact["remote_md5"],
+            expected_bytes=str(self.new_fact["expected_bytes"]),
+            fetchngs_remote_path="ftp://host/SRX1_SRR2.fastq.gz", fetchngs_remote_basename="SRX1_SRR2.fastq.gz",
+            fetchngs_local_basename="SRX1_SRR2.fastq.gz")
+        self.current_expected.append(delta)
+        self.metadata = self.base / "metadata"; self.expected_hash = write_expected_artifacts(self.metadata, self.current_expected)
+        (self.metadata / "preflight").mkdir(parents=True)
+        (self.metadata / "metadata_validation_summary.tsv").write_text("validation_state\tdownload_authorized\tpreflight_exit_code\nPASS\tFALSE\t0\n")
+        (self.metadata / "phase_ii_branch_validation.tsv").write_text("branch_validation_state\treason_codes\nPASS\t\n")
+        self.candidate = self.base / candidate_name; self.work = self.base / work_name
+        self.formal = self.formal_root / "GSE1-additive"
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.context = deliver.Context("GSE1", current_identity, self.candidate, self.work, self.formal, self.base, self.base / "tools", self.metadata, True)
+        self.context.formal_root = self.formal_root
+        self.runner = AdditiveRunner(self.new_source)
+        self.summary = {"validation_state": "PASS", "download_authorized": "FALSE", "preflight_exit_code": "0"}
+
+    def run(self, copier=None, renamer=None, free=None):
+        kwargs = {}
+        if copier is not None: kwargs["copier"] = copier
+        if renamer is not None: kwargs["renamer"] = renamer
+        free_bytes = 100 * 1024**3 if free is None else free
+        with mock.patch.object(deliver, "validate_metadata_authorization", return_value=(self.summary, self.metadata / "preflight", ["SRR1", "SRR2"], [self.prior.fact, self.new_fact], {})), \
+             mock.patch.object(deliver, "read_expected_artifacts", return_value=(self.current_expected, self.expected_hash)), \
+             mock.patch.object(deliver, "parse_resolved_sets", return_value=(["SRR2"], {})), \
+             mock.patch.object(deliver, "expected_file_facts", return_value=[self.new_fact]), \
+             mock.patch.object(deliver.shutil, "disk_usage", return_value=types.SimpleNamespace(free=free_bytes)):
+            return deliver.DeliveryController(self.runner, **kwargs).run(self.context)
+
+    def resume(self):
+        delta_fact = {"srr": "SRR2", "basename": self.new_fact["basename"], "remote_md5": self.new_fact["remote_md5"],
+                      "expected_bytes": self.new_fact["expected_bytes"], "url": "ftp://host/SRX1_SRR2.fastq.gz",
+                      "remote_path": "ftp://host/SRX1_SRR2.fastq.gz", "remote_basename": "SRX1_SRR2.fastq.gz",
+                      "local_basename": "SRX1_SRR2.fastq.gz", "library_layout": "SINGLE", "mate": "SINGLE"}
+        with mock.patch.object(deliver, "parse_resolved_sets", return_value=(["SRR2"], {})), \
+             mock.patch.object(deliver, "expected_file_facts", return_value=[delta_fact]):
+            return deliver.DeliveryController(workflow_runner=self.runner).resume(self.formal_root, ROOT, "GSE1", self.base / "tools")
+
+    def handoff_rows(self, root=None):
+        root = root or self.formal
+        return list(csv.DictReader((root / "02_fastq/BRS001_handoff.tsv").open(), delimiter="\t"))
+
+    def assert_handoff_resolves(self, root):
+        rows = self.handoff_rows(root)
+        assert len(rows) == 2 and [row["unit_id"] for row in rows] == ["SRR1", "SRR2"]
+        for row in rows:
+            for value in (row["fastq_1"], row["fastq_2"]):
+                if value: assert (root / "02_fastq" / value).is_file(), value
+        return rows
+
+    def workflow_row(self, root=None):
+        root = root or self.formal
+        return list(csv.DictReader((root / "09_manifest/workflow_manifest.tsv").open(), delimiter="\t"))[0]
+
+    def run_summary_row(self, root):
+        return list(csv.DictReader((root / "09_manifest/run_summary.tsv").open(), delimiter="\t"))[0]
+
+
 with tempfile.TemporaryDirectory() as tmp:
-    base = pathlib.Path(tmp); prior_identity = base / "prior-identity"; identity(prior_identity)
-    current_identity = base / "current-identity"; identity(current_identity)
-    approved = b"SRR1\nSRR2\n"; approved_hash = hashlib.sha256(approved).hexdigest()
-    (current_identity / "approved_srrs.txt").write_bytes(approved)
-    (current_identity / "approved_srrs.sha256").write_text(f"{approved_hash}  approved_srrs.txt\n")
-    manifest_fields = ["gse_accession", "gsm_accession", "srx_accession", "srr_accession", "assay_eligibility", "scope_disposition", "identity_state", "library_layout", "approval_state"]
-    current_manifest = [
-        {"gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR1", "assay_eligibility": "ELIGIBLE", "scope_disposition": "IN_SCOPE", "identity_state": "CONFIRMED", "library_layout": "SINGLE", "approval_state": "APPROVED"},
-        {"gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR2", "assay_eligibility": "ELIGIBLE", "scope_disposition": "IN_SCOPE", "identity_state": "CONFIRMED", "library_layout": "SINGLE", "approval_state": "APPROVED"},
-    ]
-    write_tsv(current_identity / "accession_manifest.tsv", manifest_fields, current_manifest)
-    current_summary = list(csv.DictReader((current_identity / "identity_summary.tsv").open(), delimiter="\t"))[0]
-    current_summary.update(approved_set_sha256=approved_hash, approved_srr_count="2", expected_fastq_count="2")
-    write_tsv(current_identity / "identity_summary.tsv", list(current_summary), [current_summary])
-    prior_root = base / "formal" / "GSE1-prior"; prior_root.mkdir(parents=True)
-    prior_fastq = prior_root / "02_fastq" / "SRX1_SRR1.fastq.gz"; prior_fact = gzip_file(prior_fastq); prior_fact.update(srr="SRR1")
-    prior_expected = {"gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR1", "artifact_id": "SRR1|SINGLE|SRX1_SRR1.fastq.gz", "library_layout": "SINGLE", "artifact_role": "SINGLE", "acquisition_route": "DIRECT_FASTQ_FTP", "source_url": "ftp://host/SRX1_SRR1.fastq.gz", "source_basename": "SRX1_SRR1.fastq.gz", "expected_local_basename": "SRX1_SRR1.fastq.gz", "source_md5": prior_fact["remote_md5"], "expected_bytes": str(prior_fact["expected_bytes"]), "fetchngs_remote_path": "ftp://host/SRX1_SRR1.fastq.gz", "fetchngs_remote_basename": "SRX1_SRR1.fastq.gz", "fetchngs_local_basename": "SRX1_SRR1.fastq.gz", "source_comparison_state": "MATCH", "expectation_disposition": "EXPECTED", "reason_codes": "", "evidence_reference": "fixture", "freeze_utc": "2026-01-01T00:00:00Z"}
-    prior_manifest_dir = prior_root / "09_manifest"; prior_manifest_dir.mkdir()
-    write_expected_artifacts(prior_manifest_dir, [prior_expected])
-    prior_scope = current_scope("GSE1", prior_identity, prior_manifest_dir)
-    prior_recon = {"artifact_id": prior_expected["artifact_id"], "gse_accession": "GSE1", "gsm_accession": "GSM1", "srx_accession": "SRX1", "srr_accession": "SRR1", "artifact_role": "SINGLE", "expected_basename": prior_expected["expected_local_basename"], "observed_relative_path": "02_fastq/SRX1_SRR1.fastq.gz", "expected_bytes": prior_expected["expected_bytes"], "observed_bytes": prior_expected["expected_bytes"], "remote_md5": prior_expected["source_md5"], "local_md5": prior_fact["remote_md5"], "local_sha256": hashlib.sha256(prior_fastq.read_bytes()).hexdigest(), "gzip_integrity": "PASS", "mapping": "CONFIRMED", "file_qualification": "QUALIFIED", "srr_completeness": "COMPLETE", "observation": "PRESENT", "source_snapshot_id": "snapshot-prior", "source_artifact_ref": f"snapshot-prior#artifact_id={prior_expected['artifact_id']}"}
-    write_tsv(prior_manifest_dir / "artifact_reconciliation.tsv", RECONCILIATION_FIELDS, [prior_recon])
-    prior = {"path": str(prior_root), "classification": "ACCEPTED_FORMAL", "gse_accession": "GSE1", "snapshot_id": "snapshot-prior", "snapshot_kind": "ACCEPTED_DELIVERY", "provenance_status": "V05_NATIVE", "delivery_completeness": "COMPLETE", "relation_to_parent": "ROOT", "parent_snapshot_id": ""}
-    prior.update(prior_scope)
-    new_source = base / "new-source" / "SRX1_SRR2.fastq.gz"; new_fact = gzip_file(new_source); new_fact.update(srr="SRR2")
-    current_expected = [prior_expected, dict(prior_expected, srr_accession="SRR2", artifact_id="SRR2|SINGLE|SRX1_SRR2.fastq.gz", source_url="ftp://host/SRX1_SRR2.fastq.gz", source_basename="SRX1_SRR2.fastq.gz", expected_local_basename="SRX1_SRR2.fastq.gz", fetchngs_remote_path="ftp://host/SRX1_SRR2.fastq.gz", fetchngs_remote_basename="SRX1_SRR2.fastq.gz", fetchngs_local_basename="SRX1_SRR2.fastq.gz", source_md5=new_fact["remote_md5"], expected_bytes=str(new_fact["expected_bytes"]))]
-    metadata = base / "metadata"; expected_hash = write_expected_artifacts(metadata, current_expected); (metadata / "preflight").mkdir(parents=True); (metadata / "metadata_validation_summary.tsv").write_text("validation_state\tdownload_authorized\tpreflight_exit_code\nPASS\tFALSE\t0\n"); (metadata / "phase_ii_branch_validation.tsv").write_text("branch_validation_state\treason_codes\nPASS\t\n")
-    candidate = base / "candidate"; work = base / "work"; formal = base / "formal" / "GSE1-additive"; work.mkdir()
-
-    class AdditiveRunner:
-        def __init__(self): self.calls = []; self.captured = []
-        def probe(self, root): return observations()
-        def run_full(self, execution_input, outdir, root):
-            execution_input = pathlib.Path(execution_input); outdir = pathlib.Path(outdir); root = pathlib.Path(root)
-            self.calls.append(execution_input); self.captured.append(execution_input.read_bytes())
-            (root / "logs").mkdir(parents=True); (root / "reports").mkdir(parents=True)
-            (root / "full_download_override.config").write_text(deliver.full_override_config_text()); (root / ".nextflow.log").write_text("WorkflowStats[succeededCount=1; failedCount=0; retriesCount=0]\n")
-            write_tsv(root / "logs/download.trace.txt", ["task_id", "hash", "native_id", "name", "status", "exit", "attempt"], [{"task_id": "1", "hash": "aa/bb", "native_id": "123", "name": "TASK (SRR2)", "status": "COMPLETED", "exit": "0", "attempt": "1"}])
-            (root / "logs/download.command.json").write_text("[]\n"); (root / "reports/download.report.html").write_text("report\n")
-            target = outdir / "fastq" / new_source.name; target.parent.mkdir(parents=True); shutil.copy2(new_source, target)
-            return {"exit_code": 0, "trace_path": root / "logs/download.trace.txt", "nextflow_log": root / ".nextflow.log", "provenance": {"override_config_sha256": "x", "workflow_path_sha256": "y", "conda_launcher_shim": "shim", "conda_launcher_python": "python"}}
-
-    context = deliver.Context("GSE1", current_identity, candidate, work, formal, base, base / "tools", metadata, True); context.formal_root = base / "formal"
-    runner = AdditiveRunner(); summary = {"validation_state": "PASS", "download_authorized": "FALSE", "preflight_exit_code": "0"}
-    with mock.patch.object(deliver, "discover_prior_candidates", return_value=[prior]), mock.patch.object(deliver, "validate_metadata_authorization", return_value=(summary, metadata / "preflight", ["SRR1", "SRR2"], [prior_fact, new_fact], {})), mock.patch.object(deliver, "read_expected_artifacts", return_value=(current_expected, expected_hash)), mock.patch.object(deliver, "parse_resolved_sets", return_value=(["SRR2"], {})), mock.patch.object(deliver, "expected_file_facts", return_value=[new_fact]), mock.patch.object(deliver.shutil, "disk_usage", return_value=types.SimpleNamespace(free=100 * 1024**3)):
-        state = deliver.DeliveryController(workflow_runner=runner).run(context)
-    assert state == deliver.SUCCESS and formal.is_dir() and runner.captured == [b"SRR2\n"]
-    assert (formal / "09_manifest/additive_execution_input.csv").read_bytes() == runner.captured[0]
-    assert (formal / "09_manifest/additive_execution_input.sha256").read_text().split()[0] == hashlib.sha256(runner.captured[0]).hexdigest()
-    workflow = list(csv.DictReader((formal / "09_manifest/workflow_manifest.tsv").open(), delimiter="\t"))[0]
+    case = AdditiveCase(pathlib.Path(tmp)); prior_bytes = case.prior.fastq.read_bytes(); inherited_name = case.prior.fact["basename"]
+    state = case.run()
+    assert state == deliver.SUCCESS and case.formal.is_dir() and case.runner.captured == [b"SRR2\n"]
+    # Delta-only network acquisition: exactly SRR2 was submitted, while the
+    # complete logical input remains the full approved authority.
+    assert (case.formal / "09_manifest/additive_execution_input.csv").read_bytes() == case.runner.captured[0]
+    assert (case.formal / "09_manifest/additive_execution_input.sha256").read_text().split()[0] == hashlib.sha256(case.runner.captured[0]).hexdigest()
+    assert (case.formal / "09_manifest/execution_input.csv").read_bytes() != case.runner.captured[0]
+    workflow = case.workflow_row()
     assert workflow["physical_execution_mode"] == "ADDITIVE_DELTA" and workflow["physical_execution_input_file"] == "additive_execution_input.csv"
-    assert workflow["physical_execution_input_sha256"] == hashlib.sha256(runner.captured[0]).hexdigest()
+    assert workflow["physical_execution_input_sha256"] == hashlib.sha256(case.runner.captured[0]).hexdigest()
     assert workflow["approved_srr_count"] == "2" and workflow["expected_file_count"] == "2" and workflow["delivery_completeness"] == "COMPLETE"
-    assert (formal / "09_manifest/expected_artifacts.tsv").read_bytes() == (metadata / "expected_artifacts.tsv").read_bytes()
-    reconciliation = list(csv.DictReader((formal / "09_manifest/artifact_reconciliation.tsv").open(), delimiter="\t"))
-    assert {row["artifact_id"] for row in reconciliation} == {item["artifact_id"] for item in current_expected}
-    assert {row["artifact_origin"] for row in reconciliation} == {"INHERITED_SNAPSHOT", "CURRENT_ACQUISITION"}
-    assert prior_fastq.exists() and (formal / "09_manifest/execution_input.csv").read_bytes() != runner.captured[0]
+    assert (case.formal / "09_manifest/expected_artifacts.tsv").read_bytes() == (case.metadata / "expected_artifacts.tsv").read_bytes()
+    # The prior accepted delivery is unchanged.
+    assert case.prior.fastq.read_bytes() == prior_bytes
+    assert sorted(path.name for path in (case.prior.root / "02_fastq").glob("*.fastq.gz")) == [inherited_name]
+    # The new formal delivery physically contains both FASTQ objects; the
+    # inherited target copy matches the qualified prior source exactly.
+    assert sorted(path.name for path in (case.formal / "02_fastq").glob("*.fastq.gz")) == sorted([inherited_name, case.new_fact["basename"]])
+    assert (case.formal / "02_fastq" / inherited_name).read_bytes() == prior_bytes
+    # Reconciliation distinguishes inherited provenance from current acquisition.
+    reconciliation = {row["artifact_id"]: row for row in csv.DictReader((case.formal / "09_manifest/artifact_reconciliation.tsv").open(), delimiter="\t")}
+    inherited = reconciliation[case.prior.expected[0]["artifact_id"]]; current = reconciliation[case.current_expected[1]["artifact_id"]]
+    snapshot_id = case.prior.classification["snapshot_id"]
+    assert inherited["artifact_origin"] == "INHERITED_SNAPSHOT" and inherited["source_snapshot_id"] == snapshot_id
+    assert inherited["source_artifact_ref"] == f"{snapshot_id}#artifact_id={case.prior.expected[0]['artifact_id']}"
+    assert inherited["local_md5"] == hashlib.md5(prior_bytes).hexdigest() and inherited["local_sha256"] == hashlib.sha256(prior_bytes).hexdigest()
+    assert inherited["observed_relative_path"] == inherited_name
+    assert current["artifact_origin"] == "CURRENT_ACQUISITION" and current["source_snapshot_id"] == "" and current["source_artifact_ref"] == ""
+    # Handoff, inventory and completeness describe the same physical delivery.
+    case.assert_handoff_resolves(case.formal)
+    assert validate_artifact_inventory(case.formal)  # canonical membership of the published delivery
+    inventory = {row["relative_path"] for row in csv.DictReader((case.formal / "09_manifest/artifact_inventory.tsv").open(), delimiter="\t")}
+    assert {"02_fastq/" + inherited_name, "02_fastq/" + case.new_fact["basename"]} <= inventory
+    run_summary = case.run_summary_row(case.formal)
+    assert run_summary["final_data_ready"] == "YES" and run_summary["delivery_completeness"] == "COMPLETE" and run_summary["brs_handoff_unit_count"] == "2"
+    # The additive snapshot records the prior as parent and a payload that
+    # includes the newly acquired unit.
+    snapshot_identity = list(csv.DictReader((case.formal / "09_manifest/snapshot_identity.tsv").open(), delimiter="\t"))[0]
+    prior_identity = list(csv.DictReader((case.prior.root / "09_manifest/snapshot_identity.tsv").open(), delimiter="\t"))[0]
+    assert snapshot_identity["relation_to_parent"] == "ADDITIVE" and snapshot_identity["parent_snapshot_id"] == snapshot_id
+    assert snapshot_identity["accepted_payload_sha256"] not in {"", prior_identity["accepted_payload_sha256"]}
+    # Portability: move the whole delivery away, remove the prior snapshot, and
+    # resolve the handoff and portable README links without it.
+    moved = case.base / "moved-delivery"; shutil.move(str(case.formal), str(moved)); shutil.rmtree(case.prior.root)
+    case.assert_handoff_resolves(moved)
+    readme_text = (moved / "README.md").read_text()
+    assert "(02_fastq/BRS001_handoff.tsv)" in readme_text
+    assert "without re-downloading them" in readme_text  # Methods reports the additive acquisition truthfully
+    for link in re.findall(r"\]\((02_fastq/[^)]+)\)", readme_text):
+        assert (moved / link).is_file(), link
+
+# Inherited source copy failure, target corruption and insufficient space must
+# all fail closed and never leave a complete-looking self-contained delivery.
+def additive_copier(predicate, action):
+    def copier(source, target):
+        return action(source, target) if predicate(pathlib.Path(source)) else shutil.copy2(source, target)
+    return copier
+
+def inherited_only(case):
+    return lambda source: source.is_relative_to(case.prior.root)
+
+for label, action, expected_reason in (
+        ("copy_failure", lambda source, target: (_ for _ in ()).throw(OSError("inherited source vanished")), "INHERITED_ARTIFACT_COPY_FAILED"),
+        ("target_corruption", None, "MD5_MISMATCH"),
+):
+    with tempfile.TemporaryDirectory() as tmp:
+        case = AdditiveCase(pathlib.Path(tmp)); prior_bytes = case.prior.fastq.read_bytes()
+        if label == "target_corruption":
+            def corrupt(source, target):
+                shutil.copy2(source, target); data = bytearray(target.read_bytes()); data[4] ^= 1; target.write_bytes(data)
+                with gzip.open(target, "rb") as handle: handle.read()
+            action = corrupt
+        state = case.run(copier=additive_copier(inherited_only(case), action))
+        assert state == deliver.FAILURE and not case.formal.exists(), label
+        assert len(case.runner.calls) == 1
+        workflow = case.workflow_row(case.candidate)
+        assert workflow["top_level_result"] == "FAILURE" and expected_reason in workflow["reason_codes"], (label, workflow["reason_codes"])
+        assert not (case.candidate / "02_fastq/BRS001_handoff.tsv").exists(), label
+        summary = case.run_summary_row(case.candidate)
+        assert summary["final_data_ready"] == "NO" and summary["brs_handoff_unit_count"] == "0", label
+        assert summary["primary_reason_code"] == expected_reason or expected_reason in workflow["reason_codes"], label
+        reconciliation = {row["artifact_id"]: row for row in csv.DictReader((case.candidate / "09_manifest/artifact_reconciliation.tsv").open(), delimiter="\t")}
+        assert reconciliation[case.prior.expected[0]["artifact_id"]]["artifact_origin"] == "INHERITED_SNAPSHOT", label
+        assert case.prior.fastq.read_bytes() == prior_bytes, label
+
+with tempfile.TemporaryDirectory() as tmp:
+    case = AdditiveCase(pathlib.Path(tmp))
+    total = case.prior.fact["expected_bytes"] + case.new_fact["expected_bytes"]
+    inherited_bytes = case.prior.fact["expected_bytes"]
+    required = 3 * total + deliver.tree_file_bytes(case.metadata) + inherited_bytes
+    state = case.run(free=required - 1)
+    assert state == deliver.FAILURE and not case.runner.captured and not case.formal.exists()
+    assert "DISK_GATE_FAILED" in case.workflow_row(case.candidate)["reason_codes"]
+with tempfile.TemporaryDirectory() as tmp:
+    case = AdditiveCase(pathlib.Path(tmp))
+    total = case.prior.fact["expected_bytes"] + case.new_fact["expected_bytes"]
+    required = 3 * total + deliver.tree_file_bytes(case.metadata) + case.prior.fact["expected_bytes"]
+    assert case.run(free=required) == deliver.SUCCESS and case.runner.captured == [b"SRR2\n"]
+
+# Recovery completes an unfinished additive occurrence by requalifying and
+# copying the inherited artifact from the accepted source snapshot; it never
+# bypasses the inherited-copy or target-side verification requirements.
+def blocked_rename(source_path, target_path):
+    raise deliver.AtomicRenameError("PUBLICATION_TARGET_EXISTS", source_path, target_path, 17)
+
+with tempfile.TemporaryDirectory() as tmp:
+    case = AdditiveCase(pathlib.Path(tmp), candidate_name="formal/.GSE1.candidate.additive", work_name="formal/.GSE1.work.additive")
+    prior_bytes = case.prior.fastq.read_bytes(); inherited_name = case.prior.fact["basename"]
+    assert case.run(renamer=blocked_rename) == deliver.FAILURE and not case.formal.exists()
+    (case.candidate / "02_fastq" / inherited_name).unlink()  # occurrence interrupted before materialization
+    assert case.resume() == deliver.SUCCESS
+    assert (case.formal / "02_fastq" / inherited_name).read_bytes() == prior_bytes
+    assert (case.formal / "02_fastq" / case.new_fact["basename"]).is_file()
+    case.assert_handoff_resolves(case.formal)
+    reconciliation = {row["artifact_id"]: row for row in csv.DictReader((case.formal / "09_manifest/artifact_reconciliation.tsv").open(), delimiter="\t")}
+    inherited = reconciliation[case.prior.expected[0]["artifact_id"]]
+    assert inherited["artifact_origin"] == "INHERITED_SNAPSHOT" and inherited["source_snapshot_id"] == case.prior.classification["snapshot_id"]
+    assert case.run_summary_row(case.formal)["final_data_ready"] == "YES"
+
+with tempfile.TemporaryDirectory() as tmp:
+    case = AdditiveCase(pathlib.Path(tmp), candidate_name="formal/.GSE1.candidate.additive", work_name="formal/.GSE1.work.additive")
+    assert case.run(renamer=blocked_rename) == deliver.FAILURE and not case.formal.exists()
+    # Even when the retained copies are already present and intact, recovery
+    # requalifies the accepted source and re-binds provenance before publishing.
+    assert case.resume() == deliver.SUCCESS
+    reconciliation = {row["artifact_id"]: row for row in csv.DictReader((case.formal / "09_manifest/artifact_reconciliation.tsv").open(), delimiter="\t")}
+    inherited = reconciliation[case.prior.expected[0]["artifact_id"]]
+    assert inherited["artifact_origin"] == "INHERITED_SNAPSHOT" and inherited["source_snapshot_id"] == case.prior.classification["snapshot_id"]
+    case.assert_handoff_resolves(case.formal)
+
+with tempfile.TemporaryDirectory() as tmp:
+    case = AdditiveCase(pathlib.Path(tmp), candidate_name="formal/.GSE1.candidate.additive", work_name="formal/.GSE1.work.additive")
+    prior_bytes = case.prior.fastq.read_bytes(); inherited_name = case.prior.fact["basename"]
+    assert case.run(renamer=blocked_rename) == deliver.FAILURE and not case.formal.exists()
+    # A target copy corrupted in the retained occurrence must be re-copied from
+    # the accepted source and re-verified; recovery never trusts it in place.
+    damaged = case.candidate / "02_fastq" / inherited_name
+    corrupted = bytearray(damaged.read_bytes()); corrupted[4] ^= 1; damaged.write_bytes(corrupted)
+    assert damaged.read_bytes() != prior_bytes
+    assert case.resume() == deliver.SUCCESS
+    repaired_bytes = (case.formal / "02_fastq" / inherited_name).read_bytes()
+    assert repaired_bytes == prior_bytes
+    reconciliation = {row["artifact_id"]: row for row in csv.DictReader((case.formal / "09_manifest/artifact_reconciliation.tsv").open(), delimiter="\t")}
+    inherited = reconciliation[case.prior.expected[0]["artifact_id"]]
+    assert inherited["artifact_origin"] == "INHERITED_SNAPSHOT" and inherited["local_sha256"] == hashlib.sha256(prior_bytes).hexdigest()
+
+with tempfile.TemporaryDirectory() as tmp:
+    case = AdditiveCase(pathlib.Path(tmp), candidate_name="formal/.GSE1.candidate.additive", work_name="formal/.GSE1.work.additive")
+    assert case.run(renamer=blocked_rename) == deliver.FAILURE and not case.formal.exists()
+    (case.candidate / "02_fastq" / case.prior.fact["basename"]).unlink()
+    case.prior.fastq.unlink()  # accepted source disappears before recovery
+    assert case.resume() == deliver.FAILURE
+    assert not case.formal.exists()
+    workflow = case.workflow_row(case.candidate)
+    assert workflow["top_level_result"] == "FAILURE" and not (case.candidate / "02_fastq/BRS001_handoff.tsv").exists()
+    assert case.run_summary_row(case.candidate)["final_data_ready"] == "NO"
 
 # Metadata authorization accepts a complete controlled set beyond the former
 # 8-SRR/16-FASTQ/10-GiB policy; the exact set and direct-FTP facts remain
