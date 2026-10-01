@@ -1,6 +1,8 @@
-# SOP-GEO-002 v1.5.1 installation and runtime
+# SOP-GEO-002 v1.6.0 candidate installation and runtime
 
-Use the single product archive and its matching checksum from the
+This document describes the v1.6.0 candidate source tree. Until the separately
+authorized v1.6.0 release exists, use the single Current Formal product archive
+and its matching checksum from the
 [formal v1.5.1 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.5.1):
 
 ```text
@@ -26,10 +28,13 @@ and the inherited
 [v1.5.0 release record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/v1.5.0_release_closeout.md).
 
 The portable archive is a packaging format, not evidence of universal platform
-support. Native macOS arm64 qualification is historical v1.1/v1.2 evidence;
-fresh macOS ARM qualification is not claimed. Release-host Linux checks do
-not establish native Linux as another scientific support profile. The
-installer's platform recognition alone does not establish qualification.
+support. The v1.6.0 target support scope is WSL2 x86_64 and native macOS arm64;
+the last native macOS arm64 acceptance belongs to the v1.2.0-era product
+identity, and a fresh native arm64 qualification of the exact v1.6.0 candidate
+on real hardware is required before any v1.6.0 Formal platform claim. Release-
+host Linux checks do not establish native Linux as another scientific support
+profile. The installer's platform recognition alone does not establish
+qualification.
 
 ## Host responsibilities
 
@@ -53,7 +58,7 @@ The host Nextflow cache path may initially be absent; the resolved host runtime
 may initialize it. A file at that path is refused. GEO-002 neither precreates
 the cache nor supplies a runtime fallback. In the workflow child environment,
 route-changing inherited `NXF_*` values are removed and the product sets
-`NXF_SYNTAX_PARSER=v1` for its controlled fetchngs 1.12.0 projection.
+`NXF_SYNTAX_PARSER=v1` for its controlled fetchngs 1.13.0 projection.
 
 Routine execution can install missing declared R packages and their required
 dependencies in the selected host R library, with updates disabled. Compatible

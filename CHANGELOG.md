@@ -1,5 +1,66 @@
 # Changelog
 
+## 1.6.0 candidate — prepared under issue #21
+
+Not a release. Current Formal remains SOP-GEO-002 v1.5.1 until a separately
+authorized release; this entry records the Stage B candidate implemented from
+the accepted [Stage A](https://github.com/wzhoulab/SOP-GEO-002/issues/20)
+contract in [issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21).
+
+- **G1:** precisely linked current-library SRA/ENA `adapter` and
+  `sample_index` facts now populate the existing `adapter_context` and
+  `sample_index_context` columns alongside GEO declarations, keeping every
+  source reference. No re-demultiplexing, trimming decision or new schema.
+- **G2:** explicit current-library statements that read 1 is sense/antisense to
+  the original RNA/transcript now normalize to `FORWARD`/`REVERSE`. Bare
+  FR/RF, kit, dUTP/UDG, double-stranded cDNA, either/or, read-2-only,
+  plural-read and object-less wording stay `UNKNOWN`; opposing explicit
+  declarations stay `CONFLICT`.
+- **G3:** `PRESENT_RESOLVED` now requires every present UMI component to be
+  interpretable without guessing: inline needs read + boundary + length;
+  read-name needs the delivered read-name representation with a stated name
+  boundary and length; an index-read design alone stays unresolved. A new
+  bounded `molecular_umi_structure` column carries only fully resolved
+  components under the frozen `representation`/`read`/`position`/`length`
+  grammar; `UMI: R1 8 bp` without a boundary is `PRESENT_UNRESOLVED`.
+- **G4:** UMI conflict evaluation is component-aware: simultaneous R1/R2 (or
+  differing-position) components are composition, a same-component length
+  contradiction is `CONFLICT`, and `R1 or R2` stays `PRESENT_UNRESOLVED`.
+- **G5:** no delivered-FASTQ processing-history fields are added; the Stage A
+  bounded survey did not justify them for supported RNA-seq.
+- **R1:** a successful accepted formal close removes exactly the current
+  invocation's promoted `.GSE.work.<invocation_id>` root after records and
+  inventory complete. Failed, stopped, review, publication-failed and
+  resumable occurrences retain their work state; unsafe or mismatched roots
+  are refused rather than deleted.
+- **R2:** one in-place FASTQ byte-progress line
+  (`FASTQ: … | … MB/s | ETA … | Downloaded: n/N files`) reports real
+  materialized bytes against the frozen expected bytes, caps each expected file
+  at its expected size, never double counts retry/duplicate work paths, and
+  advances the discrete counter only at expected size. It is display-only.
+- **R3:** routine `--version` prints exactly `SOP-GEO-002 1.6.0`; internal
+  release identity remains in the manifest/lifecycle authorities.
+- **U1:** the controlled projection is now fetchngs 1.13.0 at commit
+  `955c892d80927cee633765e6e390f9cc6b7235c9`, with the accepted direct
+  `.fastq.gz` FTP route, approved/expected sets, reconciliation, completeness
+  and additive delta-only acquisition unchanged. The required local
+  modifications are re-applied (Python ≥3.13 charset parsing, explicit HTTPS
+  `fastq_ftp`, CSV escaping in `subworkflows/local/channel_sra_create_csv`,
+  disabled remote nf-core profiles, retained wget `--server-response`
+  evidence). Upstream `max_memory` no longer exists; the accepted 12 GB task
+  memory ceiling is held by the product-owned `process.resourceLimits`
+  override. Upstream 1.13 routes/input classes outside the accepted direct
+  route are not adopted.
+- **U2:** the v1.6.0 target support scope is WSL2 x86_64 and native macOS
+  arm64; the shared Darwin-arm64 code paths are preserved. Real native arm64
+  qualification of the exact candidate remains outstanding Stage C work and is
+  not claimed here.
+- The 11-column `BRS001_handoff.tsv` contract, three-axis scientific
+  admission, GSM selection, identity, expected-artifact authority,
+  reconciliation, completeness, additive-delta acquisition and
+  physically-self-contained delivery are unchanged. No migration or
+  compatibility machinery is added for hypothetical v1.5.1 datasets.
+
 ## 1.5.1 — 2026-09-26
 
 Bounded additive-delivery/handoff repair ([issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17)), published through [issue #18](https://github.com/wzhoulab/SOP-GEO-002/issues/18).

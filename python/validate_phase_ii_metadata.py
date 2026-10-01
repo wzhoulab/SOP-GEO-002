@@ -26,7 +26,7 @@ from run_topology import evaluate_delivery_branches, summarize_run_file_facts
 SCHEMA = "0.3.0-dev"
 PASS, STOPPED, FAILURE = "PASS", "STOPPED_FOR_REVIEW", "FAILURE"
 EXIT_CODES = {PASS: 0, STOPPED: 2, FAILURE: 1}
-FETCHNGS_PROCESS = "NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO"
+FETCHNGS_PROCESS = "NFCORE_FETCHNGS:FETCHNGS:SRA_IDS_TO_RUNINFO"
 
 
 def utc_now():
@@ -54,6 +54,9 @@ shifter.enabled = false
 charliecloud.enabled = false
 
 process {{
+    maxRetries = 0
+    // fetchngs 1.13 removed max_memory; keep the accepted 12 GB product ceiling.
+    resourceLimits = [ memory: '12.GB' ]
     withName: '{process_name}' {{
         errorStrategy = 'finish'
         maxRetries = 0
@@ -128,7 +131,7 @@ class NextflowMetadataRunner(FetchngsRuntimeRunner):
         canonical_fetchngs_version()
         command = [str(executables["nextflow"]), "-c", str(override), "run", *self.pipeline_arguments(root),
                    "--input", str(execution_input), "--outdir", str(outdir),
-                   "--skip_fastq_download", "--download_method", "ftp", "--max_memory", "12.GB",
+                   "--skip_fastq_download", "--download_method", "ftp",
                    "-work-dir", str(work), "-with-trace", str(logs / "preflight.trace.txt"),
                    "-with-report", str(reports / "preflight.report.html"),
                    "-with-timeline", str(reports / "preflight.timeline.html"),

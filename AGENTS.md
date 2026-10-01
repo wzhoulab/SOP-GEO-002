@@ -233,10 +233,19 @@ or platform support, or start BRS development. Preserve all accepted evidence,
 the GSE186775 delivery and GSE148465 exhausted occurrence. Use isolated
 task-owned homes and outputs for validation.
 
+The v1.6.0 candidate is prepared under
+[issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21) from the
+accepted [Stage A](https://github.com/wzhoulab/SOP-GEO-002/issues/20)
+contract on branch `work/v1.6.0-stage-b`. Current Formal remains v1.5.1; the
+v1.6.0 candidate is not released, not tagged, and not a Formal support claim.
+The v1.6.0 target support scope is WSL2 x86_64 and native macOS arm64, with
+fresh native arm64 qualification of the exact candidate still required before
+any Formal platform claim.
+
 The maintained lifecycle source is `lifecycle/lifecycle.py`, built by
 `scripts/build_release_bundle.sh` into the bundle root and installed control
 location. The installed `bin/SOP-GEO-002` is the formal user command. The R
-engine is `SOP_GEO_002_v1.5.1.R`, with scientific modules in `R/` and
+engine is `SOP_GEO_002_v1.6.0.R`, with scientific modules in `R/` and
 `python/`. Run affected repeatable checks from `tests/`; put actual candidate,
 survey, and installation evidence in `validation/stage_d/`. The current
 product `README.md` is the Quick Start; each task's generated `README.md` is

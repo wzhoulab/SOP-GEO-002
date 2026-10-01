@@ -73,7 +73,7 @@ if [ "${1-}" = "--version" ]; then
   [ "$#" -eq 1 ] || { echo "$PRODUCT: --version accepts no extra arguments" >&2; exit 2; }
   require_home
   if [ -f "$MANIFEST" ]; then
-    printf '%s %s release_identity=%s active_release=%s\n' "$PRODUCT" "$(json_value version)" "$(json_value release_identity)" "$(json_value active_release)"
+    printf '%s %s\n' "$PRODUCT" "$(json_value version)"
   else
     echo "$PRODUCT: no active installation" >&2
     exit 2

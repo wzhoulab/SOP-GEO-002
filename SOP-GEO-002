@@ -25,8 +25,8 @@ Lifecycle:
   $HOME/.local/bin/SOP-GEO-002 --maintain
   $HOME/.local/bin/SOP-GEO-002 --uninstall
 
-The extracted bundle root installs from its own directory. To upgrade a
-v1.2.0 installation to this v1.5.1 release, invoke this extracted
+The extracted bundle root installs from its own directory. A v1.2.0
+installation cannot consume this package layout; invoke this extracted
 bundle command by absolute path while in Home, with --upgrade --from. The
 old installed lifecycle cannot consume the new package layout. After that
 migration, use the managed command under $HOME/.local/bin for upgrade,

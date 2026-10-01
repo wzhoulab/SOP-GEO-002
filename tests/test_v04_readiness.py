@@ -107,12 +107,13 @@ def test_resolved_umi_and_pe_roles():
         [("GSM1", "SRX1", "SRR1", "PAIRED")],
         geo=[
             {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
-            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "molecular UMI: R1 8bp", "occurrence_index": "2"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "molecular UMI: R1 start 8bp", "occurrence_index": "2"},
         ],
         sra={"SRX1": facts(layout="PAIRED")},
     )
     assert rows[0]["analysis_read_roles"] == "R1;R2"
     assert rows[0]["molecular_umi_status"] == "PRESENT_RESOLVED"
+    assert rows[0]["molecular_umi_structure"] == "representation=INLINE;read=R1;position=start;length=8"
     readiness = build_sample_readiness(["GSM1"], rows, completeness("GSM1"), [
         {"gsm_accession": "GSM1", "artifact_role": "R1"},
         {"gsm_accession": "GSM1", "artifact_role": "R2"},
@@ -327,16 +328,18 @@ def test_strand_use_and_orientation_merge_by_meaning():
 
 def test_umi_declarations_merge_by_meaning():
     # Different absence wordings agree instead of becoming a false conflict.
-    assert _umi_status([("no UMI", "a"), ("not used", "b")]) == ("ABSENT", "no UMI;not used")
+    assert _umi_status([("no UMI", "a"), ("not used", "b")]) == ("ABSENT", "no UMI;not used", "")
     # A real presence/absence opposition remains a conflict.
-    status, _ = _umi_status([("no UMI", "a"), ("R1 8bp UMI", "b")])
+    status, _, structure = _umi_status([("no UMI", "a"), ("R1 8bp UMI", "b")])
     assert status == "CONFLICT"
+    assert structure == ""
     # Unknown is not a contrary assertion: an explicit absence still stands.
     assert _umi_status([("unknown", "a"), ("no UMI", "b")])[0] == "ABSENT"
     assert _umi_status([("UMI: unknown", "a"), ("no UMI", "b")])[0] == "ABSENT"
     # Unknown alone stays unreported; unknown with presence stays present.
     assert _umi_status([("UMI: unknown", "a")])[0] == "NOT_REPORTED"
-    assert _umi_status([("UMI: unknown", "a"), ("R1 8bp UMI", "b")])[0] == "PRESENT_RESOLVED"
+    # A length without a boundary stays unresolved under the v1.6.0 contract.
+    assert _umi_status([("UMI: unknown", "a"), ("R1 8bp UMI", "b")])[0] == "PRESENT_UNRESOLVED"
 
     # Producer-builder extraction path: an explicit GEO absence plus a distinct
     # unknown GEO declaration must still yield ABSENT.
@@ -419,7 +422,8 @@ test_expected_roles_must_match_declared_structure()
 test_gse_projection_uses_unique_gse_entity_row_for_all_selected_gsms()
 def test_umi_structure_conflicts_and_unknown_presence():
     # Presence + length but no read identification is not a resolved structure.
-    assert _umi_status([("R1 8bp UMI", "a")])[0] == "PRESENT_RESOLVED"
+    assert _umi_status([("R1 start 8bp UMI", "a")])[0] == "PRESENT_RESOLVED"
+    assert _umi_status([("UMI: R1 8 bp", "a")])[0] == "PRESENT_UNRESOLVED"
     assert _umi_status([("8bp UMI", "a")])[0] == "PRESENT_UNRESOLVED"
     assert _umi_status([("UMIs are 8 nt long; their read and position are unknown.", "a")])[0] == "PRESENT_UNRESOLVED"
     # An unrelated sequencing read length does not resolve an unknown UMI length.
@@ -430,10 +434,10 @@ def test_umi_structure_conflicts_and_unknown_presence():
     # An explicit unknown declaration must not manufacture presence.
     assert _umi_status([("UMI: unknown", "a")])[0] == "NOT_REPORTED"
     assert _umi_status([("unknown", "a")])[0] == "NOT_REPORTED"
-    # Presence-unknown and compatible partial detail do not conflict with a
-    # resolved declaration across fields.
-    assert _umi_status([("UMI: unknown", "a"), ("R1 8bp UMI", "b")])[0] == "PRESENT_RESOLVED"
-    assert _umi_status([("R1 8bp UMI", "a"), ("8bp UMI", "b")])[0] == "PRESENT_RESOLVED"
+    # Presence-unknown and compatible partial detail do not conflict, but the
+    # v1.6.0 contract still requires a boundary before the structure resolves.
+    assert _umi_status([("UMI: unknown", "a"), ("R1 start 8bp UMI", "b")])[0] == "PRESENT_RESOLVED"
+    assert _umi_status([("R1 8bp UMI", "a"), ("8bp UMI", "b")])[0] == "PRESENT_UNRESOLVED"
 
     via_protocol = build(
         [("GSM1", "SRX1", "SRR1", "SINGLE")],
@@ -501,4 +505,131 @@ def test_scoped_source_refs_resolve_to_the_real_record():
 
 test_umi_structure_conflicts_and_unknown_presence()
 test_scoped_source_refs_resolve_to_the_real_record()
+
+
+def test_v160_umi_component_contract():
+    """G3/G4: bounded component grammar and composition-aware conflicts."""
+    # A single inline component requires read + boundary + length.
+    assert _umi_status([("R1 start 8bp UMI", "a")]) == (
+        "PRESENT_RESOLVED", "R1 start 8bp UMI",
+        "representation=INLINE;read=R1;position=start;length=8")
+    assert _umi_status([("UMI: R1 8 bp", "a")]) == ("PRESENT_UNRESOLVED", "UMI: R1 8 bp", "")
+    # Simultaneous components are composition, not conflict.
+    dual = _umi_status([("R1 start 8bp UMI", "a"), ("R2 start 8bp UMI", "b")])
+    assert dual[0] == "PRESENT_RESOLVED"
+    assert dual[2] == ("representation=INLINE;read=R1;position=start;length=8|"
+                       "representation=INLINE;read=R2;position=start;length=8")
+    assert _umi_status([("R1 start 8bp UMI", "a"), ("R2 start 10bp UMI", "b")])[0] == "PRESENT_RESOLVED"
+    assert _umi_status([("R1 start 8bp UMI", "a"), ("R1 start 12bp UMI", "b")])[0] == "CONFLICT"
+    # Either/or alternatives never become two components or a conflict.
+    assert _umi_status([("UMI in R1 or R2", "a")]) == ("PRESENT_UNRESOLVED", "UMI in R1 or R2", "")
+    # Read-name representation requires a stated name location and length.
+    assert _umi_status([("The UMI is the first 8 bases of the FASTQ read name.", "a")]) == (
+        "PRESENT_RESOLVED", "The UMI is the first 8 bases of the FASTQ read name.",
+        "representation=READ_NAME;position=start;length=8")
+    assert _umi_status([("UMIs are contained in the FASTQ read name.", "a")])[0] == "PRESENT_UNRESOLVED"
+    # An index-read design alone does not resolve the delivered representation.
+    assert _umi_status([("UMI is located in the i7 index read.", "a")])[0] == "PRESENT_UNRESOLVED"
+    assert _umi_status([("The i7 index UMI was moved into the read name as the first 8 bases.", "a")]) == (
+        "PRESENT_RESOLVED", "The i7 index UMI was moved into the read name as the first 8 bases.",
+        "representation=READ_NAME;position=start;length=8")
+    # An explicit 5' boundary is usable; it must never be read as the read end.
+    assert _umi_status([("A 4 bp UMI is located at the 5' end of read 1.", "a")])[2] == (
+        "representation=INLINE;read=R1;position=start;length=4")
+    # A shared structure naming both reads yields two components.
+    assert _umi_status([("UMIs consist of the first 8 bp of R1 and the first 8 bp of R2.", "a")])[2] == (
+        "representation=INLINE;read=R1;position=start;length=8|"
+        "representation=INLINE;read=R2;position=start;length=8")
+    # The structure field is written only for resolved declarations.
+    unresolved = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "UMI: R1 8 bp", "occurrence_index": "2"},
+        ],
+    )[0]
+    assert unresolved["molecular_umi_status"] == "PRESENT_UNRESOLVED"
+    assert unresolved["molecular_umi_structure"] == ""
+    # Sample indexes cannot be promoted to UMI components without UMI wording.
+    index_only = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "sample index: AACGTGAT", "occurrence_index": "2"},
+        ],
+    )[0]
+    assert index_only["molecular_umi_status"] == "NOT_REPORTED"
+    assert index_only["molecular_umi_structure"] == ""
+    assert index_only["sample_index_context"] == "AACGTGAT"
+
+
+def test_v160_strand_direction_phrase_classes():
+    """G2: only explicit read-to-transcript declarations assign orientation."""
+    def stranded(text):
+        return build(
+            [("GSM1", "SRX1", "SRR1", "SINGLE")],
+            geo=[
+                {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+                {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1", "value": text, "occurrence_index": "2"},
+            ],
+        )[0]["strandedness"]
+
+    assert stranded("Read 1 is antisense to the original RNA.") == "REVERSE"
+    assert stranded("Read 1 is sense to the transcript.") == "FORWARD"
+    assert stranded("The first read is derived from the antisense strand of the original RNA.") == "REVERSE"
+    assert stranded("R1 corresponds to the antisense strand of the transcript.") == "REVERSE"
+    # Frozen conservative counterexamples remain orientation-unknown.
+    assert stranded("FR") == "UNKNOWN"
+    assert stranded("RF") == "UNKNOWN"
+    assert stranded("Read 2 is sense to the transcript.") == "UNKNOWN"
+    assert stranded("Reads are antisense to the original RNA.") == "UNKNOWN"
+    assert stranded("Read 1 is antisense.") == "UNKNOWN"
+    assert stranded("Read 1 is derived from the antisense strand.") == "UNKNOWN"
+    assert stranded("The library is reverse-stranded.") == "UNKNOWN"
+    assert stranded("Read 1 is sense to the transcript. Read 1 is antisense to the original RNA.") == "CONFLICT"
+    # An explicit direction stays compatible with a strand-use declaration.
+    combined = build(
+        [("GSM1", "SRX1", "SRR1", "SINGLE")],
+        geo=[
+            {"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+            {"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1",
+             "value": "Strand-specific libraries were prepared. Read 1 is antisense to the original RNA.",
+             "occurrence_index": "2"},
+        ],
+    )[0]
+    assert combined["strandedness"] == "REVERSE"
+
+
+def test_v160_sra_ena_adapter_and_sample_index_propagation():
+    """G1: precisely linked SRA/ENA facts reach the existing contexts."""
+    rows = build_library_metadata(
+        "GSE1",
+        [{"gsm_accession": "GSM1", "organism": "Homo sapiens", "tax_id": "9606"}],
+        [{"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+         {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "adapter: context only", "occurrence_index": "2"}],
+        {"SRX1": facts(adapter="AGATCGGAAGAGC", sample_index="i7: AACGTGAT")},
+        {}, [],
+        manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+    )
+    assert rows[0]["adapter_context"] == "AGATCGGAAGAGC;context only"
+    assert rows[0]["sample_index_context"] == "i7: AACGTGAT"
+    assert "NCBI_SRA:EXPERIMENT_PACKAGE:1" in rows[0]["evidence_refs"]
+    # Identical GEO and SRA wording keeps every real origin.
+    mixed = build_library_metadata(
+        "GSE1",
+        [{"gsm_accession": "GSM1", "organism": "Homo sapiens", "tax_id": "9606"}],
+        [{"gsm_accession": "GSM1", "field_name": "!Sample_organism_ch1", "value": "Homo sapiens", "occurrence_index": "1"},
+         {"gsm_accession": "GSM1", "field_name": "!Sample_characteristics_ch1", "value": "adapter: AGATCGGAAGAGC", "occurrence_index": "2"}],
+        {"SRX1": facts(adapter="AGATCGGAAGAGC")},
+        {}, [],
+        manifest([("GSM1", "SRX1", "SRR1", "SINGLE")]),
+    )[0]
+    assert mixed["adapter_context"] == "AGATCGGAAGAGC"
+    assert "metadata_evidence.tsv:GSM1:!Sample_characteristics_ch1:2" in mixed["evidence_refs"]
+    assert "NCBI_SRA:EXPERIMENT_PACKAGE:1" in mixed["evidence_refs"]
+
+
+test_v160_umi_component_contract()
+test_v160_strand_direction_phrase_classes()
+test_v160_sra_ena_adapter_and_sample_index_propagation()
 print("PASS: v0.4 producer metadata and readiness contract")

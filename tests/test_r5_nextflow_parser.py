@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-r5-parser-") as temporary:
         encoding="utf-8",
     )
     fake_nextflow.chmod(fake_nextflow.stat().st_mode | stat.S_IXUSR)
-    vendor = root / "vendor" / "fetchngs-1.12.0"
+    vendor = root / "vendor" / "fetchngs-1.13.0"
     vendor.mkdir(parents=True)
 
     for external in ("v2", "v1", "invalid"):

@@ -17,9 +17,9 @@ import validate_phase_ii_metadata as metadata
 from delivery_core import GateError
 
 
-assert metadata.canonical_fetchngs_version() == "1.12.0"
+assert metadata.canonical_fetchngs_version() == "1.13.0"
 runner = metadata.NextflowMetadataRunner(ROOT)
-assert runner.pipeline_arguments(ROOT) == [str(ROOT / "vendor/fetchngs-1.12.0")]
+assert runner.pipeline_arguments(ROOT) == [str(ROOT / "vendor/fetchngs-1.13.0")]
 
 override = metadata.override_config_text(ROOT)
 assert "params.download_method = 'ftp'" in override
@@ -37,11 +37,11 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-metadata-trace-") as tempor
     with trace.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fields, delimiter="\t", lineterminator="\n")
         writer.writeheader()
-        writer.writerow({"task_id": "1", "hash": "work/1", "native_id": "123", "name": "NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR1)", "status": "COMPLETED", "exit": "0", "attempt": "1"})
+        writer.writerow({"task_id": "1", "hash": "work/1", "native_id": "123", "name": "NFCORE_FETCHNGS:FETCHNGS:SRA_IDS_TO_RUNINFO (SRR1)", "status": "COMPLETED", "exit": "0", "attempt": "1"})
     assert metadata.validate_no_task_retries(trace, ["SRR1"])
     with trace.open("a", newline="") as handle:
         writer = csv.DictWriter(handle, fields, delimiter="\t", lineterminator="\n")
-        writer.writerow({"task_id": "2", "hash": "work/2", "native_id": "124", "name": "NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO (SRR1)", "status": "COMPLETED", "exit": "0", "attempt": "2"})
+        writer.writerow({"task_id": "2", "hash": "work/2", "native_id": "124", "name": "NFCORE_FETCHNGS:FETCHNGS:SRA_IDS_TO_RUNINFO (SRR1)", "status": "COMPLETED", "exit": "0", "attempt": "2"})
     try:
         metadata.validate_no_task_retries(trace, ["SRR1"])
     except deliver.TechnicalFailure as error:
@@ -49,11 +49,11 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-metadata-trace-") as tempor
     else:
         raise AssertionError("metadata retry was accepted")
 
-workflow = (ROOT / "vendor/fetchngs-1.12.0/workflows/sra/main.nf").read_text()
+workflow = (ROOT / "vendor/fetchngs-1.13.0/workflows/fetchngs.nf").read_text()
 assert "download_method == 'ftp'" in workflow
-assert "params.download_method == 'sratools'" in workflow
-assert "params.download_method == 'aspera'" in workflow
-assert "nf-core/configs" not in (ROOT / "vendor/fetchngs-1.12.0/nextflow.config").read_text()
+assert "download_method == 'sratools'" in workflow
+assert "download_method == 'aspera'" in workflow
+assert "nf-core/configs" not in (ROOT / "vendor/fetchngs-1.13.0/nextflow.config").read_text()
 
 # A genuine paired-layout/one-file ENA declaration stops as unsupported
 # pretransfer evidence; a changed raw-response hash remains an integrity

@@ -17,7 +17,7 @@ import runtime_preflight as preflight
 class EnaTransportTests(unittest.TestCase):
     def test_transport_preserves_source_facts_and_mates(self):
         spec = importlib.util.spec_from_file_location(
-            "runinfo_to_ftp", ROOT / "vendor/fetchngs-1.12.0/bin/sra_runinfo_to_ftp.py")
+            "runinfo_to_ftp", ROOT / "vendor/fetchngs-1.13.0/bin/sra_runinfo_to_ftp.py")
         module = importlib.util.module_from_spec(spec)
         # Importing the controlled vendor projection must not add bytecode files
         # that invalidate its independently checked inventory.

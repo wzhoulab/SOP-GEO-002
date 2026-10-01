@@ -29,7 +29,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 
 
 def _bootstrap_runtime_preflight():
@@ -93,8 +93,8 @@ LEGACY_INSTALL_SCHEMA = "sop-geo-002-install-manifest-v1"
 ARCHIVE_PATTERN = re.compile(r"^SOP-GEO-002-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)\.tar\.gz$")
 SAFE_RELATIVE = re.compile(r"^[^\0]+$")
 SUPPORTED_PLATFORMS = {"linux-x86_64", "darwin-arm64"}
-FETCHNGS_VERSION = "1.12.0"
-FETCHNGS_COMMIT = "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5"
+FETCHNGS_VERSION = "1.13.0"
+FETCHNGS_COMMIT = "955c892d80927cee633765e6e390f9cc6b7235c9"
 FETCHNGS_SOURCE_URL = "https://github.com/nf-core/fetchngs.git"
 RELEASE_DOCUMENTS = (
     "docs/scientific_contract.md",
@@ -532,7 +532,9 @@ def _post_activation_probe(home: pathlib.Path, manifest: dict) -> None:
     environment = os.environ.copy()
     environment["HOME"] = str(home)
     result = subprocess.run([str(wrapper), "--version"], env=environment, cwd=str(home), text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-    expected = f"{PRODUCT} {manifest['version']} release_identity={manifest['release_identity']} active_release={manifest['active_release']}"
+    # Routine --version reports only the product/version presentation; internal
+    # release identity stays in the manifest validation above.
+    expected = f"{PRODUCT} {manifest['version']}"
     if result.returncode != 0 or result.stdout.strip() != expected:
         raise LifecycleError("POST_ACTIVATION_VALIDATION_FAILED", "--version")
     help_result = subprocess.run([str(wrapper), "--help"], env=environment, cwd=str(home), text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)

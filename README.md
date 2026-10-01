@@ -1,4 +1,4 @@
-# SOP-GEO-002 v1.5.1
+# SOP-GEO-002 v1.6.0 candidate
 
 SOP-GEO-002 accepts one public GEO Series accession (`GSE<number>`), identifies
 member libraries that meet its **bulk RNA-seq, conventional broad-transcriptome,
@@ -8,15 +8,14 @@ library metadata, a result README, and a BRS-001 producer handoff for complete
 physical sequencing units. It does not perform sequencing, QC, alignment,
 quantification, or downstream BRS intake.
 
-The formal v1.5.1 bundle and checksum are available from the
+This source tree is the **v1.6.0 candidate** prepared under
+[issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21). Current Formal
+remains SOP-GEO-002 v1.5.1 until a separately authorized release; the
+downloadable formal bundle and checksum are still those of the
 [v1.5.1 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.5.1).
-v1.5.1 is a bounded additive-delivery/handoff repair of the accepted v1.5.0
-product ([issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17),
-released through [issue #18](https://github.com/wzhoulab/SOP-GEO-002/issues/18)).
 The [scientific contract](docs/scientific_contract.md) defines the exact scope;
-[CHANGELOG](CHANGELOG.md) explains the patch and the changes from v1.2.0.
-Updating software does not alter existing results or automatically rerun
-earlier studies.
+[CHANGELOG](CHANGELOG.md) explains the v1.6.0 changes. Updating software does
+not alter existing results or automatically rerun earlier studies.
 
 ## Scope and host requirements
 
@@ -28,7 +27,7 @@ Acquisition supports direct archive `.fastq.gz` files through the controlled
 fetchngs FTP route (including its normalized HTTPS file URLs); supplementary
 GEO files, Aspera and SRA-to-FASTQ conversion are not acquisition routes.
 
-The bundle owns the product code and controlled fetchngs 1.12.0 projection.
+The bundle owns the product code and controlled fetchngs 1.13.0 projection.
 The host provides Python >=3.11, R/Rscript and declared R packages, Java,
 Nextflow, GNU wget, MD5 and the required millisecond `date` capability. See the
 [runtime checklist](config/product_dependencies.tsv) and
@@ -39,18 +38,21 @@ packages may be installed in the selected host library; compatible installed
 packages are reused. The product does not install shared runtimes.
 
 **Platform evidence:** the accepted installed-entry scientific, transfer and
-lifecycle validation remains the v1.5.0 WSL x86_64 record; v1.5.1 adds the
-bounded additive-delivery repair and qualifies the exact release artifact
-without re-running that scientific campaign. macOS arm64 qualification belongs
-to older release identities; this release does not claim a fresh macOS
-qualification. Native Linux is not established as a separate supported profile
-by the release build host. See the
+lifecycle validation remains the v1.5.0 WSL x86_64 record, inherited by
+v1.5.1. The v1.6.0 target support scope is WSL2 x86_64 and native macOS arm64;
+a fresh native macOS arm64 qualification of the exact v1.6.0 candidate is
+required before any v1.6.0 Formal platform claim and is not established by
+this source tree or by WSL execution. Native Linux is not established as a
+separate supported profile by the release build host. See the
 [v1.5.1 release validation record](validation/v1.5.1_release_closeout.md) and
 the inherited
 [v1.5.0 record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/v1.5.0_release_closeout.md)
 for exact evidence and limits.
 
 ## Quick Start
+
+Until the separately authorized v1.6.0 release exists, these acquisition steps
+install Current Formal v1.5.1, not the v1.6.0 candidate in this tree.
 
 Download `SOP-GEO-002-v1.5.1.tar.gz` and its matching `.sha256` sidecar from
 the same official release. Use these product assets, not GitHub's automatically

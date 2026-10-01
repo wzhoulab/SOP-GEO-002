@@ -4,7 +4,7 @@
 
 root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
 Sys.setenv(SOP_GEO_002_ROOT = root)
-suppressWarnings(suppressMessages(source(file.path(root, "SOP_GEO_002_v1.5.1.R"), local = FALSE)))
+suppressWarnings(suppressMessages(source(file.path(root, "SOP_GEO_002_v1.6.0.R"), local = FALSE)))
 
 write_table <- function(path, fields, values) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)

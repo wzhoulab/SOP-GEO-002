@@ -1,6 +1,6 @@
 # Download and delivery boundary
 
-This document describes the v1.5.1 delivery implementation. Accepted identity,
+This document describes the v1.6.0 candidate delivery implementation. Accepted identity,
 expected-set, integrity, completeness, recovery and no-clobber boundaries
 remain authoritative. Earlier releases retain their own evidence.
 
@@ -21,7 +21,7 @@ change and its exact file identity are recorded in
 
 GEO/GEOquery establishes the complete GSM roster and sample semantics. SRA
 establishes SRX–SRR identity. ENA supplies direct `fastq_ftp`, MD5, byte, mate,
-and layout facts. fetchngs 1.12.0 is only the execution projection and never
+and layout facts. fetchngs 1.13.0 is only the execution projection and never
 defines the approved identity set.
 
 Before execution, GEO-002 requires every approved SRR to have a qualified
@@ -103,7 +103,7 @@ also requires a host `date` command whose `date +%s%3N` output is a 13-digit
 millisecond value. An explicitly selected cache path may be absent; the host
 launcher initializes it. An existing non-directory is rejected. In the final
 workflow child environment, inherited `NXF_*` variables are removed and
-GEO-002 sets `NXF_SYNTAX_PARSER=v1` for fetchngs 1.12.0. The product-owned
+GEO-002 sets `NXF_SYNTAX_PARSER=v1` for fetchngs 1.13.0. The product-owned
 value is recorded and cannot be overridden by the host environment.
 Nextflow work, logs, and reports are occurrence-local execution evidence; they
 are not bundle contents or formal result paths. The product does not create
