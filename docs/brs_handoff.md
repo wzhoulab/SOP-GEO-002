@@ -55,6 +55,38 @@ observations remain in their existing records:
   and withheld scope, including units that are not runnable.
 - `09_manifest/sample_readiness.tsv` — per-GSM producer readiness and reasons.
 
+## Producer UMI structure
+
+`01_metadata/library_metadata.tsv::molecular_umi_structure` is producer metadata,
+not a BRS parameter choice. It is populated only when
+`molecular_umi_status=PRESENT_RESOLVED`. An empty structure **does not mean UMI
+absence**: interpret it together with `molecular_umi_status` and the deposited
+declaration in `molecular_umi_context`.
+
+| Status | Structure | Meaning |
+| --- | --- | --- |
+| `ABSENT` | empty | Explicit absence. |
+| `NOT_REPORTED` | empty | No positive declaration. |
+| `PRESENT_UNRESOLVED` | empty | UMI present, but structure evidence is insufficient. |
+| `PRESENT_RESOLVED` | non-empty | Bounded normalized structure. |
+
+Components are separated by `|`, attributes by `;`. The fixed keys are
+`representation=INLINE|READ_NAME`, `read=R1|R2` when applicable,
+`position=start|end`, and `length` (a positive integer). For example:
+
+```text
+representation=INLINE;read=R1;position=start;length=8|representation=INLINE;read=R2;position=end;length=8
+representation=READ_NAME;position=start;length=8
+```
+
+Inline components require an explicit read, UMI boundary and length bound to
+the same component. Read-name components require explicit applicability to
+submitted/deposited/delivered FASTQs, name boundary and length; analysis-only,
+negated and unselected alternatives do not resolve the delivered representation.
+BRS still verifies the actual FASTQs and owns final extraction, deduplication
+and counting parameter selection. `BRS001_handoff.tsv` remains the existing
+11-column physical-unit handoff; no UMI column is added to it.
+
 ## Examples
 
 Routine SE delivery (`GSE` short-read single-end run):

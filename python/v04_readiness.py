@@ -281,10 +281,10 @@ _UMI_UNKNOWN_PRESENCE = re.compile(
     r"\bumis?\b\s*[:=]?\s*(?:unknown|unspecified|undetermined|not (?:reported|specified|available)|unreported)\b", re.I)
 _UMI_UNKNOWN_STRUCTURE = re.compile(
     r"\bunknown\s+(?:length|size|position|sequence|structure|sequence context|barcode)\b", re.I)
-_UMI_LENGTH = re.compile(r"\b(\d+)\s*(?:bp|base|bases|nt|nucleotides|cycles)\b", re.I)
+_UMI_LENGTH = re.compile(r"(?<![\w.+-])(\d+)\s*(?:bp|base|bases|nt|nucleotides|cycles)\b", re.I)
+_UMI_NAME_LENGTH = re.compile(r"(?<![\w.+-])(\d+)\s*(?:bp|base|bases|nt|nucleotides|cycles|characters)\b", re.I)
 _UMI_READ = re.compile(r"\b(?:r|read\s*)([12])\b", re.I)
 _UMI_FIRST_READ = re.compile(r"\bfirst\s+read\b", re.I)
-_UMI_POSITION = re.compile(r"\b(first|last|start|end)\b", re.I)
 _UMI_FIVE_PRIME_END = re.compile(r"\b5\s*['\u2019]?\s*[- ]?\s*(?:end|terminus|terminal)\b", re.I)
 _UMI_THREE_PRIME_END = re.compile(r"\b3\s*['\u2019]?\s*[- ]?\s*(?:end|terminus|terminal)\b", re.I)
 _UMI_ALTERNATIVE = re.compile(r"\b(?:either|or)\b", re.I)
@@ -295,6 +295,12 @@ _UMI_INDEX_READ = re.compile(r"\b(?:i[0-9]+|index)\s*reads?\b", re.I)
 _UMI_TRANSFER = re.compile(
     r"\b(?:moved|transferred|added|appended|copied|inserted|placed|written|incorporated)\b"
     r".{0,60}?\b(?:read\s*name|header|r[12]\b|read\s*[12]\b|fastq)\b", re.I)
+_UMI_DELIVERED_FASTQ = re.compile(
+    r"\b(?:submitted|deposited|delivered|uploaded|archived)\s+(?:[\w-]+\s+){0,2}fastq\b"
+    r"|\bfastq\s+files?\s+(?:submitted|deposited|delivered|uploaded|archived)\b", re.I)
+_UMI_NON_ASSERTION = re.compile(
+    r"\b(?:not|never|no|without|if|unless|may|might|could|would|either|or)\b"
+    r"|\bduring\s+(?:our\s+)?analysis\b|\bfor\s+(?:our\s+)?analysis\b", re.I)
 
 
 def _umi_clause(text):
@@ -310,31 +316,55 @@ def _umi_clause(text):
 def _umi_read_tokens(clause):
     """The explicit analysis reads a clause binds its UMI structure to."""
     reads = {f"R{match.group(1)}" for match in _UMI_READ.finditer(clause)}
-    if not reads and _UMI_FIRST_READ.search(clause):
+    if _UMI_FIRST_READ.search(clause):
         reads.add("R1")
     return sorted(reads)
 
 
 def _umi_position(clause):
     """Resolve an explicit inline boundary; 5'/3' ends never infer from ``end``."""
+    positions = set()
     if _UMI_FIVE_PRIME_END.search(clause):
-        return "start"
+        positions.add("start")
     if _UMI_THREE_PRIME_END.search(clause):
-        return "end"
+        positions.add("end")
     text = re.sub(r"\b[35]\s*['\u2019]?\s*[- ]?\s*(?:end|terminus|terminal)\b", " ", clause, flags=re.I)
-    match = _UMI_POSITION.search(text)
-    if not match:
-        return ""
-    return {"first": "start", "start": "start", "last": "end", "end": "end"}[match.group(1).lower()]
+    # "first read" names R1, not the UMI boundary. First/last must modify
+    # the bounded length expression, not some other operation in the sentence.
+    positions.update(match.group(1).lower() for match in re.finditer(r"\b(start|end)\b", text, re.I))
+    for match in re.finditer(r"\b(first|last)\s+(\d+\s*(?:bp|bases?|nt|nucleotides|cycles))\b", text, re.I):
+        positions.add("start" if match.group(1).lower() == "first" else "end")
+    return next(iter(positions)) if len(positions) == 1 else ""
 
 
 def _umi_name_position(clause):
     """Resolve the stated read-name location, if any."""
-    if _UMI_NAME_START.search(clause):
-        return "start"
+    positions = set()
+    if _UMI_NAME_START.search(_UMI_FIRST_READ.sub("read 1", clause)):
+        positions.add("start")
     if _UMI_NAME_END.search(clause):
-        return "end"
-    return ""
+        positions.add("end")
+    return next(iter(positions)) if len(positions) == 1 else ""
+
+
+def _umi_inline_spans(clause):
+    """Separate only explicit component relations, never clause-wide products."""
+    reads = _umi_read_tokens(clause)
+    lengths = list(_UMI_LENGTH.finditer(clause))
+    if len(reads) <= 1 and len(lengths) <= 1:
+        return [clause]
+    spans = re.split(r"\band\b|,", clause, flags=re.I)
+    if len(spans) > 1 and all(len(_umi_read_tokens(span)) == 1 and len(list(_UMI_LENGTH.finditer(span))) == 1
+                              for span in spans):
+        return spans
+    # The accepted shared-component form must explicitly put both reads in
+    # the same relation. Merely seeing two reads elsewhere is insufficient.
+    shared_reads = r"(?:r1|read\s*1)\s+and\s+(?:r2|read\s*2)"
+    shared = re.search(rf"\b{shared_reads}\b\s+(?:start|end)\s+\d+\s*(?:bp|bases?|nt)\b"
+                       rf"|\b(?:first|last)\s+\d+\s*(?:bp|bases?|nt)\s+of\s+{shared_reads}\b", clause, re.I)
+    if shared and len(lengths) == 1 and not _umi_read_tokens(clause[:shared.start()] + clause[shared.end():]):
+        return [shared.group(0)]
+    return []
 
 
 def _umi_components(clauses):
@@ -355,31 +385,42 @@ def _umi_components(clauses):
         if _UMI_ALTERNATIVE.search(clause) or _UMI_UNKNOWN_STRUCTURE.search(clause):
             unresolved = True
             continue
-        lengths = [match.group(1) for match in _UMI_LENGTH.finditer(clause)]
         if _UMI_READ_NAME.search(clause):
+            # A name relocation in an author's analysis is not evidence about
+            # the submitted FASTQs (G3), and negation cannot assert a component.
+            if not _UMI_DELIVERED_FASTQ.search(clause) or _UMI_NON_ASSERTION.search(clause):
+                unresolved = True
+                continue
+            lengths = {str(int(match.group(1))) for match in _UMI_NAME_LENGTH.finditer(clause)}
             position = _umi_name_position(clause)
-            if not lengths or not position:
+            if len(lengths) != 1 or "0" in lengths or not position:
                 unresolved = True
                 continue
             name_lengths.setdefault(position, set()).update(lengths)
             for read in _umi_read_tokens(clause):
                 name_reads.setdefault(position, set()).add(read)
             continue
-        read_tokens = _umi_read_tokens(clause)
         if _UMI_INDEX_READ.search(clause) and not _UMI_TRANSFER.search(clause):
             # An index-read design alone does not state the delivered
             # representation; it cannot resolve the delivered FASTQ UMI.
             unresolved = True
             continue
-        if not read_tokens or not lengths:
+        spans = _umi_inline_spans(clause)
+        if not spans:
             unresolved = True
             continue
-        position = _umi_position(clause)
-        for read in read_tokens:
-            state = inline.setdefault(read, {"positions": {}, "lengths": set()})
-            state["lengths"].update(lengths)
-            if position:
-                state["positions"].setdefault(position, set()).update(lengths)
+        for span in spans:
+            read_tokens = _umi_read_tokens(span)
+            lengths = {str(int(match.group(1))) for match in _UMI_LENGTH.finditer(span)}
+            if not read_tokens or len(lengths) != 1 or "0" in lengths:
+                unresolved = True
+                continue
+            position = _umi_position(span)
+            for read in read_tokens:
+                state = inline.setdefault(read, {"positions": {}, "lengths": set()})
+                state["lengths"].update(lengths)
+                if position:
+                    state["positions"].setdefault(position, set()).update(lengths)
     components = []
     for position, lengths in sorted(name_lengths.items()):
         if len(lengths) > 1:
@@ -498,12 +539,11 @@ _STRAND_RNA_OBJECT = r"(?:original\s+rna|input\s+rna|messenger\s+rna|transcript(
 _STRAND_RELATION = (r"(?:is|are|was|were|corresponds?\s+to|is\s+derived\s+from|are\s+derived\s+from|"
                     r"derives?\s+from|is\s+from|are\s+from|represents?|matches?|comes?\s+from|"
                     r"sequenced\s+from|generated\s+from)")
-_STRAND_REVERSE_PHRASE = re.compile(
-    rf"\b{_STRAND_READ1}\b.{{0,60}}?\b{_STRAND_RELATION}\b.{{0,40}}?\banti-?sense\b"
-    rf".{{0,40}}?\b{_STRAND_RNA_OBJECT}\b", re.I)
-_STRAND_FORWARD_PHRASE = re.compile(
-    rf"\b{_STRAND_READ1}\b.{{0,60}}?\b{_STRAND_RELATION}\b.{{0,40}}?(?<!anti[-\s])\bsense\b"
-    rf".{{0,40}}?\b{_STRAND_RNA_OBJECT}\b", re.I)
+_STRAND_READ_SUBJECT = re.compile(r"\b(?:read[\s-]*[12]|first\s+read|second\s+read|r[12])\b", re.I)
+_STRAND_ORIENTATION = re.compile(
+    rf"^\s+{_STRAND_RELATION}\s+(?:the\s+)?(?P<direction>anti-?sense|sense)\s+"
+    rf"(?:strand\s+)?(?:to|of|with\s+respect\s+to)\s+(?:the\s+)?{_STRAND_RNA_OBJECT}\b", re.I)
+_STRAND_NON_ASSERTION = re.compile(r"\b(?:not|never|either|or|if|unless|may|might|could|would)\b", re.I)
 
 
 def _declared_strand_direction(values):
@@ -537,10 +577,16 @@ def _declared_strand_direction(values):
         # object inside the same clause; bare FR/RF, kit names or process
         # wording still never assign orientation.
         for clause in re.split(r"(?<=[.;])\s+|\n+", text):
-            if _STRAND_REVERSE_PHRASE.search(clause):
-                result.append(("antisense", ref))
-            if _STRAND_FORWARD_PHRASE.search(clause):
-                result.append(("sense", ref))
+            subjects = list(_STRAND_READ_SUBJECT.finditer(clause))
+            for index, subject in enumerate(subjects):
+                if not re.fullmatch(_STRAND_READ1, subject.group(0), re.I):
+                    continue
+                end = subjects[index + 1].start() if index + 1 < len(subjects) else len(clause)
+                assertion = clause[subject.end():end]
+                match = _STRAND_ORIENTATION.match(assertion)
+                prefix = clause[:subjects[0].start()]
+                if match and not _STRAND_NON_ASSERTION.search(prefix + assertion):
+                    result.append(("sense" if match.group("direction").lower() == "sense" else "antisense", ref))
     return result
 
 

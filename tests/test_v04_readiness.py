@@ -524,14 +524,14 @@ def test_v160_umi_component_contract():
     # Either/or alternatives never become two components or a conflict.
     assert _umi_status([("UMI in R1 or R2", "a")]) == ("PRESENT_UNRESOLVED", "UMI in R1 or R2", "")
     # Read-name representation requires a stated name location and length.
-    assert _umi_status([("The UMI is the first 8 bases of the FASTQ read name.", "a")]) == (
-        "PRESENT_RESOLVED", "The UMI is the first 8 bases of the FASTQ read name.",
+    assert _umi_status([("The UMI is the first 8 bases of the deposited FASTQ read name.", "a")]) == (
+        "PRESENT_RESOLVED", "The UMI is the first 8 bases of the deposited FASTQ read name.",
         "representation=READ_NAME;position=start;length=8")
     assert _umi_status([("UMIs are contained in the FASTQ read name.", "a")])[0] == "PRESENT_UNRESOLVED"
     # An index-read design alone does not resolve the delivered representation.
     assert _umi_status([("UMI is located in the i7 index read.", "a")])[0] == "PRESENT_UNRESOLVED"
-    assert _umi_status([("The i7 index UMI was moved into the read name as the first 8 bases.", "a")]) == (
-        "PRESENT_RESOLVED", "The i7 index UMI was moved into the read name as the first 8 bases.",
+    assert _umi_status([("The i7 index UMI was moved into the deposited FASTQ read name as the first 8 bases.", "a")]) == (
+        "PRESENT_RESOLVED", "The i7 index UMI was moved into the deposited FASTQ read name as the first 8 bases.",
         "representation=READ_NAME;position=start;length=8")
     # An explicit 5' boundary is usable; it must never be read as the read end.
     assert _umi_status([("A 4 bp UMI is located at the 5' end of read 1.", "a")])[2] == (
@@ -632,4 +632,104 @@ def test_v160_sra_ena_adapter_and_sample_index_propagation():
 test_v160_umi_component_contract()
 test_v160_strand_direction_phrase_classes()
 test_v160_sra_ena_adapter_and_sample_index_propagation()
+
+
+def corrective_metadata(text):
+    """Use the real producer builder, retaining the deposited text and origin."""
+    return build(
+        [("GSM1", "SRX1", "SRR1", "PAIRED")],
+        geo=[{"gsm_accession": "GSM1", "field_name": "!Sample_extract_protocol_ch1",
+              "value": text, "occurrence_index": "7"}],
+        sra={"SRX1": facts(layout="PAIRED")},
+    )[0]
+
+
+def test_v160_corrective_umi_production_binding():
+    cases = [
+        ("The first read contains an 8 bp UMI.", "PRESENT_UNRESOLVED", ""),
+        ("The first read contains an 8 bp UMI at the end.", "PRESENT_RESOLVED",
+         "representation=INLINE;read=R1;position=end;length=8"),
+        ("UMIs consist of the first 8 bp of R1 and the last 8 bp of R2.", "PRESENT_RESOLVED",
+         "representation=INLINE;read=R1;position=start;length=8|representation=INLINE;read=R2;position=end;length=8"),
+        ("UMIs consist of the first 8 bp of R1 and the first 10 bp of R2.", "PRESENT_RESOLVED",
+         "representation=INLINE;read=R1;position=start;length=8|representation=INLINE;read=R2;position=start;length=10"),
+        ("During our analysis, the 8 bp UMI was appended to the end of the read name.", "PRESENT_UNRESOLVED", ""),
+        ("The 8 bp UMI was not appended to the end of the deposited FASTQ read name.", "PRESENT_UNRESOLVED", ""),
+        ("The deposited FASTQ read name contains the UMI as the first 8 bases.", "PRESENT_RESOLVED",
+         "representation=READ_NAME;position=start;length=8"),
+        ("UMI: R1 start 0 bp", "PRESENT_UNRESOLVED", ""),
+        ("The first 8 characters of the deposited FASTQ read name contain the UMI.", "PRESENT_RESOLVED",
+         "representation=READ_NAME;position=start;length=8"),
+    ]
+    for text, status, structure in cases:
+        row = corrective_metadata(text)
+        assert row["molecular_umi_status"] == status, (text, row)
+        assert row["molecular_umi_structure"] == structure, (text, row)
+        assert text in row["molecular_umi_context"]
+        assert "metadata_evidence.tsv:GSM1:!Sample_extract_protocol_ch1:7" in row["evidence_refs"]
+
+
+def test_v160_corrective_strand_production_binding():
+    for text in [
+        "Read 1 is not antisense to the original RNA.",
+        "Read 1 is sequenced first and read 2 is antisense to the original RNA.",
+        "Read 1 is either sense or antisense to the original RNA.",
+        "Read 1 may be sense to the transcript.",
+        "If read 1 is sense to the transcript, a different counting mode is used.",
+    ]:
+        assert corrective_metadata(text)["strandedness"] == "UNKNOWN", text
+    for text, expected in [
+        ("Read 1 is antisense to the original RNA.", "REVERSE"),
+        ("Read 1 is sense to the transcript.", "FORWARD"),
+        ("Read 1 is sense to the transcript. Read 1 is antisense to the original RNA.", "CONFLICT"),
+        ("Read 1 is not sense to the transcript and read 1 is antisense to the original RNA.", "REVERSE"),
+    ]:
+        row = corrective_metadata(text)
+        assert row["strandedness"] == expected, (text, row)
+        assert "metadata_evidence.tsv:GSM1:!Sample_extract_protocol_ch1:7" in row["evidence_refs"]
+
+
+def test_v160_corrective_umi_conservative_and_preserved_cases():
+    for text in [
+        "The UMI is the first 8 bases of the FASTQ read name.",
+        "The i7 index UMI was moved into the read name as the first 8 bases.",
+        "If submitted FASTQ read names contain the first 8 bases of the UMI, extract them.",
+        "The deposited FASTQ read name may contain the UMI as the first 8 bases.",
+        "The deposited FASTQ read name contains either the first 8 bases of the UMI or a sample index.",
+        "During our analysis, the UMI was appended to the end of the deposited FASTQ read name as 8 bases.",
+        "The first read contains an 8 characters UMI at the end.",
+        "UMI: R1 start -8 bp",
+        "UMI: R1 start 0.8 bp",
+        "A 4 bp UMI is located at the 5' end and 3' end of read 1.",
+        "UMIs consist of the first 8 bp of R1 and an unspecified region of R2.",
+        "The first read and R2 contain an 8 bp UMI at the end.",
+        "UMI in R1 or R2",
+        "UMI is located in the i7 index read.",
+        "UMI: R1 16 bp barcode then 10 bp UMI",
+    ]:
+        row = corrective_metadata(text)
+        assert row["molecular_umi_status"] == "PRESENT_UNRESOLVED", (text, row)
+        assert row["molecular_umi_structure"] == "", (text, row)
+    for text, structure in [
+        ("R1 start 8bp UMI", "representation=INLINE;read=R1;position=start;length=8"),
+        ("R1 start 8bp UMI and R2 start 10bp UMI",
+         "representation=INLINE;read=R1;position=start;length=8|representation=INLINE;read=R2;position=start;length=10"),
+        ("UMI: R1 and R2 start 8 bp",
+         "representation=INLINE;read=R1;position=start;length=8|representation=INLINE;read=R2;position=start;length=8"),
+        ("A 4 bp UMI is located at the 5' end of read 1.", "representation=INLINE;read=R1;position=start;length=4"),
+        ("A 4 bp UMI is located at the 3' end of read 1.", "representation=INLINE;read=R1;position=end;length=4"),
+        ("The delivered FASTQ read name contains the UMI as the last 8 bases.",
+         "representation=READ_NAME;position=end;length=8"),
+        ("The first 8 characters of the submitted FASTQ read name contain the UMI.",
+         "representation=READ_NAME;position=start;length=8"),
+    ]:
+        row = corrective_metadata(text)
+        assert row["molecular_umi_status"] == "PRESENT_RESOLVED", (text, row)
+        assert row["molecular_umi_structure"] == structure, (text, row)
+    assert corrective_metadata("R1 start 8bp UMI and R1 start 12bp UMI")["molecular_umi_status"] == "CONFLICT"
+
+
+test_v160_corrective_umi_production_binding()
+test_v160_corrective_strand_production_binding()
+test_v160_corrective_umi_conservative_and_preserved_cases()
 print("PASS: v0.4 producer metadata and readiness contract")
