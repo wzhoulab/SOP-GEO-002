@@ -248,7 +248,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert {row["expected_artifact_hash"] for row in retry_context.attempts} == {partial_hash}
 
     trace = root / "wget-network-failure.trace"
-    trace.write_text("NFCORE_FETCHNGS:SRA:SRA_FASTQ_FTP (SRR1)\nCommand exit status:\n  4\n")
+    trace.write_text("NFCORE_FETCHNGS:FETCHNGS:SRA_FASTQ_FTP (SRR1)\nCommand exit status:\n  4\n")
     retryable, reason = deliver.classify_acquisition_failure({"nextflow_log": trace})
     assert retryable is True and reason == "TRANSIENT_ACQUISITION_FAILURE"
 

@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-preflight-") as temporary:
     assert environment["NXF_SYNTAX_PARSER"] == "v1"
     assert metadata["nextflow_syntax_parser"] == "v1"
     assert metadata["nextflow_syntax_parser_authority"] == "product"
-    assert metadata["nextflow_syntax_parser_reason"] == "fetchngs 1.12.0 compatibility"
+    assert metadata["nextflow_syntax_parser_reason"] == "fetchngs 1.13.0 controlled projection"
 
 with tempfile.TemporaryDirectory(prefix="sop-geo-002-portable-time-") as temporary:
     root = pathlib.Path(temporary)
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-portable-time-") as tempora
 rows = preflight.validate_projection(ROOT)
 assert {row["component"] for row in rows} == {"fetchngs-projection", "fetchngs-route"}
 override = (ROOT / "config/nextflow_override.config").read_text()
-workflow = (ROOT / "vendor/fetchngs-1.12.0/workflows/sra/main.nf").read_text()
+workflow = (ROOT / "vendor/fetchngs-1.13.0/workflows/fetchngs.nf").read_text()
 assert "params.download_method = 'ftp'" in override
 assert "conda.enabled = false" in override
 assert "docker.enabled = false" in override
@@ -122,8 +122,8 @@ assert dependency_by_component["MD5"]["min_version"] == ""
 assert dependency_by_component["MD5"]["command"] == "md5sum"
 assert "md5sum -c" in dependency_by_component["MD5"]["notes"]
 assert load_dependency_expectations(ROOT) == {
-    "fetchngs": "1.12.0",
-    "fetchngs_commit": "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5",
+    "fetchngs": "1.13.0",
+    "fetchngs_commit": "955c892d80927cee633765e6e390f9cc6b7235c9",
     "profile": "host",
     "download_method": "ftp",
 }
@@ -137,7 +137,7 @@ with tempfile.TemporaryDirectory(prefix="sop-geo-002-md5sum-") as temporary:
 # Execute the actual fetchngs helper Response.text() implementation through
 # its real source file, including declared, default, explicit, and failure
 # decoding paths.  This is not an import-only probe.
-helper_path = ROOT / "vendor/fetchngs-1.12.0/bin/sra_ids_to_runinfo.py"
+helper_path = ROOT / "vendor/fetchngs-1.13.0/bin/sra_ids_to_runinfo.py"
 helper = types.ModuleType("stage1_fetchngs_helper")
 helper.__file__ = str(helper_path)
 exec(compile(helper_path.read_text(encoding="utf-8"), str(helper_path), "exec"), helper.__dict__)
@@ -172,9 +172,9 @@ else:
     raise AssertionError("body decoding failure was silently accepted")
 assert "import cgi" not in helper_path.read_text()
 assert "Nextflow" in preflight.REQUIRED_CAPABILITIES
-assert "params.download_method == 'sratools'" in workflow
-assert "params.download_method == 'aspera'" in workflow
-assert "nf-core/configs" not in (ROOT / "vendor/fetchngs-1.12.0/nextflow.config").read_text()
+assert "download_method == 'sratools'" in workflow
+assert "download_method == 'aspera'" in workflow
+assert "nf-core/configs" not in (ROOT / "vendor/fetchngs-1.13.0/nextflow.config").read_text()
 
 with mock.patch.object(preflight.shutil, "which", return_value=None):
     with tempfile.TemporaryDirectory(prefix="sop-geo-002-missing-capability-") as temporary:

@@ -119,7 +119,7 @@ class ArchiveFamilyConsumers(unittest.TestCase):
                 trace = root / 'trace.tsv'
                 trace_fields = ['task_id', 'hash', 'native_id', 'name', 'status', 'exit', 'attempt']
                 trace_rows = [{'task_id': str(i), 'hash': f'work/{i}', 'native_id': str(100 + i),
-                               'name': f'NFCORE_FETCHNGS:SRA:SRA_IDS_TO_RUNINFO ({run})',
+                               'name': f'NFCORE_FETCHNGS:FETCHNGS:SRA_IDS_TO_RUNINFO ({run})',
                                'status': 'COMPLETED', 'exit': '0', 'attempt': '1'}
                               for i, run in enumerate(runs, 1)]
                 write_table(trace, trace_fields, trace_rows)

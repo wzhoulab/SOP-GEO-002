@@ -73,7 +73,34 @@ if [ "${1-}" = "--version" ]; then
   [ "$#" -eq 1 ] || { echo "$PRODUCT: --version accepts no extra arguments" >&2; exit 2; }
   require_home
   if [ -f "$MANIFEST" ]; then
-    printf '%s %s release_identity=%s active_release=%s\n' "$PRODUCT" "$(json_value version)" "$(json_value release_identity)" "$(json_value active_release)"
+    version="$(json_value version)"
+    active_release="$(json_value active_release)"
+    release_identity="$(json_value release_identity)"
+    legacy_upgrade_probe=0
+    # Current Formal v1.5.1 verifies an activated upgrade with its historical
+    # verbose --version contract. During that one transaction the old release,
+    # both replaced control backups, and the transaction root coexist. Honor
+    # that internal probe without changing the routine v1.6.0 user output.
+    if [ "$version" = "1.6.0" ] && [ "$active_release" = "1.6.0" ] && \
+       [ -d "$PRODUCT_ROOT/releases/1.5.1" ] && [ ! -L "$PRODUCT_ROOT/releases/1.5.1" ]; then
+      for launcher_backup in "$HOME_DIR/.local/bin/$PRODUCT.rollback-"*; do
+        [ -f "$launcher_backup" ] && [ ! -L "$launcher_backup" ] || continue
+        for lifecycle_backup in "$PRODUCT_ROOT/lifecycle.py.rollback-"*; do
+          [ -f "$lifecycle_backup" ] && [ ! -L "$lifecycle_backup" ] || continue
+          for transaction_root in "$PRODUCT_ROOT/transactions/.tx-"*; do
+            [ -d "$transaction_root" ] && [ ! -L "$transaction_root" ] || continue
+            legacy_upgrade_probe=1
+            break 3
+          done
+        done
+      done
+    fi
+    if [ "$legacy_upgrade_probe" -eq 1 ]; then
+      printf '%s %s release_identity=%s active_release=%s\n' \
+        "$PRODUCT" "$version" "$release_identity" "$active_release"
+    else
+      printf '%s %s\n' "$PRODUCT" "$version"
+    fi
   else
     echo "$PRODUCT: no active installation" >&2
     exit 2

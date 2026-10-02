@@ -309,7 +309,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The unified production entry obtains fresh metadata PASS before invoking the
 # explicitly authorized delivery controller with that exact validation root.
-entry=(ROOT/"SOP_GEO_002_v1.5.1.R").read_text()
+entry=(ROOT/"SOP_GEO_002_v1.6.0.R").read_text()
 assert entry.index('validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")') < entry.index("metadata_status <-") < entry.rindex("delivery_status <-")
 for token in ("--maintainer-metadata-only","--metadata-validation-dir","--proceed-handoff"):
     assert token in entry
@@ -502,7 +502,11 @@ def additive_copier(predicate, action):
     return copier
 
 def inherited_only(case):
-    return lambda source: source.is_relative_to(case.prior.root)
+    # macOS exposes TemporaryDirectory paths through /var while resolved
+    # artifact paths use the canonical /private/var spelling.  Compare the
+    # canonical paths so the inherited-copy fault injection reaches the same
+    # source object on both supported platforms.
+    return lambda source: source.resolve().is_relative_to(case.prior.root.resolve())
 
 for label, action, expected_reason in (
         ("copy_failure", lambda source, target: (_ for _ in ()).throw(OSError("inherited source vanished")), "INHERITED_ARTIFACT_COPY_FAILED"),

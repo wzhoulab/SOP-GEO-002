@@ -1,6 +1,7 @@
 schema_version	path_pattern	disposition	reason
 1.1.0	LICENSE	include	MIT license notice is required for the controlled projection
 1.1.0	assets/{runtime templates and input schema}	include	used by the workflow runtime and validation/reporting paths
+1.1.0	assets/*.mmd	exclude	upstream diagram source is not runtime payload
 1.1.0	bin/*.py	include	metadata and FASTQ file-fact helpers executed by Nextflow
 1.1.0	conf/base.config	include	base workflow configuration
 1.1.0	main.nf	include	workflow entrypoint

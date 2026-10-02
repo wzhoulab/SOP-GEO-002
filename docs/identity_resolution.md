@@ -2,9 +2,10 @@
 
 `python/resolve_identity.py` consumes the complete GEO roster and preliminary GSM records after discovery. It performs bounded metadata-only SRA/ENA requests; it never opens FASTQ URLs and never acquires sequencing data.
 
-This document describes the accepted v1.5.1 scientific and identity path: the
-v1.5.0 path with the bounded additive-delivery/handoff repair accepted in
-[issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17).
+This document describes the Current Formal v1.6.0 scientific and identity path:
+the accepted v1.5.1 path with the Stage A frozen v1.6.0 changes accepted under
+[issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21) and released
+through [issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23).
 Earlier releases retain their own recorded contracts and evidence.
 
 The retired `config/identity_dependencies.tsv` was explanatory, not a runtime
@@ -61,7 +62,7 @@ retained. XML detail is separate from the portal's run/file observations and
 does not create missing runs or file facts. Opposing explicit GEO parent claims
 in XML remain identity conflicts.
 The accepted scientific integration and subsequent installed-entry cohort
-validation are indexed in the [repository validation record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.1/validation/README.md).
+validation are indexed in the [repository validation record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/README.md).
 
 ## Approved set and acquisition boundary
 

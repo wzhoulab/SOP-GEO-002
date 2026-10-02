@@ -1,20 +1,24 @@
 field	value
 upstream_project	nf-core/fetchngs
-upstream_release	1.12.0
-upstream_commit	8ec2d934f9301c818d961b1e4fdf7fc79610bdc5
-upstream_tag_commit	8ec2d934f9301c818d961b1e4fdf7fc79610bdc5
+upstream_release	1.13.0
+upstream_commit	955c892d80927cee633765e6e390f9cc6b7235c9
+upstream_tag_commit	955c892d80927cee633765e6e390f9cc6b7235c9
 upstream_source_url	https://github.com/nf-core/fetchngs.git
-upstream_archive_url	https://github.com/nf-core/fetchngs/archive/refs/tags/1.12.0.tar.gz
-upstream_archive_sha256	cd7e716715917e525366a51df210300e9c8919419f7f3245ea95ad291518e6ab
+upstream_archive_url	https://github.com/nf-core/fetchngs/archive/refs/tags/1.13.0.tar.gz
+upstream_archive_sha256	ac9c22698b5ee8d5085e7213b24d6e9c7cc49f571642d407e421cb457ef633e4
 license	MIT
-license_path	vendor/fetchngs-1.12.0/LICENSE
+license_path	vendor/fetchngs-1.13.0/LICENSE
 projection_policy_path	config/fetchngs_projection_policy.tsv
 projection_inventory_path	config/fetchngs_projection_inventory.tsv
-local_compatibility_file	vendor/fetchngs-1.12.0/bin/sra_ids_to_runinfo.py
+local_compatibility_file	vendor/fetchngs-1.13.0/bin/sra_ids_to_runinfo.py
 local_compatibility_reason	Replace removed cgi.parse_header() charset parsing with email.message header parameters; preserve explicit/default/strict decode behavior.
-projection_hash_algorithm	sha256(path\tmode\tfile_sha256\n sorted by path)
-projection_sha256	12631dfd9cb592ac9d77a2781544133bb823bc25b6d7842e5c065736fb1b6216
-local_transport_file	vendor/fetchngs-1.12.0/bin/sra_runinfo_to_ftp.py
+local_transport_file	vendor/fetchngs-1.13.0/bin/sra_runinfo_to_ftp.py
 local_transport_reason	Use explicit HTTPS for scheme-less ftp.sra.ebi.ac.uk locations; preserve raw ENA metadata, file paths, and MD5 verification.
-local_csv_escape_file	vendor/fetchngs-1.12.0/modules/local/sra_to_samplesheet/main.nf
+local_csv_escape_file	vendor/fetchngs-1.13.0/subworkflows/local/channel_sra_create_csv/main.nf
 local_csv_escape_reason	Escape deposited quote characters in generated samplesheet and mappings CSV so metadata columns and approved file facts remain aligned.
+local_remote_config_file	vendor/fetchngs-1.13.0/nextflow.config
+local_remote_config_reason	Disable remote nf-core institution profile loading so the controlled projection never resolves an unqualified remote config at runtime.
+local_wget_evidence_file	vendor/fetchngs-1.13.0/modules/local/sra_fastq_ftp/nextflow.config
+local_wget_evidence_reason	Retain wget --server-response transfer evidence consumed by the controller failure classifier on top of the upstream 1.13 wget arguments.
+projection_hash_algorithm	sha256(path\tmode\tfile_sha256\n sorted by path)
+projection_sha256	4fc1aa6489ce4b9cd7d41472b035a53d4daebfdf2fbca37ff459ff58d8ad1341

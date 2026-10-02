@@ -1,5 +1,98 @@
 # Changelog
 
+## 1.6.0 — 2026-10-02
+
+First Formal release qualified on **WSL2 x86_64 and native macOS arm64 on the
+same candidate bytes**. The accepted Stage A scope was implemented under
+[issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21), qualified under
+[issue #22](https://github.com/wzhoulab/SOP-GEO-002/issues/22), and published
+through [issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23) from the
+accepted [Stage A](https://github.com/wzhoulab/SOP-GEO-002/issues/20) contract.
+
+- **G1:** precisely linked current-library SRA/ENA `adapter` and
+  `sample_index` facts now populate the existing `adapter_context` and
+  `sample_index_context` columns alongside GEO declarations, keeping every
+  source reference. No re-demultiplexing, trimming decision or new schema.
+- **G2:** explicit current-library statements that read 1 is sense/antisense to
+  the original RNA/transcript now normalize to `FORWARD`/`REVERSE`. Bare
+  FR/RF, kit, dUTP/UDG, double-stranded cDNA, either/or, read-2-only,
+  plural-read and object-less wording stay `UNKNOWN`; opposing explicit
+  declarations stay `CONFLICT`.
+- **G3:** `PRESENT_RESOLVED` now requires every present UMI component to be
+  interpretable without guessing: inline needs read + boundary + length;
+  read-name needs the delivered read-name representation with a stated name
+  boundary and length; an index-read design alone stays unresolved. A new
+  bounded `molecular_umi_structure` column carries only fully resolved
+  components under the frozen `representation`/`read`/`position`/`length`
+  grammar; `UMI: R1 8 bp` without a boundary is `PRESENT_UNRESOLVED`.
+- **G4:** UMI conflict evaluation is component-aware: simultaneous R1/R2 (or
+  differing-position) components are composition, a same-component length
+  contradiction is `CONFLICT`, and `R1 or R2` stays `PRESENT_UNRESOLVED`.
+- **G5:** no delivered-FASTQ processing-history fields are added; the Stage A
+  bounded survey did not justify them for supported RNA-seq.
+- **R1:** a successful accepted formal close removes exactly the current
+  invocation's promoted `.GSE.work.<invocation_id>` root after records and
+  inventory complete. Failed, stopped, review, publication-failed and
+  resumable occurrences retain their work state; unsafe or mismatched roots
+  are refused rather than deleted.
+- **R2:** one in-place FASTQ byte-progress line
+  (`FASTQ: … | … MB/s | ETA … | Downloaded: n/N files`) reports real
+  materialized bytes against the frozen expected bytes, caps each expected file
+  at its expected size, never double counts retry/duplicate work paths, and
+  advances the discrete counter only at expected size. It is display-only.
+- **R3:** routine `--version` prints exactly `SOP-GEO-002 1.6.0`; internal
+  release identity remains in the manifest/lifecycle authorities.
+- **U1:** the controlled projection is now fetchngs 1.13.0 at commit
+  `955c892d80927cee633765e6e390f9cc6b7235c9`, with the accepted direct
+  `.fastq.gz` FTP route, approved/expected sets, reconciliation, completeness
+  and additive delta-only acquisition unchanged. The required local
+  modifications are re-applied (Python ≥3.13 charset parsing, explicit HTTPS
+  `fastq_ftp`, CSV escaping in `subworkflows/local/channel_sra_create_csv`,
+  disabled remote nf-core profiles, retained wget `--server-response`
+  evidence). Upstream `max_memory` no longer exists; the accepted 12 GB task
+  memory ceiling is held by the product-owned `process.resourceLimits`
+  override. Upstream 1.13 routes/input classes outside the accepted direct
+  route are not adopted.
+- **U2:** Formal platform support is now **WSL2 x86_64 + native macOS arm64**.
+  The accepted Stage C qualification ran the exact installed v1.6.0 payload on
+  real WSL2 x86_64 and real native Apple Silicon, including supported
+  acquisition, the installed v1.5.1 → v1.6.0 lifecycle upgrade, accepted-success
+  work-root cleanup and real byte-level progress. Native Linux is not a
+  separately qualified profile; the portable archive is a packaging format, not
+  universal platform support.
+- **U3:** the installed v1.5.1 → v1.6.0 upgrade is qualified through the
+  installed command on both supported platforms. A transition-only response is
+  supplied while the historical v1.5.1 upgrader, its rollback controls and an
+  active upgrade transaction coexist; routine `--version` remains exactly
+  `SOP-GEO-002 1.6.0` after transaction cleanup.
+- The 11-column `BRS001_handoff.tsv` contract, three-axis scientific
+  admission, GSM selection, identity, expected-artifact authority,
+  reconciliation, completeness, additive-delta acquisition and
+  physically-self-contained delivery are unchanged. No migration or
+  compatibility machinery is added for hypothetical v1.5.1 datasets.
+
+### Result and compatibility impact
+
+- Existing accepted historical deliveries are not rewritten and are not
+  automatically reanalyzed or backfilled; no blanket reanalysis requirement is
+  introduced. Previously accepted results retain their original release
+  identity.
+- New v1.6.0 runs use the tightened v1.6.0 metadata, UMI and strand semantics.
+- Downstream SOP-BRS-001 acceptance of the corrected producer handoff is
+  producer-interface acceptance, not BRS end-to-end analysis qualification.
+
+### Known limitations
+
+- Unsupported numeric-offset/ordering UMI structures remain unresolved rather
+  than guessed.
+- Multi-generation additive inheritance remains fail-closed and unsupported.
+- Acquisition remains the accepted public direct-archive `.fastq.gz` route only.
+- Native Linux is not a separately qualified platform profile.
+- Broader short-read coverage expansion and lifecycle tar extraction-filter
+  maintenance remain deferred. On Python versions that change the default
+  archive-extraction filter, the lifecycle prints an upstream `tarfile`
+  deprecation warning; no failure was observed on the qualified hosts.
+
 ## 1.5.1 — 2026-09-26
 
 Bounded additive-delivery/handoff repair ([issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17)), published through [issue #18](https://github.com/wzhoulab/SOP-GEO-002/issues/18).

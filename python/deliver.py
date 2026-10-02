@@ -3,12 +3,12 @@
 
 from __future__ import annotations
 
-import argparse, csv, ctypes, errno, hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys, threading
+import argparse, csv, ctypes, errno, hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys, threading, time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from runtime_preflight import (REQUIRED_CAPABILITIES, PreflightError, _probe_environment,
+from runtime_preflight import (NEXTFLOW_SYNTAX_PARSER_REASON, REQUIRED_CAPABILITIES, PreflightError, _probe_environment,
                                controlled_environment, probe_r_packages, resolve_capabilities,
                                probe_fetchngs_config, require_supported_python, validate_projection)
 
@@ -105,7 +105,7 @@ def load_dependency_expectations(root=None):
         "profile": "host",
         "download_method": "ftp",
     }
-    if expected != {"fetchngs": "1.12.0", "fetchngs_commit": "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5", "profile": "host", "download_method": "ftp"}:
+    if expected != {"fetchngs": "1.13.0", "fetchngs_commit": "955c892d80927cee633765e6e390f9cc6b7235c9", "profile": "host", "download_method": "ftp"}:
         raise RuntimeError("PRODUCT_DEPENDENCY_MANIFEST_INCOMPLETE")
     return expected
 
@@ -115,8 +115,20 @@ PROCEED_HANDOFF_NAME = ".proceed_handoff"
 INVOCATION_OWNERSHIP_MARKER_NAME = ".sop_geo_002_invocation_owner"
 
 
+_PROGRESS_STATE = {"active": False}
+
+
+def _end_progress_line():
+    """Terminate an in-place FASTQ progress line before a normal stage message."""
+    if _PROGRESS_STATE["active"]:
+        sys.stderr.write("\n")
+        sys.stderr.flush()
+        _PROGRESS_STATE["active"] = False
+
+
 def emit_stage(description):
     """Emit the small human-facing progress surface used by the routine path."""
+    _end_progress_line()
     print(f"[STAGE] {description}", file=sys.stderr, flush=True)
 
 
@@ -133,45 +145,134 @@ def _expected_progress_files(facts, srrs):
     return expected
 
 
-def _completed_progress_files(fastq_root, expected):
-    """Files whose on-disk size matches the frozen expectation (downloaded)."""
-    root = pathlib.Path(fastq_root)
-    completed = set()
-    for name, size in expected.items():
-        path = root / name
-        try:
-            if path.is_file() and (size <= 0 or path.stat().st_size == size):
-                completed.add(name)
-        except OSError:
-            continue
-    return completed
+def _format_gigabytes(value):
+    return f"{value / (1024 ** 3):.2f} GB"
 
 
-def _emit_file_progress(completed, total):
-    print(f"Downloaded: {completed}/{total} files", file=sys.stderr, flush=True)
+def _format_eta(seconds):
+    if seconds is None:
+        return "ETA unknown"
+    seconds = max(0, int(round(seconds)))
+    if seconds < 60:
+        return f"ETA {seconds}s"
+    if seconds < 3600:
+        return f"ETA {seconds // 60}m{seconds % 60:02d}s"
+    return f"ETA {seconds // 3600}h{(seconds % 3600) // 60:02d}m"
+
+
+class _FastqProgress:
+    """Display-only byte progress for the frozen expected FASTQ execution set.
+
+    The numerator is the real materialized size per expected basename, taking
+    the largest copy observed across the published and Nextflow task-work
+    locations so retries and duplicate work paths cannot double count.  Each
+    expected file is capped at its frozen expected size and counts complete
+    only at that size.  This is a display projection only: acquisition,
+    reconciliation, completeness and acceptance authority are unchanged.
+    """
+
+    def __init__(self, expected, published_roots=(), nextflow_work=None, stream=None):
+        self.expected = {name: int(size) for name, size in expected.items()}
+        self.total = sum(size for size in self.expected.values() if size > 0)
+        self.published_roots = [pathlib.Path(root) for root in published_roots]
+        self.nextflow_work = pathlib.Path(nextflow_work) if nextflow_work else None
+        self.stream = stream or sys.stderr
+
+    def observed(self):
+        observed = {}
+        for root in self.published_roots:
+            for name in self.expected:
+                path = root / name
+                try:
+                    if path.is_file():
+                        observed[name] = max(observed.get(name, 0), path.stat().st_size)
+                except OSError:
+                    continue
+        if self.nextflow_work is not None and self.nextflow_work.is_dir():
+            try:
+                candidates = list(self.nextflow_work.glob("*/*/*.fastq.gz"))
+            except OSError:
+                candidates = []
+            for path in candidates:
+                name = path.name
+                if name not in self.expected:
+                    continue
+                try:
+                    observed[name] = max(observed.get(name, 0), path.stat().st_size)
+                except OSError:
+                    continue
+        return {name: min(size, self.expected[name]) for name, size in observed.items()}
+
+    def snapshot(self, observed):
+        numerator = sum(observed.values())
+        completed = sum(1 for name, size in self.expected.items()
+                        if name in observed and (size <= 0 or observed[name] >= size))
+        return numerator, completed
+
+    def line(self, numerator, completed, speed=None):
+        percent = int(100 * numerator / self.total) if self.total > 0 else 0
+        speed_text = f"{speed / (1024 ** 2):.1f} MB/s" if speed and speed > 0 else "0.0 MB/s"
+        if speed and speed > 0:
+            eta_text = _format_eta(max(0, self.total - numerator) / speed)
+        else:
+            eta_text = "ETA unknown"
+        return (f"FASTQ: {_format_gigabytes(numerator)} / {_format_gigabytes(self.total)} "
+                f"({percent}%) | {speed_text} | {eta_text} | "
+                f"Downloaded: {completed}/{len(self.expected)} files")
+
+
+def _fastq_progress_targets(runner, attempt_full):
+    """Bounded observation roots: current publish dir, prior attempts, live work."""
+    published = [pathlib.Path(attempt_full) / "fastq"]
+    runtime_root = pathlib.Path(getattr(runner, "occurrence_root", "") or "")
+    if not str(runtime_root):
+        return published, None
+    work_root = runtime_root.parent
+    published.append(work_root / "full-out" / "fastq")
+    published.extend(sorted(work_root.glob("attempt-*/full-out/fastq")))
+    return published, runtime_root / "nextflow-work"
 
 
 def _run_acquisition_with_progress(runner, execution_input, attempt_full, attempt_root, expected, interval=5.0):
-    """Run one acquisition attempt and report honest file-level completion.
+    """Run one acquisition attempt and report honest byte-level FASTQ progress.
 
-    A file counts only when its size matches the frozen expected size, so an
-    in-progress partial is never reported complete.  The count is files, not
-    SRRs/GSMs/published units, and it is a display projection only: the existing
-    reconciliation and publication authority is unchanged.  Retries are not
-    double counted because each name is counted at most once.
+    The line shows real materialized bytes against the frozen expected bytes for
+    the physical execution set.  ``Downloaded: n/N files`` remains discrete and
+    advances only when an expected FASTQ reaches its frozen expected size.  The
+    display never changes the acquisition, reconciliation, completeness or
+    acceptance outcome, and ``100%`` means the transfer completed, not that the
+    SOP accepted a delivery.
     """
     total = len(expected)
     if not total:
         return runner.run_full(execution_input, attempt_full, attempt_root)
+    published, nextflow_work = _fastq_progress_targets(runner, attempt_full)
+    progress = _FastqProgress(expected, published, nextflow_work)
     stop = threading.Event()
-    last = {"count": -1}
+    state = {"bytes": None, "time": None, "completed": -1, "emitted": None}
+
+    def render(now):
+        observed = progress.observed()
+        numerator, completed = progress.snapshot(observed)
+        speed = None
+        if state["time"] is not None and now > state["time"] and numerator >= state["bytes"]:
+            speed = (numerator - state["bytes"]) / (now - state["time"])
+        state.update({"bytes": numerator, "time": now, "completed": completed})
+        line = progress.line(numerator, completed, speed)
+        tty = bool(getattr(progress.stream, "isatty", lambda: False)())
+        if tty:
+            progress.stream.write("\r" + line)
+            progress.stream.flush()
+            _PROGRESS_STATE["active"] = True
+        elif (state["emitted"] is None or completed != state["emitted"][0]
+              or now - state["emitted"][1] >= 60.0):
+            progress.stream.write(line + "\n")
+            progress.stream.flush()
+            state["emitted"] = (completed, now)
 
     def poll():
         while not stop.wait(interval):
-            completed = len(_completed_progress_files(attempt_full / "fastq", expected))
-            if completed != last["count"]:
-                last["count"] = completed
-                _emit_file_progress(completed, total)
+            render(time.monotonic())
 
     worker = threading.Thread(target=poll, daemon=True)
     worker.start()
@@ -180,14 +281,13 @@ def _run_acquisition_with_progress(runner, execution_input, attempt_full, attemp
     finally:
         stop.set()
         worker.join()
-    completed = len(_completed_progress_files(attempt_full / "fastq", expected))
-    if completed != last["count"]:
-        _emit_file_progress(completed, total)
+    render(time.monotonic())
+    _end_progress_line()
     return result
 
 
 def toolchain_parameter_hash():
-    payload = {"profile": EXPECTED["profile"], "download_method": EXPECTED["download_method"], "max_memory": "12.GB", "nextflow_resume_policy": "CONTROLLER_ONLY", "fetchngs": EXPECTED["fetchngs"], "fetchngs_commit": EXPECTED["fetchngs_commit"]}
+    payload = {"profile": EXPECTED["profile"], "download_method": EXPECTED["download_method"], "resource_limit_memory": "12.GB", "nextflow_resume_policy": "CONTROLLER_ONLY", "fetchngs": EXPECTED["fetchngs"], "fetchngs_commit": EXPECTED["fetchngs_commit"]}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -557,7 +657,7 @@ def _run_host_preflight(release_root, work_root):
             error = PreflightError("R_PACKAGE_CAPABILITY_INVALID:" + ",".join(bad))
             error.observations = rows
             raise error
-        vendor_bin = pathlib.Path(release_root) / "vendor" / "fetchngs-1.12.0" / "bin"
+        vendor_bin = pathlib.Path(release_root) / "vendor" / "fetchngs-1.13.0" / "bin"
         controlled, metadata = controlled_environment(pathlib.Path(work_root), capabilities, (vendor_bin,))
         try:
             config_probe = probe_fetchngs_config(pathlib.Path(release_root), capabilities, controlled, pathlib.Path(work_root))
@@ -584,6 +684,9 @@ charliecloud.enabled = false
 
 process {
     maxRetries = 0
+    // fetchngs 1.13 removed the upstream max_memory parameter; GEO-002 keeps its
+    // accepted 12 GB task memory ceiling as a product-owned resource limit.
+    resourceLimits = [ memory: '12.GB' ]
     withLabel: 'error_retry' {
         errorStrategy = 'finish'
         maxRetries = 0
@@ -693,7 +796,7 @@ class FetchngsRuntimeRunner:
             "retry_policy": "NO_AUTOMATIC_RETRY",
             "nextflow_syntax_parser": controlled.get("NXF_SYNTAX_PARSER", ""),
             "nextflow_syntax_parser_authority": "product",
-            "nextflow_syntax_parser_reason": "fetchngs 1.12.0 compatibility",
+            "nextflow_syntax_parser_reason": NEXTFLOW_SYNTAX_PARSER_REASON,
             "product_python_launcher": str(executables["python"]),
             "product_python_target": str(executables["python_target"]),
             "product_python_launcher_sha256": file_hash(executables["python"]),
@@ -708,7 +811,7 @@ class FetchngsRuntimeRunner:
 
     def pipeline_arguments(self, validation_root):
         del validation_root
-        asset = self.tool_root / "vendor" / "fetchngs-1.12.0"
+        asset = self.tool_root / "vendor" / "fetchngs-1.13.0"
         try:
             validate_projection(self.tool_root)
         except PreflightError as error:
@@ -725,7 +828,7 @@ class FetchngsRuntimeRunner:
         pipeline_root = self.occurrence_root or root
         command=[str(executables["nextflow"]),"-c",str(override),"run",*self.pipeline_arguments(pipeline_root),
                  "--input",str(execution_input),"--outdir",str(outdir),
-                 "--download_method","ftp","--max_memory","12.GB","-work-dir",str(work),
+                 "--download_method","ftp","-work-dir",str(work),
                  "-with-trace",str(logs/"download.trace.txt"),"-with-report",str(reports/"download.report.html"),
                  "-with-timeline",str(reports/"download.timeline.html"),"-with-dag",str(reports/"download.dag.html")]
         if self.resume_mode:
@@ -1112,6 +1215,11 @@ class DeliveryController:
         previous = ctx.work
         previous.rename(target)
         ctx.work = target
+        try:
+            info = target.stat()
+            ctx.work_identity = (info.st_dev, info.st_ino)
+        except OSError:
+            ctx.work_identity = None
         return previous
 
     @staticmethod
@@ -1122,6 +1230,48 @@ class DeliveryController:
             raise TechnicalFailure(["INVOCATION_WORK_ROOT_RESTORE_FAILED"])
         ctx.work.rename(previous)
         ctx.work = previous
+
+    def _cleanup_promoted_work_root(self, ctx):
+        """Remove only this occurrence's exact promoted work root after close.
+
+        The delivery is already accepted when this runs, so an unsafe or
+        unprovable path is retained rather than deleted, and a cleanup failure
+        never changes the published outcome.  The predicate uses only this
+        occurrence's own recorded path, name and (when available) inode; it
+        never globs or scans for candidates.
+        """
+        work = ctx.work
+        if work is None:
+            return
+        if getattr(ctx, "checkpoint_stage", "") != "ACCEPTED_FORMAL_CLOSE" or ctx.stages.get("publication_state") != SUCCESS:
+            return
+        reason = ""
+        try:
+            if work.is_symlink() or not work.is_dir():
+                reason = "not a real directory"
+            elif ctx.formal.parent != work.parent:
+                reason = "not a sibling of the formal delivery"
+            else:
+                expected_name = f".{ctx.gse}.work."
+                suffix = work.name[len(expected_name):] if work.name.startswith(expected_name) else ""
+                if not suffix or ".candidate." in work.name or ".recovery." in work.name:
+                    reason = "unexpected work-root name"
+                elif work.resolve() == ctx.formal.resolve() or ctx.formal.resolve().is_relative_to(work.resolve()):
+                    reason = "work root contains the formal delivery"
+                else:
+                    identity = getattr(ctx, "work_identity", None)
+                    if identity is not None:
+                        info = work.stat()
+                        if (info.st_dev, info.st_ino) != identity:
+                            reason = "work-root identity changed"
+            if not reason:
+                shutil.rmtree(work)
+                if work.exists() or work.is_symlink():
+                    reason = "recursive removal did not complete"
+        except OSError as error:
+            reason = type(error).__name__
+        if reason:
+            print(f"[STAGE] Transient work root retained: {work} ({reason})", file=sys.stderr, flush=True)
 
     def _publish_observation(self, ctx):
         self._copy_identity_evidence(ctx)
@@ -1239,7 +1389,7 @@ class DeliveryController:
                 shutil.copy2(ctx.physical_execution_checksum_path, manifest_root / "additive_execution_input.sha256")
             self._establish_authorization(ctx)
             control_observations=[]
-            for component,expected,observed in (("profile","host","host"),("download_method","ftp","ftp"),("max_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("physical_execution_input_sha256",ctx.physical_execution_input_hash,ctx.physical_execution_input_hash),("physical_execution_mode",ctx.physical_execution_mode,ctx.physical_execution_mode),("physical_execution_input_file",ctx.execution_input_path.name,ctx.execution_input_path.name),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
+            for component,expected,observed in (("profile","host","host"),("download_method","ftp","ftp"),("resource_limit_memory","12.GB","12.GB"),("approved_sha256",ctx.approved["sha256"],ctx.approved["sha256"]),("execution_input_sha256",ctx.approved["sha256"],ctx.input_hash),("physical_execution_input_sha256",ctx.physical_execution_input_hash,ctx.physical_execution_input_hash),("physical_execution_mode",ctx.physical_execution_mode,ctx.physical_execution_mode),("physical_execution_input_file",ctx.execution_input_path.name,ctx.execution_input_path.name),("metadata_validation_state","PASS",summary["validation_state"]),("metadata_download_authorized","FALSE",summary["download_authorized"]),("b2_download_authorization","EXPLICIT","EXPLICIT"),("max_retries","0","0"),("resume","FALSE","FALSE")):
                 control_observations.append({"schema_version":SCHEMA,"component":component,"expected":expected,"observed":observed,"executable_path":"","probe_exit_code":0,"sanitized_raw_evidence":observed})
             runtime_estimate_bytes=tree_file_bytes(ctx.metadata)
             # An additive delivery must also materialize every inherited FASTQ
@@ -1413,6 +1563,7 @@ class DeliveryController:
                 ctx.audit_file_rows = formal_rows
                 persist_status(ctx,SUCCESS,[],file_rows=formal_rows)
                 self._inventory(ctx,formal_rows)
+                self._cleanup_promoted_work_root(ctx)
             except Exception as error:
                 reasons=["POST_PUBLICATION_VERIFICATION_FAILED"]
                 if ctx.formal.exists():
@@ -1620,6 +1771,7 @@ class DeliveryController:
             ctx.candidate = paths["formal"]; ctx.identity = paths["formal"] / "01_metadata"; ctx.metadata = paths["formal"] / "09_manifest"
             ctx.stages["publication_state"] = SUCCESS; ctx.checkpoint_stage = "ACCEPTED_FORMAL_CLOSE"
             ctx.audit_file_rows = formal_rows; persist_status(ctx, SUCCESS, [], file_rows=formal_rows); self._inventory(ctx, formal_rows)
+            self._cleanup_promoted_work_root(ctx)
             return SUCCESS
         except (ReviewStop, TechnicalFailure, LifecycleError, OSError) as error:
             reasons = getattr(error, "reasons", ["RECOVERY_FAILED"])

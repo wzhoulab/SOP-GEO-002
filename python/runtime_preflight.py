@@ -19,10 +19,10 @@ from dataclasses import dataclass
 
 
 SCHEMA = "1.1.0"
-FETCHNGS_VERSION = "1.12.0"
-FETCHNGS_COMMIT = "8ec2d934f9301c818d961b1e4fdf7fc79610bdc5"
+FETCHNGS_VERSION = "1.13.0"
+FETCHNGS_COMMIT = "955c892d80927cee633765e6e390f9cc6b7235c9"
 NEXTFLOW_SYNTAX_PARSER = "v1"
-NEXTFLOW_SYNTAX_PARSER_REASON = "fetchngs 1.12.0 compatibility"
+NEXTFLOW_SYNTAX_PARSER_REASON = "fetchngs 1.13.0 controlled projection"
 PROJECTION_FIELDS = ("schema_version", "path", "mode", "bytes", "sha256")
 CAPABILITIES = {
     "Rscript": ("Rscript", ["--version"]),
@@ -366,7 +366,8 @@ def controlled_environment(work_root: pathlib.Path, capabilities: dict[str, Capa
     host_nxf_version = os.environ.get("SOP_GEO_002_NEXTFLOW_VERSION_HINT", "")
     if host_nxf_version:
         environment["NXF_VER"] = host_nxf_version
-    # The frozen fetchngs 1.12.0 projection is legacy syntax. This product
+    # The frozen fetchngs 1.13.0 projection keeps the product's controlled
+    # parser selection. This product
     # choice is applied after inherited NXF_* variables have been removed and
     # after the explicitly allowed host cache/version values are restored.
     environment["NXF_SYNTAX_PARSER"] = NEXTFLOW_SYNTAX_PARSER
@@ -466,13 +467,13 @@ def validate_projection(release_root: pathlib.Path) -> list[dict[str, str]]:
     if forbidden:
         raise PreflightError("FETCHNGS_PROJECTION_CONTAINS_NON_RUNTIME_FILES")
     override = (release_root / "config" / "nextflow_override.config").read_text(encoding="utf-8")
-    workflow = (vendor / "workflows" / "sra" / "main.nf").read_text(encoding="utf-8")
+    workflow = (vendor / "workflows" / "fetchngs.nf").read_text(encoding="utf-8")
     upstream_config = (vendor / "nextflow.config").read_text(encoding="utf-8")
     if "params.download_method = 'ftp'" not in override or "download_method" not in override:
         raise PreflightError("GEO002_ROUTE_OVERRIDE_INVALID")
     if "includeConfig" in upstream_config and "nf-core/configs" in upstream_config:
         raise PreflightError("REMOTE_NFCORE_CONFIG_FORBIDDEN")
-    if "params.download_method == 'sratools'" not in workflow or "params.download_method == 'aspera'" not in workflow:
+    if "download_method == 'sratools'" not in workflow or "download_method == 'aspera'" not in workflow:
         raise PreflightError("FETCHNGS_ROUTE_AUDIT_INCOMPLETE")
     return [
         {"schema_version": SCHEMA, "component": "fetchngs-projection", "status": "PASS", "version": FETCHNGS_VERSION, "executable_path": str(vendor), "probe_exit_code": "0", "sanitized_raw_evidence": f"commit={FETCHNGS_COMMIT}; projection_sha256={projection_hash}; files={len(actual)}"},

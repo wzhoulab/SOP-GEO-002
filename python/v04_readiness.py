@@ -24,7 +24,7 @@ LIBRARY_METADATA_FIELDS = [
     "rna_selection_context", "library_prep_text", "strandedness", "instrument_platform", "instrument_model",
     "declared_analysis_layout", "analysis_read_roles", "technical_read_roles",
     "index_read_context", "read_length_context", "sample_index_context",
-    "molecular_umi_context", "molecular_umi_status", "cell_barcode_context",
+    "molecular_umi_context", "molecular_umi_status", "molecular_umi_structure", "cell_barcode_context",
     "adapter_context", "analysis_read_structure_status", "metadata_resolution_status",
     "reason_codes", "evidence_refs",
 ]
@@ -281,17 +281,26 @@ _UMI_UNKNOWN_PRESENCE = re.compile(
     r"\bumis?\b\s*[:=]?\s*(?:unknown|unspecified|undetermined|not (?:reported|specified|available)|unreported)\b", re.I)
 _UMI_UNKNOWN_STRUCTURE = re.compile(
     r"\bunknown\s+(?:length|size|position|sequence|structure|sequence context|barcode)\b", re.I)
-_UMI_PRESENT_TOKENS = {"present", "yes", "true", "detected", "included", "used", "added", "incorporated"}
-_UMI_LENGTH = re.compile(r"\b(\d+)\s*(?:bp|base|bases|nt|nucleotides|cycles)\b", re.I)
+_UMI_LENGTH = re.compile(r"(?<![\w.+-])(\d+)\s*(?:bp|base|bases|nt|nucleotides|cycles)\b", re.I)
+_UMI_NAME_LENGTH = re.compile(r"(?<![\w.+-])(\d+)\s*(?:bp|base|bases|nt|nucleotides|cycles|characters)\b", re.I)
 _UMI_READ = re.compile(r"\b(?:r|read\s*)([12])\b", re.I)
-_UMI_OFFSET = re.compile(r"\b(first|last|start|end)\b", re.I)
-
-
-_UMI_UNKNOWN_WORDS = (
-    r"\b(?:unknown|unspecified|undetermined|not\s+(?:reported|specified|known|available)|unreported)\b")
-_UMI_LENGTH_WORDS = r"\b(?:length|size|sequence|nt|bp|bases|nucleotides|barcode)\b"
-_UMI_READ_WORDS = r"\b(?:read|r1|r2)\b"
-_UMI_OFFSET_WORDS = r"\b(?:position|location|offset|first|last|start|end)\b"
+_UMI_FIRST_READ = re.compile(r"\bfirst\s+read\b", re.I)
+_UMI_FIVE_PRIME_END = re.compile(r"\b5\s*['\u2019]?\s*[- ]?\s*(?:end|terminus|terminal)\b", re.I)
+_UMI_THREE_PRIME_END = re.compile(r"\b3\s*['\u2019]?\s*[- ]?\s*(?:end|terminus|terminal)\b", re.I)
+_UMI_ALTERNATIVE = re.compile(r"\b(?:either|or)\b", re.I)
+_UMI_READ_NAME = re.compile(r"\bread\s*name\b|\bfastq\s*(?:read\s*)?name\b|\bheader\b", re.I)
+_UMI_NAME_START = re.compile(r"\b(?:first|start|prefix|beginning)\b", re.I)
+_UMI_NAME_END = re.compile(r"\b(?:last|end|suffix|terminal)\b", re.I)
+_UMI_INDEX_READ = re.compile(r"\b(?:i[0-9]+|index)\s*reads?\b", re.I)
+_UMI_TRANSFER = re.compile(
+    r"\b(?:moved|transferred|added|appended|copied|inserted|placed|written|incorporated)\b"
+    r".{0,60}?\b(?:read\s*name|header|r[12]\b|read\s*[12]\b|fastq)\b", re.I)
+_UMI_DELIVERED_FASTQ = re.compile(
+    r"\b(?:submitted|deposited|delivered|uploaded|archived)\s+(?:[\w-]+\s+){0,2}fastq\b"
+    r"|\bfastq\s+files?\s+(?:submitted|deposited|delivered|uploaded|archived)\b", re.I)
+_UMI_NON_ASSERTION = re.compile(
+    r"\b(?:not|never|no|without|if|unless|may|might|could|would|either|or)\b"
+    r"|\bduring\s+(?:our\s+)?analysis\b|\bfor\s+(?:our\s+)?analysis\b", re.I)
 
 
 def _umi_clause(text):
@@ -304,104 +313,210 @@ def _umi_clause(text):
             if _UMI_KEYWORD.search(clause)] or [text]
 
 
-def _umi_structure_assertions(clauses):
-    """Collect per-clause read/length/offset assertions without overwriting."""
-    assertions = []
+def _umi_read_tokens(clause):
+    """The explicit analysis reads a clause binds its UMI structure to."""
+    reads = {f"R{match.group(1)}" for match in _UMI_READ.finditer(clause)}
+    if _UMI_FIRST_READ.search(clause):
+        reads.add("R1")
+    return sorted(reads)
+
+
+def _umi_position(clause):
+    """Resolve an explicit inline boundary; 5'/3' ends never infer from ``end``."""
+    positions = set()
+    if _UMI_FIVE_PRIME_END.search(clause):
+        positions.add("start")
+    if _UMI_THREE_PRIME_END.search(clause):
+        positions.add("end")
+    text = re.sub(r"\b[35]\s*['\u2019]?\s*[- ]?\s*(?:end|terminus|terminal)\b", " ", clause, flags=re.I)
+    # "first read" names R1, not the UMI boundary. First/last must modify
+    # the bounded length expression, not some other operation in the sentence.
+    positions.update(match.group(1).lower() for match in re.finditer(r"\b(start|end)\b", text, re.I))
+    for match in re.finditer(r"\b(first|last)\s+(\d+\s*(?:bp|bases?|nt|nucleotides|cycles))\b", text, re.I):
+        positions.add("start" if match.group(1).lower() == "first" else "end")
+    return next(iter(positions)) if len(positions) == 1 else ""
+
+
+def _umi_name_position(clause):
+    """Resolve the stated read-name location, if any."""
+    positions = set()
+    if _UMI_NAME_START.search(_UMI_FIRST_READ.sub("read 1", clause)):
+        positions.add("start")
+    if _UMI_NAME_END.search(clause):
+        positions.add("end")
+    return next(iter(positions)) if len(positions) == 1 else ""
+
+
+def _umi_inline_spans(clause):
+    """Separate only explicit component relations, never clause-wide products."""
+    reads = _umi_read_tokens(clause)
+    lengths = list(_UMI_LENGTH.finditer(clause))
+    if len(reads) <= 1 and len(lengths) <= 1:
+        return [clause]
+    spans = re.split(r"\band\b|,", clause, flags=re.I)
+    if len(spans) > 1 and all(len(_umi_read_tokens(span)) == 1 and len(list(_UMI_LENGTH.finditer(span))) == 1
+                              for span in spans):
+        return spans
+    # The accepted shared-component form must explicitly put both reads in
+    # the same relation. Merely seeing two reads elsewhere is insufficient.
+    shared_reads = r"(?:r1|read\s*1)\s+and\s+(?:r2|read\s*2)"
+    shared = re.search(rf"\b{shared_reads}\b\s+(?:start|end)\s+\d+\s*(?:bp|bases?|nt)\b"
+                       rf"|\b(?:first|last)\s+\d+\s*(?:bp|bases?|nt)\s+of\s+{shared_reads}\b", clause, re.I)
+    if shared and len(lengths) == 1 and not _umi_read_tokens(clause[:shared.start()] + clause[shared.end():]):
+        return [shared.group(0)]
+    return []
+
+
+def _umi_components(clauses):
+    """Resolve present UMI clauses into bounded components or contradictions.
+
+    Component identity follows the accepted v1.6.0 contract: inline components
+    are identified by read + boundary, read-name components by boundary.  A
+    declaration is only resolved when every present clause either contributes a
+    fully specified component or restates a compatible one; anything else stays
+    unresolved instead of guessing a structure.
+    """
+    inline = {}
+    name_lengths = {}
+    name_reads = {}
+    unresolved = False
+    conflicts = []
     for clause in clauses:
-        structure = {}
-        if not _UMI_UNKNOWN_STRUCTURE.search(clause):
-            match = _UMI_LENGTH.search(clause)
-            if match:
-                structure["length"] = match.group(1)
-        read = _UMI_READ.search(clause)
-        if read:
-            structure["read"] = f"R{read.group(1)}"
-        offset = _UMI_OFFSET.search(clause)
-        if offset:
-            structure["offset"] = offset.group(1).lower()
-        if structure:
-            assertions.append(structure)
-    return assertions
+        if _UMI_ALTERNATIVE.search(clause) or _UMI_UNKNOWN_STRUCTURE.search(clause):
+            unresolved = True
+            continue
+        if _UMI_READ_NAME.search(clause):
+            # A name relocation in an author's analysis is not evidence about
+            # the submitted FASTQs (G3), and negation cannot assert a component.
+            if not _UMI_DELIVERED_FASTQ.search(clause) or _UMI_NON_ASSERTION.search(clause):
+                unresolved = True
+                continue
+            lengths = {str(int(match.group(1))) for match in _UMI_NAME_LENGTH.finditer(clause)}
+            position = _umi_name_position(clause)
+            if len(lengths) != 1 or "0" in lengths or not position:
+                unresolved = True
+                continue
+            name_lengths.setdefault(position, set()).update(lengths)
+            for read in _umi_read_tokens(clause):
+                name_reads.setdefault(position, set()).add(read)
+            continue
+        if _UMI_INDEX_READ.search(clause) and not _UMI_TRANSFER.search(clause):
+            # An index-read design alone does not state the delivered
+            # representation; it cannot resolve the delivered FASTQ UMI.
+            unresolved = True
+            continue
+        spans = _umi_inline_spans(clause)
+        if not spans:
+            unresolved = True
+            continue
+        for span in spans:
+            read_tokens = _umi_read_tokens(span)
+            lengths = {str(int(match.group(1))) for match in _UMI_LENGTH.finditer(span)}
+            if not read_tokens or len(lengths) != 1 or "0" in lengths:
+                unresolved = True
+                continue
+            position = _umi_position(span)
+            for read in read_tokens:
+                state = inline.setdefault(read, {"positions": {}, "lengths": set()})
+                state["lengths"].update(lengths)
+                if position:
+                    state["positions"].setdefault(position, set()).update(lengths)
+    components = []
+    for position, lengths in sorted(name_lengths.items()):
+        if len(lengths) > 1:
+            conflicts.append(("READ_NAME", position, sorted(lengths)))
+            continue
+        reads = sorted(name_reads.get(position, set()))
+        component = {"representation": "READ_NAME", "position": position, "length": sorted(lengths)[0]}
+        if len(reads) == 1:
+            component["read"] = reads[0]
+        components.append(component)
+    for read, state in sorted(inline.items()):
+        explicit = {position: sorted(lengths) for position, lengths in state["positions"].items()}
+        for position, lengths in explicit.items():
+            if len(lengths) > 1:
+                conflicts.append((read, position, lengths))
+        if not explicit:
+            if len(state["lengths"]) > 1:
+                conflicts.append((read, "position-unspecified", sorted(state["lengths"])))
+            else:
+                unresolved = True
+            continue
+        written = set().union(*explicit.values()) if explicit else set()
+        if state["lengths"] - written:
+            conflicts.append((read, "position-unspecified", sorted(state["lengths"])))
+            continue
+        for position, lengths in sorted(explicit.items()):
+            if len(lengths) == 1:
+                components.append({"representation": "INLINE", "read": read,
+                                   "position": position, "length": lengths[0]})
+    return components, unresolved, conflicts
 
 
-def _umi_unknown_dimensions(text):
-    """Dimensions the declaration explicitly leaves unknown, if any."""
-    text = str(text or "")
-    if not re.search(_UMI_UNKNOWN_WORDS, text, re.I):
-        return set()
-    dimensions = set()
-    if re.search(_UMI_LENGTH_WORDS, text, re.I):
-        dimensions.add("length")
-    if re.search(_UMI_READ_WORDS, text, re.I):
-        dimensions.add("read")
-    if re.search(_UMI_OFFSET_WORDS, text, re.I):
-        dimensions.add("offset")
-    return dimensions or {"length", "read", "offset"}
+def _umi_structure_text(components):
+    """Serialize only fully resolved components under the frozen v1.6.0 grammar."""
+    records = []
+    for component in sorted(components, key=lambda item: (item["representation"], item.get("read", ""),
+                                                          item["position"], int(item["length"]))):
+        attributes = [f"representation={component['representation']}"]
+        if component.get("read"):
+            attributes.append(f"read={component['read']}")
+        attributes.append(f"position={component['position']}")
+        attributes.append(f"length={component['length']}")
+        records.append(";".join(attributes))
+    return "|".join(records)
 
 
 def _umi_declaration(value):
-    """Return ``(presence, data)`` for one UMI statement, or None.
+    """Return ``(presence, clauses)`` for one UMI statement, or None.
 
-    ``presence`` is ``absent``, ``present`` or ``unknown``.  For a present
-    declaration ``data`` carries the individual read/length/offset assertions
-    bound to the clauses that actually describe the UMI, plus any dimension the
-    statement explicitly leaves unknown.  An unrelated sequencing read length
-    outside the UMI clause is never bound.
+    ``presence`` is ``absent``, ``present`` or ``unknown``.  Present statements
+    carry the clauses that actually describe the UMI so component resolution can
+    bind every assertion to its own clause.  An analysis-only statement ("no
+    UMI-based deduplication") is not a library declaration.
     """
     text = str(value or "")
     if _UMI_ANALYSIS_GUARD.search(text):
         return None
     if _UMI_ABSENCE_PATTERN.search(text) or _norm_key(text) in _UMI_ABSENCE_TOKENS:
-        return "absent", None
+        return "absent", []
     if _norm_key(text) in _UMI_UNKNOWN_TOKENS:
-        return "unknown", None
-    if not _UMI_KEYWORD.search(text):
-        # A bare value under a UMI key: it declares this UMI's presence.
-        return "present", {"structures": _umi_structure_assertions([text]), "unknown": _umi_unknown_dimensions(text)}
+        return "unknown", []
     if _UMI_UNKNOWN_PRESENCE.search(text) and not _UMI_UNKNOWN_STRUCTURE.search(text):
-        return "unknown", None
-    return "present", {"structures": _umi_structure_assertions(_umi_clause(text)),
-                       "unknown": _umi_unknown_dimensions(text)}
+        return "unknown", []
+    return "present", _umi_clause(text)
 
 
 def _umi_status(values):
-    """Classify declared UMI facts into distinct presence and structure states.
+    """Classify declared UMI facts into presence, structure and status.
 
     Explicit absence stays separate from a missing statement; different absence
     wordings agree; an explicit ``unknown`` does not manufacture presence; and
     incompatible structure declarations stay conflicting rather than silently
-    resolving.  Presence with an incomplete or explicitly unknown structure stays
-    ``PRESENT_UNRESOLVED``.  An analysis-only statement ("no UMI-based
-    deduplication") is not a library declaration.
+    resolving.  Presence with an incomplete or explicitly unknown structure
+    stays ``PRESENT_UNRESOLVED``.  ``PRESENT_RESOLVED`` requires every present
+    component to be fully interpretable from the declaration itself.
     """
     if not values:
-        return "NOT_REPORTED", ""
+        return "NOT_REPORTED", "", ""
     context = _join(value for value, _ in values)
     declarations = [declaration for declaration in (_umi_declaration(value) for value, _ in values) if declaration]
     presence = {declaration[0] for declaration in declarations}
     if "absent" in presence and "present" in presence:
-        return "CONFLICT", context
+        return "CONFLICT", context, ""
     if "absent" in presence:
         # Unknown is not a contrary assertion; an explicit absence stands.
-        return "ABSENT", context
+        return "ABSENT", context, ""
     if "present" in presence:
-        assertions = []
-        unknown = set()
-        for declaration in declarations:
-            if declaration[0] != "present" or not declaration[1]:
-                continue
-            assertions.extend(declaration[1].get("structures", []))
-            unknown |= declaration[1].get("unknown", set())
-        for dimension in ("length", "read", "offset"):
-            observed = {assertion[dimension] for assertion in assertions if assertion.get(dimension)}
-            if len(observed) > 1:
-                return "CONFLICT", context
-        read_known = any(assertion.get("read") for assertion in assertions)
-        length_known = any(assertion.get("length") for assertion in assertions)
-        if read_known and length_known and not ({"read", "length"} & unknown):
-            return "PRESENT_RESOLVED", context
-        return "PRESENT_UNRESOLVED", context
-    return "NOT_REPORTED", context
+        clauses = [clause for declaration in declarations if declaration[0] == "present"
+                   for clause in declaration[1]]
+        components, unresolved, conflicts = _umi_components(clauses)
+        if conflicts:
+            return "CONFLICT", context, ""
+        if components and not unresolved:
+            return "PRESENT_RESOLVED", context, _umi_structure_text(components)
+        return "PRESENT_UNRESOLVED", context, ""
+    return "NOT_REPORTED", context, ""
 
 
 _STRAND_ALTERNATIVE = re.compile(
@@ -419,6 +534,16 @@ _STRAND_DUTP_PROCESS = re.compile(
 _STRAND_UDG_PROCESS = re.compile(
     r"\b(?:treated\s+with\s+(?:the\s+)?UDG|uracil[- ]DNA\s+glycosylase|UDG\s+(?:treatment|digestion))\b"
     r"|\b(?:dUTP|uracil)[- ](?:marked|containing)\b.{0,100}\b(?:not\s+amplif|degrad|digest|remov)", re.I)
+_STRAND_READ1 = r"(?:read[\s-]*1|read1|first\s+read|r1)"
+_STRAND_RNA_OBJECT = r"(?:original\s+rna|input\s+rna|messenger\s+rna|transcript(?:ome)?|mrna|rna)"
+_STRAND_RELATION = (r"(?:is|are|was|were|corresponds?\s+to|is\s+derived\s+from|are\s+derived\s+from|"
+                    r"derives?\s+from|is\s+from|are\s+from|represents?|matches?|comes?\s+from|"
+                    r"sequenced\s+from|generated\s+from)")
+_STRAND_READ_SUBJECT = re.compile(r"\b(?:read[\s-]*[12]|first\s+read|second\s+read|r[12])\b", re.I)
+_STRAND_ORIENTATION = re.compile(
+    rf"^\s+{_STRAND_RELATION}\s+(?:the\s+)?(?P<direction>anti-?sense|sense)\s+"
+    rf"(?:strand\s+)?(?:to|of|with\s+respect\s+to)\s+(?:the\s+)?{_STRAND_RNA_OBJECT}\b", re.I)
+_STRAND_NON_ASSERTION = re.compile(r"\b(?:not|never|either|or|if|unless|may|might|could|would)\b", re.I)
 
 
 def _declared_strand_direction(values):
@@ -446,6 +571,22 @@ def _declared_strand_direction(values):
             result.append(("stranded", ref))
         if not negative and not positive and _STRAND_DUTP_PROCESS.search(text) and _STRAND_UDG_PROCESS.search(text):
             result.append(("stranded", ref))
+        # Explicit read-to-transcript orientation statements are the only
+        # v1.6.0 free-text path that assigns FORWARD/REVERSE.  They must bind
+        # one first-read designation to a direction word and an RNA/transcript
+        # object inside the same clause; bare FR/RF, kit names or process
+        # wording still never assign orientation.
+        for clause in re.split(r"(?<=[.;])\s+|\n+", text):
+            subjects = list(_STRAND_READ_SUBJECT.finditer(clause))
+            for index, subject in enumerate(subjects):
+                if not re.fullmatch(_STRAND_READ1, subject.group(0), re.I):
+                    continue
+                end = subjects[index + 1].start() if index + 1 < len(subjects) else len(clause)
+                assertion = clause[subject.end():end]
+                match = _STRAND_ORIENTATION.match(assertion)
+                prefix = clause[:subjects[0].start()]
+                if match and not _STRAND_NON_ASSERTION.search(prefix + assertion):
+                    result.append(("sense" if match.group("direction").lower() == "sense" else "antisense", ref))
     return result
 
 
@@ -689,6 +830,8 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
         read_lengths = _explicit_values(geo, ("read_length", "read_lengths", "read_size"))
         read_lengths += _fact_values(all_facts, ("read_length", "read_lengths", "spot_length"))
         sample_index = _explicit_values(geo, ("sample_index", "sample_indices", "index_barcode"))
+        sample_index += _fact_values(all_facts, ("sample_index", "sample_indices", "index_barcode"))
+        sample_index = _dedupe_pairs(sample_index)
         umi_values = _explicit_values(geo, ("umi", "molecular_umi", "molecular_barcode"))
         umi_values += _fact_values(all_facts, ("umi", "molecular_umi", "molecular_barcode"))
         umi_values += [(value, ref) for value, ref in _scoped_pairs(scoped, scoped_refs, _UMI_TEXT_FIELDS, label)
@@ -696,7 +839,9 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
         umi_values = _dedupe_pairs(umi_values)
         cell_barcode = _explicit_values(geo, ("cell_barcode", "cell_barcode_sequence"))
         adapter = _explicit_values(geo, ("adapter", "adapter_context", "adapter_sequence"))
-        umi_status, umi_context = _umi_status(umi_values)
+        adapter += _fact_values(all_facts, ("adapter", "adapter_context", "adapter_sequence"))
+        adapter = _dedupe_pairs(adapter)
+        umi_status, umi_context, umi_structure = _umi_status(umi_values)
         if umi_status in {"PRESENT_UNRESOLVED", "CONFLICT"}:
             reasons.append("MOLECULAR_UMI_STRUCTURE_UNRESOLVED")
 
@@ -736,6 +881,7 @@ def build_library_metadata(gse, samples_meta, geo_evidence, sra_facts_by_srx, en
             "read_length_context": _join([value for value, _ in read_lengths]),
             "sample_index_context": _join([value for value, _ in sample_index]),
             "molecular_umi_context": umi_context, "molecular_umi_status": umi_status,
+            "molecular_umi_structure": umi_structure,
             "cell_barcode_context": _join([value for value, _ in cell_barcode]),
             "adapter_context": _join([value for value, _ in adapter]),
             "analysis_read_structure_status": read_status,

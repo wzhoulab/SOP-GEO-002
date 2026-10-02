@@ -1,9 +1,9 @@
-# SOP-GEO-002 v1.5.1 architecture decisions
+# SOP-GEO-002 v1.6.0 architecture decisions
 
 The current implementation retains the established scientific, identity,
 expected-artifact, integrity, recovery and publication responsibilities, with
-the accepted A–D changes and the bounded v1.5.1 additive-delivery repair
-recorded below. Its single maintained software
+the accepted A–D changes, the bounded v1.5.1 additive-delivery repair, and the
+Stage A frozen v1.6.0 changes recorded below. Its single maintained software
 lifecycle is `lifecycle/lifecycle.py`; bundle and installed copies are generated
 from it. The adopted BENEDICT specification is v1.0 at
 `3081ead99eb349053aca5753caf92fc9a294c239`, not a runtime dependency.
@@ -13,8 +13,8 @@ identified validation records.
 
 ## Product identity
 
-There is one platform-independent formal release archive, named
-`SOP-GEO-002-v1.5.1.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
+There is one platform-independent release archive, named
+`SOP-GEO-002-v1.6.0.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
 portable bundle platform and a deterministic content identity. Build metadata
 does not contain wall-clock timestamps. One set of archive bytes is published;
 platform qualification remains separate from this portable package identity.
@@ -40,14 +40,18 @@ User data and shared libraries are never lifecycle targets.
 
 ## Fetchngs projection
 
-The runtime projection is based on upstream nf-core/fetchngs 1.12.0 at commit
-`8ec2d934f9301c818d961b1e4fdf7fc79610bdc5`, with the upstream MIT license and
+The runtime projection is based on upstream nf-core/fetchngs 1.13.0 at commit
+`955c892d80927cee633765e6e390f9cc6b7235c9`, with the upstream MIT license and
 source/archive checksum recorded in `config/fetchngs_provenance.tsv`. The
 controlled local projection includes only files required to load the workflow
 and excludes the upstream Git repository, CI, development tests, documentation,
-and visual assets. It contains a bounded v1.2.0 compatibility change in
-`bin/sra_ids_to_runinfo.py`: it uses `email.message` header parameters instead
-of the removed `cgi` parser for response charset selection. Stage A also makes
+and visual assets. Its local modifications use `email.message` header parameters
+instead of the removed `cgi` parser for response charset selection, explicit
+HTTPS for scheme-less ENA `fastq_ftp` locations, CSV escaping in the new
+`subworkflows/local/channel_sra_create_csv` samplesheet path, disabled remote
+nf-core institution profiles, and retained wget `--server-response` transfer
+evidence. Upstream 1.13 removed `max_memory`; the accepted 12 GB task memory
+ceiling is held by the product-owned `process.resourceLimits` override. Stage A also makes
 `bin/sra_runinfo_to_ftp.py` use explicit HTTPS for scheme-less
 `ftp.sra.ebi.ac.uk/` locations after an actual HTTP 403 failure. Raw ENA
 `fastq_ftp` facts, file paths, mate identities, and MD5 checks are preserved.
@@ -89,7 +93,7 @@ be retained. A host launcher may receive an explicit
 GEO-002 does not download a framework or precreate the cache; the resolved
 host launcher may initialize an absent cache. After cleanup,
 the product-owned child environment sets `NXF_SYNTAX_PARSER=v1` for the
-frozen fetchngs 1.12.0 projection, and the same environment performs a local
+frozen fetchngs 1.13.0 projection, and the same environment performs a local
 projection config parse probe. User-provided `NXF_SYNTAX_PARSER` values have
 no authority. Python uses the same host python3 selected by preflight and
 requires numeric version >=3.11 without an upper-version whitelist.

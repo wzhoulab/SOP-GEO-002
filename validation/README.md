@@ -1,10 +1,16 @@
 # SOP-GEO-002 validation navigation
 
-Current release preparation: [v1.5.1 closeout](v1.5.1_release_closeout.md).
-It integrates the accepted [issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17)
+Current release: [v1.6.0 release closeout](v1.6.0_release_closeout.md). It
+records the Formal v1.6.0 artifact and inherits the accepted
+[v1.6.0 Stage C dual-platform qualification](v1.6.0_stage_c_qualification.md)
+on WSL2 x86_64 and native macOS arm64. The prior
+[v1.5.1 closeout](v1.5.1_release_closeout.md) integrates the accepted
+[issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17)
 additive-delivery repair on the [v1.5.0 release](v1.5.0_release_closeout.md)
 baseline. Stage A–D development was accepted at source
-`ab0c5806bb8574c47e02449aeb904f179ca8d25e`; #11–#14 are closed.
+`ab0c5806bb8574c47e02449aeb904f179ca8d25e`; #11–#14 are closed. The
+[v1.6.0 Stage B candidate](v1.6.0_stage_b_candidate.md) record is the historical
+candidate identity superseded by the Stage C final candidate.
 Historical stage reports describe their own time and identity, including
 then-pending work. The final closeout records explain evidence inheritance;
 publication does not rewrite historical runs as new executions.
@@ -16,7 +22,10 @@ publication does not rewrite historical runs as new executions.
 | Stage C user interaction/Run README/Doctor/Maintain | [Implementation and evidence](stage_c/implementation_and_evidence.md) |
 | Stage D complete joint-survey exercise | [Scope, outcomes, differences and limits](stage_d/README.md) |
 | Installed integration and real transfer | [Exact candidate identities and observations](stage_d/integrated_installed_evidence.md) |
+| Current v1.6.0 Formal release | [Release closeout record](v1.6.0_release_closeout.md) |
+| v1.6.0 dual-platform qualification | [Stage C exact-candidate qualification](v1.6.0_stage_c_qualification.md) |
 | Current v1.5.1 patch closeout | [Additive-delivery repair release record](v1.5.1_release_closeout.md) |
+| v1.6.0 Stage B candidate (historical) | [Candidate identity, scope and verification](v1.6.0_stage_b_candidate.md) |
 | Historical v1.5.0 release | [Release closeout record](v1.5.0_release_closeout.md) |
 | Prior Formal v1.2.0 | [Historical identity](v1.2.0_formal_release_identity.md) |
 

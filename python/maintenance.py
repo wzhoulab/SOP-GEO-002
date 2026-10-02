@@ -88,7 +88,7 @@ def _projection_copy(source: pathlib.Path, target: pathlib.Path) -> list[pathlib
         relative = path.relative_to(source)
         if relative.parts and relative.parts[0] in {".git", ".github", ".devcontainer", "docs", "tests"}:
             continue
-        if relative.name != "LICENSE" and relative.suffix.lower() in {".md", ".png", ".svg"}:
+        if relative.name != "LICENSE" and relative.suffix.lower() in {".md", ".png", ".svg", ".mmd"}:
             continue
         if not (relative.name in {"LICENSE", "main.nf", "modules.json", "nextflow.config", "nextflow_schema.json"} or relative.parts and relative.parts[0] in include_roots):
             continue
@@ -103,14 +103,14 @@ def _candidate_checks(root: pathlib.Path, source: pathlib.Path, candidate: pathl
     license_path = source / "LICENSE"
     license_ok = license_path.is_file() and license_path.read_text(encoding="utf-8").startswith("MIT License")
     _projection_copy(source, candidate)
-    workflow_path = candidate / "workflows/sra/main.nf"
+    workflow_path = candidate / "workflows/fetchngs.nf"
     workflow = workflow_path.read_text(encoding="utf-8") if workflow_path.is_file() else ""
     override = (root / "config/nextflow_override.config").read_text(encoding="utf-8")
     route_ok = ("params.download_method = 'ftp'" in override and
                 "sra_fastq_ftp" in workflow and
-                "params.download_method == 'sratools'" in workflow and
-                "params.download_method == 'aspera'" in workflow)
-    current = root / "vendor/fetchngs-1.12.0"
+                "download_method == 'sratools'" in workflow and
+                "download_method == 'aspera'" in workflow)
+    current = root / "vendor/fetchngs-1.13.0"
     current_paths = sorted(path.relative_to(current).as_posix() for path in current.rglob("*") if path.is_file())
     candidate_paths = sorted(path.relative_to(candidate).as_posix() for path in candidate.rglob("*") if path.is_file())
     comparison = candidate / "candidate_projection_comparison.tsv"
