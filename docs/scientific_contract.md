@@ -1,9 +1,10 @@
-# SOP-GEO-002 v1.6.0 candidate scientific contract
+# SOP-GEO-002 v1.6.0 scientific contract
 
-This is the v1.6.0 candidate contract prepared under
-[issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21): the accepted
+This is the Current Formal v1.6.0 contract, accepted under
+[issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21), qualified by
+Stage C on WSL2 x86_64 and native macOS arm64, and released through
+[issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23): the accepted
 v1.5.1 contract with the Stage A frozen G1–G5, R1–R3 and fetchngs 1.13 changes.
-Current Formal remains SOP-GEO-002 v1.5.1 until a separately authorized release.
 It replaces GEO-only preliminary-result lock-in with scoped member/library
 judgments and precisely linked official supplementation before selection, and
 adds the producer BRS-001 handoff with conditional UMI/strand interpretation.

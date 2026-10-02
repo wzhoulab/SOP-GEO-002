@@ -1,18 +1,17 @@
-# SOP-GEO-002 v1.6.0 candidate installation and runtime
+# SOP-GEO-002 v1.6.0 installation and runtime
 
-This document describes the v1.6.0 candidate source tree. Until the separately
-authorized v1.6.0 release exists, use the single Current Formal product archive
-and its matching checksum from the
-[formal v1.5.1 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.5.1):
+This document describes SOP-GEO-002 v1.6.0, the Current Formal product. Use the
+official product archive and its matching checksum from the
+[v1.6.0 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.6.0):
 
 ```text
-SOP-GEO-002-v1.5.1.tar.gz
-SOP-GEO-002-v1.5.1.tar.gz.sha256
+SOP-GEO-002-v1.6.0.tar.gz
+SOP-GEO-002-v1.6.0.tar.gz.sha256
 ```
 
 The [root README](../README.md#quick-start) is the primary Quick Start. The
 GitHub source archive is not the installable product. Verify the sidecar with
-`sha256sum -c SOP-GEO-002-v1.5.1.tar.gz.sha256` before extracting.
+`sha256sum -c SOP-GEO-002-v1.6.0.tar.gz.sha256` before extracting.
 
 ## Platform and evidence boundary
 
@@ -22,19 +21,25 @@ a bounded actual transfer, installation, the exact published v1.2.0 upgrade and
 uninstall. They retain their original v1.5.0 identity. The v1.5.1 closeout
 inherits that unchanged functional payload evidence and separately qualifies
 the exact v1.5.1 release artifact, its version identity and the v1.5.0 → v1.5.1
-upgrade. Exact identities and conditions are in the
-[v1.5.1 closeout record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.1/validation/v1.5.1_release_closeout.md)
+upgrade. The v1.6.0 Stage C qualification then ran the exact v1.6.0 payload on
+real WSL2 x86_64 and native macOS arm64 and qualifies the exact v1.6.0 release
+artifact, its version identity and the v1.5.1 → v1.6.0 upgrade. Exact
+identities and conditions are in the
+[v1.6.0 release closeout record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_release_closeout.md),
+the [Stage C qualification record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_stage_c_qualification.md),
 and the inherited
+[v1.5.1 closeout record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.1/validation/v1.5.1_release_closeout.md)
+with the
 [v1.5.0 release record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/v1.5.0_release_closeout.md).
 
 The portable archive is a packaging format, not evidence of universal platform
-support. The v1.6.0 target support scope is WSL2 x86_64 and native macOS arm64;
-the last native macOS arm64 acceptance belongs to the v1.2.0-era product
-identity, and a fresh native arm64 qualification of the exact v1.6.0 candidate
-on real hardware is required before any v1.6.0 Formal platform claim. Release-
-host Linux checks do not establish native Linux as another scientific support
-profile. The installer's platform recognition alone does not establish
-qualification.
+support. Formal v1.6.0 support is qualified for **WSL2 x86_64** and **native
+macOS arm64**: the accepted Stage C qualification ran the exact installed
+v1.6.0 payload on real hardware of both platforms, including supported
+acquisition, the installed v1.5.1 → v1.6.0 lifecycle upgrade, accepted-success
+work-root cleanup and real byte-level progress. Release-host Linux checks do
+not establish native Linux as another scientific support profile. The
+installer's platform recognition alone does not establish qualification.
 
 ## Host responsibilities
 
@@ -81,6 +86,19 @@ not the full scientific environment or dataset availability.
 
 ## Upgrade
 
+The directly qualified current route is an installed v1.5.1 → exact v1.6.0
+archive, exercised through the installed command on WSL2 x86_64 and native
+macOS arm64:
+
+```bash
+cd ~
+SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.6.0.tar.gz
+SOP-GEO-002 --version
+```
+
+`--version` then reports exactly `SOP-GEO-002 1.6.0`. Older releases follow
+their already qualified historical steps rather than an untested direct jump.
+
 For an intact v1.5.0 installation, download and verify the v1.5.1 archive and
 upgrade with the installed command:
 
@@ -102,11 +120,12 @@ SOP-GEO-002 --version
 
 The exact published v1.2.0 to v1.5.0 route was exercised during Stage D; the
 v1.5.0 to v1.5.1 upgrade through the installed command is exercised in the
-v1.5.1 closeout. The old installed lifecycle expects the retired uninstall shell
-and cannot consume the new layout directly. The new bundle's single lifecycle
-validates the old ownership record and removes the old registered shell during
-upgrade. Direct upgrade from other historical versions is not newly qualified
-here.
+v1.5.1 closeout, and the v1.5.1 to v1.6.0 upgrade is exercised in the v1.6.0
+Stage C qualification and release closeout. The old installed lifecycle expects
+the retired uninstall shell and cannot consume the new layout directly. The new
+bundle's single lifecycle validates the old ownership record and removes the
+old registered shell during upgrade. Direct upgrade from other historical
+versions to v1.6.0 is not newly qualified here.
 
 After migration, use the installed command for a later, separately released
 version: `SOP-GEO-002 --upgrade --from /absolute/or/Home-relative/archive.tar.gz`.

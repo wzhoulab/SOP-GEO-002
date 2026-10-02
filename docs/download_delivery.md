@@ -1,6 +1,6 @@
 # Download and delivery boundary
 
-This document describes the v1.6.0 candidate delivery implementation. Accepted identity,
+This document describes the v1.6.0 delivery implementation. Accepted identity,
 expected-set, integrity, completeness, recovery and no-clobber boundaries
 remain authoritative. Earlier releases retain their own evidence.
 

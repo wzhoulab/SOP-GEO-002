@@ -1,11 +1,13 @@
 # Changelog
 
-## 1.6.0 candidate — prepared under issue #21
+## 1.6.0 — 2026-10-02
 
-Not a release. Current Formal remains SOP-GEO-002 v1.5.1 until a separately
-authorized release; this entry records the Stage B candidate implemented from
-the accepted [Stage A](https://github.com/wzhoulab/SOP-GEO-002/issues/20)
-contract in [issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21).
+First Formal release qualified on **WSL2 x86_64 and native macOS arm64 on the
+same candidate bytes**. The accepted Stage A scope was implemented under
+[issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21), qualified under
+[issue #22](https://github.com/wzhoulab/SOP-GEO-002/issues/22), and published
+through [issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23) from the
+accepted [Stage A](https://github.com/wzhoulab/SOP-GEO-002/issues/20) contract.
 
 - **G1:** precisely linked current-library SRA/ENA `adapter` and
   `sample_index` facts now populate the existing `adapter_context` and
@@ -51,15 +53,45 @@ contract in [issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21).
   memory ceiling is held by the product-owned `process.resourceLimits`
   override. Upstream 1.13 routes/input classes outside the accepted direct
   route are not adopted.
-- **U2:** the v1.6.0 target support scope is WSL2 x86_64 and native macOS
-  arm64; the shared Darwin-arm64 code paths are preserved. Real native arm64
-  qualification of the exact candidate remains outstanding Stage C work and is
-  not claimed here.
+- **U2:** Formal platform support is now **WSL2 x86_64 + native macOS arm64**.
+  The accepted Stage C qualification ran the exact installed v1.6.0 payload on
+  real WSL2 x86_64 and real native Apple Silicon, including supported
+  acquisition, the installed v1.5.1 → v1.6.0 lifecycle upgrade, accepted-success
+  work-root cleanup and real byte-level progress. Native Linux is not a
+  separately qualified profile; the portable archive is a packaging format, not
+  universal platform support.
+- **U3:** the installed v1.5.1 → v1.6.0 upgrade is qualified through the
+  installed command on both supported platforms. A transition-only response is
+  supplied while the historical v1.5.1 upgrader, its rollback controls and an
+  active upgrade transaction coexist; routine `--version` remains exactly
+  `SOP-GEO-002 1.6.0` after transaction cleanup.
 - The 11-column `BRS001_handoff.tsv` contract, three-axis scientific
   admission, GSM selection, identity, expected-artifact authority,
   reconciliation, completeness, additive-delta acquisition and
   physically-self-contained delivery are unchanged. No migration or
   compatibility machinery is added for hypothetical v1.5.1 datasets.
+
+### Result and compatibility impact
+
+- Existing accepted historical deliveries are not rewritten and are not
+  automatically reanalyzed or backfilled; no blanket reanalysis requirement is
+  introduced. Previously accepted results retain their original release
+  identity.
+- New v1.6.0 runs use the tightened v1.6.0 metadata, UMI and strand semantics.
+- Downstream SOP-BRS-001 acceptance of the corrected producer handoff is
+  producer-interface acceptance, not BRS end-to-end analysis qualification.
+
+### Known limitations
+
+- Unsupported numeric-offset/ordering UMI structures remain unresolved rather
+  than guessed.
+- Multi-generation additive inheritance remains fail-closed and unsupported.
+- Acquisition remains the accepted public direct-archive `.fastq.gz` route only.
+- Native Linux is not a separately qualified platform profile.
+- Broader short-read coverage expansion and lifecycle tar extraction-filter
+  maintenance remain deferred. On Python versions that change the default
+  archive-extraction filter, the lifecycle prints an upstream `tarfile`
+  deprecation warning; no failure was observed on the qualified hosts.
 
 ## 1.5.1 — 2026-09-26
 

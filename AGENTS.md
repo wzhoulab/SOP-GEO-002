@@ -217,30 +217,28 @@ Stage A member-scope decisions and Stage B handoff semantics retained in
 the GSM roster, linked SRA/ENA evidence defines experiment, run and supported
 direct FASTQ facts, and no discovery label alone authorizes a download.
 
-The current product version is v1.5.1, a bounded additive-delivery/handoff
-patch of the accepted v1.5.0 release. Stages A–D (#11–#14) are accepted
-and closed at `ab0c5806bb8574c47e02449aeb904f179ca8d25e`; v1.5.0 was released
-under [issue #15](https://github.com/wzhoulab/SOP-GEO-002/issues/15). The
-v1.5.1 release closeout is authorized by
-[issue #18](https://github.com/wzhoulab/SOP-GEO-002/issues/18), including
-directly necessary documentation, focused verification, commit/push, merge, a
-new v1.5.1 tag and formal assets. It integrates the accepted
-[issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17) repair and no
-later roadmap work. The release record distinguishes prepared source from actual
-publication; authorization does not make an unfinished publication complete. Do
-not replace the user's active installation, rewrite history, expand scientific
-or platform support, or start BRS development. Preserve all accepted evidence,
-the GSE186775 delivery and GSE148465 exhausted occurrence. Use isolated
-task-owned homes and outputs for validation.
-
-The v1.6.0 candidate is prepared under
-[issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21) from the
-accepted [Stage A](https://github.com/wzhoulab/SOP-GEO-002/issues/20)
-contract on branch `work/v1.6.0-stage-b`. Current Formal remains v1.5.1; the
-v1.6.0 candidate is not released, not tagged, and not a Formal support claim.
-The v1.6.0 target support scope is WSL2 x86_64 and native macOS arm64, with
-fresh native arm64 qualification of the exact candidate still required before
-any Formal platform claim.
+The current product version is v1.6.0, the Formal release that adds the
+accepted G1–G5 metadata/UMI/strand corrections, the R1–R3 runtime corrections
+and the controlled fetchngs 1.13.0 projection to the accepted v1.5.1 payload.
+Stages A–D (#11–#14) are accepted and closed at
+`ab0c5806bb8574c47e02449aeb904f179ca8d25e`; v1.5.0 was released under
+[issue #15](https://github.com/wzhoulab/SOP-GEO-002/issues/15). The v1.5.1
+release closeout is recorded under
+[issue #18](https://github.com/wzhoulab/SOP-GEO-002/issues/18). The v1.6.0
+scope was accepted through [issue #20](https://github.com/wzhoulab/SOP-GEO-002/issues/20)
+(Stage A), [issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21)
+(Stage B) and [issue #22](https://github.com/wzhoulab/SOP-GEO-002/issues/22)
+(Stage C dual-platform qualification), and the Formal release closeout is
+authorized by [issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23),
+including directly necessary documentation, focused verification, commit/push,
+merge, a new v1.6.0 tag and formal assets. The release record distinguishes
+prepared source from actual publication; authorization does not make an
+unfinished publication complete. Formal v1.6.0 support is qualified for WSL2
+x86_64 and native macOS arm64; no other platform profile is claimed. Do not
+replace the user's active installation, rewrite history, expand scientific or
+platform support, or start BRS development. Preserve all accepted evidence, the
+GSE186775 delivery and GSE148465 exhausted occurrence. Use isolated task-owned
+homes and outputs for validation.
 
 The maintained lifecycle source is `lifecycle/lifecycle.py`, built by
 `scripts/build_release_bundle.sh` into the bundle root and installed control
