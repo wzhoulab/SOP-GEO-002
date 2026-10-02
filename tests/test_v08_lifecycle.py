@@ -157,6 +157,38 @@ class PortableLifecycleTests(unittest.TestCase):
         self.assertTrue((home / ".local/share/SOP-GEO-002/releases/1.6.0").is_dir())
         self.assertFalse(list((home / ".local/share/SOP-GEO-002/releases").glob("*.rollback-*")))
 
+    def test_v151_transition_probe_keeps_routine_v160_version_exact(self):
+        home = self.home("v151-transition-probe")
+        self._install_command(home)
+        product = home / ".local/share/SOP-GEO-002"
+        launcher = home / ".local/bin/SOP-GEO-002"
+        manifest = json.loads(lifecycle._manifest_path(home).read_text())
+
+        # Reproduce only the bounded state in which the v1.5.1 lifecycle has
+        # activated v1.6.0 and is checking the new launcher before deleting its
+        # old release and transactional control backups.
+        (product / "releases/1.5.1").mkdir()
+        (product / "transactions/.tx-v151-probe").mkdir()
+        (home / ".local/bin/SOP-GEO-002.rollback-v151-probe").write_text("old launcher\n")
+        (product / "lifecycle.py.rollback-v151-probe").write_text("old lifecycle\n")
+        environment = {**os.environ, "HOME": str(home)}
+        transition = subprocess.run([str(launcher), "--version"], cwd=home, env=environment,
+                                    text=True, capture_output=True)
+        self.assertEqual(transition.returncode, 0, transition.stdout + transition.stderr)
+        self.assertEqual(
+            transition.stdout.strip(),
+            f"SOP-GEO-002 1.6.0 release_identity={manifest['release_identity']} active_release=1.6.0",
+        )
+
+        shutil.rmtree(product / "transactions/.tx-v151-probe")
+        (home / ".local/bin/SOP-GEO-002.rollback-v151-probe").unlink()
+        (product / "lifecycle.py.rollback-v151-probe").unlink()
+        (product / "releases/1.5.1").rmdir()
+        routine = subprocess.run([str(launcher), "--version"], cwd=home, env=environment,
+                                 text=True, capture_output=True)
+        self.assertEqual(routine.returncode, 0, routine.stdout + routine.stderr)
+        self.assertEqual(routine.stdout.strip(), "SOP-GEO-002 1.6.0")
+
     def test_same_version_different_identity_is_rejected(self):
         home = self.home("same-version-conflict")
         self.assertEqual(lifecycle.install_bundle(self._bundle_root(), home), "INSTALLED")
@@ -237,9 +269,10 @@ class PortableLifecycleTests(unittest.TestCase):
                 (fault / "sitecustomize.py").write_text(
                     "import pathlib\n"
                     "original_unlink = pathlib.Path.unlink\n"
+                    f"controlled_target = pathlib.Path({str(product / victim)!r}).resolve()\n"
                     "def controlled_unlink(path, *args, **kwargs):\n"
                     "    result = original_unlink(path, *args, **kwargs)\n"
-                    f"    if path == pathlib.Path({str(product / victim)!r}):\n"
+                    "    if path.resolve() == controlled_target:\n"
                     f"        raise {error}('controlled deletion fault after removal')\n"
                     "    return result\n"
                     "pathlib.Path.unlink = controlled_unlink\n")

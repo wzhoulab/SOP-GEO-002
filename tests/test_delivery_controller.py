@@ -502,7 +502,11 @@ def additive_copier(predicate, action):
     return copier
 
 def inherited_only(case):
-    return lambda source: source.is_relative_to(case.prior.root)
+    # macOS exposes TemporaryDirectory paths through /var while resolved
+    # artifact paths use the canonical /private/var spelling.  Compare the
+    # canonical paths so the inherited-copy fault injection reaches the same
+    # source object on both supported platforms.
+    return lambda source: source.resolve().is_relative_to(case.prior.root.resolve())
 
 for label, action, expected_reason in (
         ("copy_failure", lambda source, target: (_ for _ in ()).throw(OSError("inherited source vanished")), "INHERITED_ARTIFACT_COPY_FAILED"),
