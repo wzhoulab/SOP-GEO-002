@@ -85,7 +85,9 @@ def experiment_facts(experiment, sample=None):
             normalized = tag.lower().replace('_', ' ').replace('-', ' ')
             # Retain declarations needed for the scientific axes. Contact and
             # personal identifiers are outside this reference review consumer.
-            if (re.search(r'protocol|antibody|library|rna|cell|tissue|source|growth|treatment|organism|sample type|assay|sequenc|material|molecule|purif|isolation', normalized) and
+            # Genotype/strain context can assign a shared protocol's branch to
+            # the current library; it cannot by itself prove a scientific axis.
+            if (re.search(r'protocol|antibody|library|rna|cell|tissue|source|growth|treatment|organism|sample type|assay|sequenc|material|molecule|purif|isolation|genotype|strain|condition|differentiation', normalized) and
                     not re.search(r'contact|email|address|phone|donor|patient|subject', normalized)):
                 attributes.append({'tag': tag, 'value': attribute.findtext('VALUE', '')})
         facts['explicitly_linked_sample'] = {
