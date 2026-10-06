@@ -178,5 +178,165 @@
     "reference_member_relationships": 41,
     "retained_official_response_count": 119,
     "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "043babdcf89a35691e52629d0217b79b09f1581a343ddb7290656080e8936dc7",
+    "geo_response_sha256": "b35137a8a841aed9d575a24d4d8ee56aa1dbd7015495c319733f8a1fe9f55047",
+    "geo_roster_count": 60,
+    "gse_accession": "GSE171537",
+    "limitation": "",
+    "reference_member_relationships": 60,
+    "retained_official_response_count": 173,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "23337d7d0b8dba5693d32bb44e818122ae05149e3aaccf6b6c5d01eb09822d72",
+    "geo_response_sha256": "310e89fd4c4ccf8a165fdc55bda30d20907bd296d6f0a4439a3ad69ee745dbbb",
+    "geo_roster_count": 20,
+    "gse_accession": "GSE171673",
+    "limitation": "",
+    "reference_member_relationships": 20,
+    "retained_official_response_count": 61,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "78f6b3961f838180a5f1453c651dc0a841773a2f3f9d833c5dda7b39d9baadd2",
+    "geo_response_sha256": "fb98e220d5ecfc4609e51a17ea682c7fe06c97fa75cec7895767a7b7e8f68a38",
+    "geo_roster_count": 14,
+    "gse_accession": "GSE178603",
+    "limitation": "",
+    "reference_member_relationships": 14,
+    "retained_official_response_count": 40,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "204ef56932f9b960027e24b60492a0274ccdd4ef974136f153082096b249dfec",
+    "geo_response_sha256": "fd8830f9910981824dea673804b97a0b36ef9b083f0e0aafd11d242d37cc35f9",
+    "geo_roster_count": 17,
+    "gse_accession": "GSE179145",
+    "limitation": "",
+    "reference_member_relationships": 17,
+    "retained_official_response_count": 48,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "2a9349f5a0b1f3f73a3da8dab386baa51a94bc953cde2e1420591fadd39ad970",
+    "geo_response_sha256": "db84d7adf9fc6614445f578d2ff64ca4a07df50aaa1b91f116365572a4ad7cb6",
+    "geo_roster_count": 8,
+    "gse_accession": "GSE180626",
+    "limitation": "",
+    "reference_member_relationships": 8,
+    "retained_official_response_count": 24,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "f2b338e573efda1c11c66c32b293cec92a3f30aaac8a2a6de1cf169a7460e28d",
+    "geo_response_sha256": "c14767bcf750a35460a1f8cd8d51137b47df142f9f1c033d9c417857a63e34a1",
+    "geo_roster_count": 6,
+    "gse_accession": "GSE188840",
+    "limitation": "",
+    "reference_member_relationships": 6,
+    "retained_official_response_count": 14,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "59dbb5a93d998d2241919d448b419ab98d72c3a4fb437becb45c1f5d6710bd77",
+    "geo_response_sha256": "3f208cc651c72b2f95edb0a2c8a135f78363c6677be08b670a73a7564ca6d3fb",
+    "geo_roster_count": 6,
+    "gse_accession": "GSE198034",
+    "limitation": "",
+    "reference_member_relationships": 6,
+    "retained_official_response_count": 15,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "98da0b47c2c9c062f05cac0c1fdf4e19def8d5f948a4daab4e59a111e52096d9",
+    "geo_response_sha256": "910b59a5376c4a1ef9a0aef4cd33c14fcafc817a924acfbf660848073d2afe52",
+    "geo_roster_count": 16,
+    "gse_accession": "GSE203070",
+    "limitation": "",
+    "reference_member_relationships": 16,
+    "retained_official_response_count": 49,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "ad419b36f5688a839b0d523bc6f0caed34fc68bf2a9f73cf13cd4055bf594bae",
+    "geo_response_sha256": "367edbe4fdafeff7b0c60c2f13b3633d1be17798c1261452c085b2deecc353af",
+    "geo_roster_count": 6,
+    "gse_accession": "GSE203518",
+    "limitation": "",
+    "reference_member_relationships": 6,
+    "retained_official_response_count": 19,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "366e3cf647fc87e9023e346fb5591912308476485d55f92ab41e87d3308933aa",
+    "geo_response_sha256": "bf674e26fe28e8c5b7171e06fbb057a94ca4c5235466d3042ebc0218af5a48e2",
+    "geo_roster_count": 16,
+    "gse_accession": "GSE203521",
+    "limitation": "",
+    "reference_member_relationships": 16,
+    "retained_official_response_count": 47,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "edbec96fe0a3239a70bc1ae03bf095d8a63cf731685510ad422ab556a666e89f",
+    "geo_response_sha256": "2b43d50d69886210705393666aeeae2da2a264e68b3954e0074a675336d3cda4",
+    "geo_roster_count": 16,
+    "gse_accession": "GSE205935",
+    "limitation": "",
+    "reference_member_relationships": 16,
+    "retained_official_response_count": 47,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "189a135b10f512175dd8ab9ec37205686d50c62cbd42ef5cc67bcba52eb84762",
+    "geo_response_sha256": "3dc1acbe711a27cd31749fc06be0f650a88f61f875caba89b7985f8758bfe7f0",
+    "geo_roster_count": 3,
+    "gse_accession": "GSE209603",
+    "limitation": "",
+    "reference_member_relationships": 3,
+    "retained_official_response_count": 9,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "5693a4db46176919e7460fbaba4bec3ebafd5b24c745292048b3a4fa7259fc6c",
+    "geo_response_sha256": "52f2879564275eb2c7ee634d6600238fa6639997a25a4fb05a3cc7acdc5c10b8",
+    "geo_roster_count": 2,
+    "gse_accession": "GSE212570",
+    "limitation": "",
+    "reference_member_relationships": 2,
+    "retained_official_response_count": 7,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "c3ddae15723bb8470ad2242376c4e839f15b34cdbb273e7f74c2511c538f2f5b",
+    "geo_response_sha256": "e72867e77821f65af2aea90ee9cf380c655b64962c5c6004f9f5ae6aba5b5535",
+    "geo_roster_count": 6,
+    "gse_accession": "GSE219013",
+    "limitation": "",
+    "reference_member_relationships": 6,
+    "retained_official_response_count": 19,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "0175c46df1423ca0495786747575ea8d97d186fb750cab080f66a55534716d37",
+    "geo_response_sha256": "d023db94a4d5c861ec0cc059001d457b8d191b3df1ca773f86fa6425edf95ba1",
+    "geo_roster_count": 8,
+    "gse_accession": "GSE220560",
+    "limitation": "",
+    "reference_member_relationships": 8,
+    "retained_official_response_count": 23,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "584b9be4b61b828c18d780945fdf059ac040ecd0dd11d115ae73c57dd05a5648",
+    "geo_response_sha256": "c7315a6ebf6e1a2e622f9b2c7c022e0354079643ba18b32b1f4fc91da8ded23c",
+    "geo_roster_count": 14,
+    "gse_accession": "GSE227541",
+    "limitation": "",
+    "reference_member_relationships": 14,
+    "retained_official_response_count": 40,
+    "unreconciled_package_sample_assertions": []
   }
 ]

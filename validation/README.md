@@ -67,6 +67,14 @@ or unassessed case counted separately. The report also retains the full
 determinate-reference denominator, paired coverage, and target recognition
 across every determinate reference target. These checks have been exercised
 with synthetic observations; actual cohort comparison remains pending.
+Axis agreement compares the recorded admission meaning (positive, negative,
+unresolved or conflict); finer biological/library categories remain in the
+reference and product records. Exact GSE/GSM/SRX joins preserve reference-only
+and product-only relationships. Product-only relationships are counted outside
+the independent-reference denominator. A dataset negative requires the complete
+member set; an observed target establishes the positive existential claim.
+Every material discrepancy needs an evidence-based owner classification bound
+to the exact frozen comparison inputs before the comparison can be frozen.
 
 Raw task-owned invocation archives remain outside the source repository, named
 and checksummed by the execution record. Source-only reference inputs retain
@@ -103,3 +111,9 @@ independently reviewed and reconciled. Product comparison follows that freeze.
 After the complete reference freeze, compile and freeze the stable full product
 journal with `python3 validation/compile_product_results.py --storage-root
 /path/to/workspace --freeze`.
+Then run `python3 validation/scientific_comparison.py` to compile the comparison
+and identify pending owner reviews. An explicit `--owners /path/to/reviews.tsv`
+binds the reviewed GSE/GSM/SRX, owner classification, evidence and rationale to
+the reported `comparison_inputs_sha256`; add `--freeze` only after all material
+discrepancies have an evidenced owner. These comparison commands have not yet
+been run on the actual cohort.
