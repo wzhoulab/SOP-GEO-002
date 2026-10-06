@@ -98,7 +98,7 @@ class IndependentSourceInputs(unittest.TestCase):
 
     def test_exactly_bound_sample_scientific_declaration_is_available_to_review(self):
         soft = gzip.compress(b'^SERIES = GSE1\n!Series_sample_id = GSM1\n^SAMPLE = GSM1\n!Sample_organism_ch1 = Mus musculus\n')
-        xml = b'<EXPERIMENT_PACKAGE_SET><EXPERIMENT_PACKAGE><EXPERIMENT accession="SRX1"><DESIGN><SAMPLE_DESCRIPTOR accession="SRS1"/></DESIGN></EXPERIMENT><SAMPLE accession="SRS1"><IDENTIFIERS><EXTERNAL_ID namespace="GEO">GSM1</EXTERNAL_ID></IDENTIFIERS><SAMPLE_ATTRIBUTES><SAMPLE_ATTRIBUTE><TAG>cell_count</TAG><VALUE>1</VALUE></SAMPLE_ATTRIBUTE><SAMPLE_ATTRIBUTE><TAG>genotype</TAG><VALUE>YTH-APOBEC</VALUE></SAMPLE_ATTRIBUTE><SAMPLE_ATTRIBUTE><TAG>contact_email</TAG><VALUE>private@example.invalid</VALUE></SAMPLE_ATTRIBUTE></SAMPLE_ATTRIBUTES></SAMPLE></EXPERIMENT_PACKAGE></EXPERIMENT_PACKAGE_SET>'
+        xml = b'<EXPERIMENT_PACKAGE_SET><EXPERIMENT_PACKAGE><EXPERIMENT accession="SRX1"><DESIGN><SAMPLE_DESCRIPTOR accession="SRS1"/></DESIGN></EXPERIMENT><SAMPLE accession="SRS1"><IDENTIFIERS><EXTERNAL_ID namespace="GEO">GSM1</EXTERNAL_ID></IDENTIFIERS><SAMPLE_ATTRIBUTES><SAMPLE_ATTRIBUTE><TAG>cell_count</TAG><VALUE>1</VALUE></SAMPLE_ATTRIBUTE><SAMPLE_ATTRIBUTE><TAG>genotype</TAG><VALUE>YTH-APOBEC</VALUE></SAMPLE_ATTRIBUTE><SAMPLE_ATTRIBUTE><TAG>fraction</TAG><VALUE>heavy polysome</VALUE></SAMPLE_ATTRIBUTE><SAMPLE_ATTRIBUTE><TAG>contact_email</TAG><VALUE>private@example.invalid</VALUE></SAMPLE_ATTRIBUTE></SAMPLE_ATTRIBUTES></SAMPLE></EXPERIMENT_PACKAGE></EXPERIMENT_PACKAGE_SET>'
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             archive = root / 'invocation.tar.gz'
@@ -115,7 +115,8 @@ class IndependentSourceInputs(unittest.TestCase):
         sample = members[0]['official_experiment_facts'][0]['facts']['explicitly_linked_sample']
         self.assertEqual(sample['sample_accession'], 'SRS1')
         self.assertEqual(sample['scientific_attributes'], [{'tag': 'cell_count', 'value': '1'},
-                                                        {'tag': 'genotype', 'value': 'YTH-APOBEC'}])
+                                                        {'tag': 'genotype', 'value': 'YTH-APOBEC'},
+                                                        {'tag': 'fraction', 'value': 'heavy polysome'}])
         self.assertNotIn('private@example.invalid', str(members))
 
 if __name__ == '__main__':
