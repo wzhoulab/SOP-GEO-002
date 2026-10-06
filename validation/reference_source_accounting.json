@@ -2008,5 +2008,15 @@
     "reference_member_relationships": 101,
     "retained_official_response_count": 304,
     "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "c05341d434b004e790633405e33362da69bb2263cd9f9b81bc7a3014dda89e01",
+    "geo_response_sha256": "df5ea7a4af0b4f1de1e72df18ad1f842f277ca75d81357e13675494cefc9c8b4",
+    "geo_roster_count": 36,
+    "gse_accession": "GSE253677",
+    "limitation": "",
+    "reference_member_relationships": 36,
+    "retained_official_response_count": 109,
+    "unreconciled_package_sample_assertions": []
   }
 ]
