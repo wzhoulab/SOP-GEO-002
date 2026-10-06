@@ -2328,5 +2328,45 @@
     "reference_member_relationships": 20,
     "retained_official_response_count": 61,
     "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "998010c76471561f05b2dbb25cc595d3fe4dd7b70e3d2062e4439e77b8be5a86",
+    "geo_response_sha256": "f07b6238cdb76957d0d477b5895967a516b852dbcf21f487d2b228f302546784",
+    "geo_roster_count": 8,
+    "gse_accession": "GSE269963",
+    "limitation": "",
+    "reference_member_relationships": 8,
+    "retained_official_response_count": 25,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "674ac817ee8be97c4ab04fbd4276e54bcb2df92ec67276f2ae8be971417c8df2",
+    "geo_response_sha256": "d21941b91319b2944aca3a77b5e4b878023b7bf8b87513c12d3c823f63228592",
+    "geo_roster_count": 6,
+    "gse_accession": "GSE270051",
+    "limitation": "",
+    "reference_member_relationships": 6,
+    "retained_official_response_count": 25,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "83af6a2efc502f9f93d60d42b8256deb41230eae9ead5d5f40244163e89d66a0",
+    "geo_response_sha256": "e07774965b9a3fca885be5b091e002cdf3df92fea1a1d9af42de5168498f28ef",
+    "geo_roster_count": 1,
+    "gse_accession": "GSE270215",
+    "limitation": "",
+    "reference_member_relationships": 1,
+    "retained_official_response_count": 4,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "4537530601343025f00c271c88ec8081c9c57b08027604f5ff4ca3b7d3037315",
+    "geo_response_sha256": "b0d2f01f24c6391b9c2f655bb19c6e4ffbfb4e59f46355ebe1b6ce499ac319f9",
+    "geo_roster_count": 9,
+    "gse_accession": "GSE270357",
+    "limitation": "",
+    "reference_member_relationships": 9,
+    "retained_official_response_count": 28,
+    "unreconciled_package_sample_assertions": []
   }
 ]
