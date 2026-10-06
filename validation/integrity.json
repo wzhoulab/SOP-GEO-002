@@ -1,0 +1,51 @@
+{
+  "accepted_roster_sources": [
+    {
+      "accepted_commit": "20bcbe69fb6e5855935da3d2d74d0012ccc8cb4f",
+      "accepted_path": "validation/stage1_startup/stage0-rules-1.2.1/data/locked_gse.tsv",
+      "accepted_sha256": "fd5bb72671dd5aa3dfaf3c903c80742dcb6729330a101cf5a82c81420c267d66",
+      "stage": "stage0"
+    },
+    {
+      "accepted_commit": "ef3353556b6396f62b7a233ed726c1ce2602d7b1",
+      "accepted_path": "stage1/data/locked_gse.tsv",
+      "accepted_sha256": "4841a9a1bf6f282934dbe69533ea93fa930f66c7dc17435fd6ee683bdc58abc1",
+      "stage": "stage1"
+    },
+    {
+      "accepted_commit": "20bcbe69fb6e5855935da3d2d74d0012ccc8cb4f",
+      "accepted_path": "stage2/data/locked_gse.tsv",
+      "accepted_sha256": "a01593589586cf2ecf8a10550f97e3115bca88c5a7fcc257fb557f6611b12680",
+      "stage": "stage2"
+    }
+  ],
+  "benedict_review_commit": "bdc993d624fc052fb144f04f9a4b08cbd2f03c2b",
+  "cohort_frozen_utc": "2026-10-06T01:57:43.167960+00:00",
+  "cohort_manifest_sha256": "9b180367c7ed6e4ea6eb8d6ceb87597508da8cd337251278996b4b2030c9cee8",
+  "cohort_rows": 1000,
+  "cross_stage_overlap": 0,
+  "durable_roster": {
+    "comparison": "stage, original source record index, and GSE match both supplied archives",
+    "gse": 1000,
+    "sha256": "efb03378c822169bfcd089bc0c919657661734e91227175049b20d1a39283678",
+    "source_commit": "c67e950ec299fa626acc23181ebde58a4bb7aec4",
+    "source_git_blob": "1a35da4d1115919c164a7c27cb2b32b74027023c",
+    "source_path": "validation/joint_survey_datasets.tsv",
+    "source_repository": "wzhoulab/SOP-GEO-003"
+  },
+  "execution_order": "exact v1.6.0 survey_roster_scope.tsv row order; original GEO-003 record position retained independently",
+  "formal_archive_sha256": "906245023b9afa3741b63d68302b3432f517e20502fd667ed7b1a4d15dbdacbf",
+  "formal_release_identity": "9a0ed8adc392c1c7dadd76b7e5fa201c7f9ea8c431c6a65f95dcbc3f14ce3b8b",
+  "formal_source_commit": "792ec95625a167db1e30f7c46b415f9c048e1fea",
+  "historical_execution_roster_sha256": "d173eb00efe76bd95a55027138bf68d7195f3e4570fb070131a36242a1a5bf69",
+  "historical_integrity_record_sha256": "b11d4335bcb6c23d8ba1d58610c0a305530556b0d8d39121aec4563a65193330",
+  "read_file_transfers_authorized": 0,
+  "specification_version": "1.0",
+  "stage_contract": "https://github.com/wzhoulab/SOP-GEO-002/issues/25#issuecomment-6007666897",
+  "stage_counts": {
+    "stage0": 100,
+    "stage1": 500,
+    "stage2": 400
+  },
+  "unique_gse": 1000
+}

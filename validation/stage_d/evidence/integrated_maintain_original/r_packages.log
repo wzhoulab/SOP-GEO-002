@@ -1,6 +1,0 @@
-Setting options('download.file.method.GEOquery'='auto')
-Setting options('GEOquery.inmemory.gpl'=FALSE)
-R_PACKAGE_MAINTENANCE=PASS
-schema_version	package	status	version	repository	library_path	api_probe
-1.1.0	GEOquery	LOADABLE	2.74.0	Bioconductor	/home/yangeforever/miniconda3/lib/R/library/GEOquery	PASS
-1.1.0	Biobase	LOADABLE	2.62.0	Bioconductor	/home/yangeforever/miniconda3/lib/R/library/Biobase	PASS

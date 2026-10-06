@@ -14,11 +14,11 @@ import json
 import os
 import pathlib
 import select
-import shutil
 import signal
 import subprocess
 import tarfile
 import time
+import uuid
 from datetime import datetime, timezone
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -26,7 +26,8 @@ FIELDS = ['gse_accession', 'source_stage', 'started_utc', 'ended_utc', 'installe
           'release_identity', 'entry_exit_code', 'selection_sent', 'authorization_reached',
           'last_record_stage', 'discovery_result', 'discovery_reason', 'identity_result',
           'identity_reason', 'metadata_validation_state', 'approved_srr_count',
-          'expected_file_count', 'raw_archive', 'raw_archive_sha256', 'capture_error']
+          'expected_file_count', 'raw_archive', 'raw_archive_sha256', 'capture_error',
+          'read_file_transfers_authorized']
 
 
 def utc_now():
@@ -61,6 +62,10 @@ def current_candidate(root, gse, before):
 
 
 def archive_candidate(source, raw_root, gse):
+    # This Stage never accepts a read-file payload, even if the harness is wrong.
+    if any(path.name.lower().endswith(('.fastq', '.fq', '.fastq.gz', '.fq.gz'))
+           for path in source.rglob('*') if path.is_file()):
+        raise RuntimeError('READ_FILE_PAYLOAD_FORBIDDEN')
     raw_root.mkdir(parents=True, exist_ok=True)
     target = raw_root / f'{gse}-{source.name}.tar.gz'
     with tarfile.open(target, 'w:gz') as archive:
@@ -74,7 +79,7 @@ def run_one(gse, stage, home, raw_root, command, version, identity, timeout):
     before = set(output_root.glob(f'.{gse}.candidate.*'))
     log_root = raw_root / 'entry_logs'
     log_root.mkdir(parents=True, exist_ok=True)
-    log_path = log_root / f'{gse}.log'
+    log_path = log_root / f'{gse}-{uuid.uuid4().hex[:12]}.log'
     env = dict(os.environ, HOME=str(home), SOP_GEO_002_FORMAL_ROOT=str(output_root),
                PYTHONDONTWRITEBYTECODE='1')
     env.pop('SOP_GEO_002_ROOT', None)  # The installed release must own execution.
@@ -82,7 +87,8 @@ def run_one(gse, stage, home, raw_root, command, version, identity, timeout):
     row = dict.fromkeys(FIELDS, '')
     row.update(gse_accession=gse, source_stage=stage, started_utc=started,
                installed_version=version, release_identity=identity,
-               selection_sent='FALSE', authorization_reached='FALSE')
+               selection_sent='FALSE', authorization_reached='FALSE',
+               read_file_transfers_authorized='0')
     process = subprocess.Popen([str(command), gse], cwd=home, env=env,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, start_new_session=True, bufsize=0)
@@ -102,6 +108,7 @@ def run_one(gse, stage, home, raw_root, command, version, identity, timeout):
             if not data:
                 break
             log.write(data)
+            log.flush()
             seen = (seen + data.decode('utf-8', errors='replace'))[-8000:]
             if 'Selection: ' in seen and row['selection_sent'] == 'FALSE':
                 process.stdin.write(b'A\n')
@@ -126,6 +133,8 @@ def run_one(gse, stage, home, raw_root, command, version, identity, timeout):
             process.wait()
         tail = process.stdout.read() or b''
         log.write(tail)
+    process.stdin.close()
+    process.stdout.close()
     row['entry_exit_code'] = str(process.returncode)
     row['ended_utc'] = utc_now()
     if captured is None:
@@ -136,7 +145,7 @@ def run_one(gse, stage, home, raw_root, command, version, identity, timeout):
             row['capture_error'] = (row['capture_error'] + ';' if row['capture_error'] else '') + f'POSTRUN_CAPTURE_FAILED:{error}'
     if captured is not None:
         archive, digest = captured
-        row['raw_archive'], row['raw_archive_sha256'] = os.path.relpath(archive, HERE.parents[1]), digest
+        row['raw_archive'], row['raw_archive_sha256'] = os.path.relpath(archive, HERE.parent.parent), digest
         if row['authorization_reached'] == 'FALSE':
             _record_product_rows(current_candidate(output_root, gse, before), row)
     return row
@@ -164,10 +173,8 @@ def main():
     parser.add_argument('--home', required=True, type=pathlib.Path)
     parser.add_argument('--raw-root', required=True, type=pathlib.Path)
     parser.add_argument('--limit', type=int, default=0)
-    parser.add_argument('--timeout', type=int, default=1800)
-    parser.add_argument('--subset', choices=('all', 'historical_short_hint', 'remaining_roster'),
-                        default='all')
-    parser.add_argument('--output', type=pathlib.Path, default=HERE / 'cohort_execution.tsv')
+    parser.add_argument('--timeout', type=int, default=172800)
+    parser.add_argument('--output', type=pathlib.Path, default=HERE / 'execution_results.tsv')
     parser.add_argument('--gse', action='append', default=[],
                         help='Run only this locked GSE; repeat for focused rechecks')
     parser.add_argument('--rerun', action='store_true',
@@ -178,16 +185,20 @@ def main():
     manifest_path = home / '.local/share/SOP-GEO-002/INSTALL_MANIFEST.json'
     manifest = json.loads(manifest_path.read_text())
     command = home / '.local/bin/SOP-GEO-002'
-    if manifest.get('version') != '1.5.0' or not command.is_file() or not (home / manifest['active_release_path']).is_dir():
-        raise RuntimeError('Installed v1.5.0 candidate identity is unavailable')
-    with (HERE / 'survey_roster_scope.tsv').open(encoding='utf-8', newline='') as handle:
+    integrity = json.loads((HERE / 'integrity.json').read_text())
+    if (manifest.get('version') != '1.6.0' or
+        manifest.get('release_identity') != integrity['formal_release_identity'] or
+        not command.is_file() or not (home / manifest['active_release_path']).is_dir()):
+        raise RuntimeError('Exact installed v1.6.0 Formal identity is unavailable')
+    for item in manifest['files']:
+        path = home / item['path']
+        if not path.is_file() or hash_file(path) != item['sha256']:
+            raise RuntimeError('Installed Formal payload identity mismatch: ' + item['path'])
+    if hash_file(HERE / 'cohort_manifest.tsv') != integrity['cohort_manifest_sha256']:
+        raise RuntimeError('Frozen cohort checksum mismatch')
+    with (HERE / 'cohort_manifest.tsv').open(encoding='utf-8', newline='') as handle:
         scope = list(csv.DictReader(handle, delimiter='\t'))
-    targets = [item for item in scope if
-               args.subset == 'all' or
-               (args.subset == 'historical_short_hint' and
-                item['historical_scope_hint'] != 'NO_SHORT_INDEX_HINT') or
-               (args.subset == 'remaining_roster' and
-                item['historical_scope_hint'] == 'NO_SHORT_INDEX_HINT')]
+    targets = scope
     if args.gse:
         requested = set(args.gse)
         if requested - {item['gse_accession'] for item in scope}:
@@ -199,7 +210,10 @@ def main():
     if output.is_file():
         with output.open(encoding='utf-8', newline='') as handle:
             completed = {item['gse_accession']: item for item in csv.DictReader(handle, delimiter='\t')}
-    todo = targets if args.rerun else [item for item in targets if item['gse_accession'] not in completed]
+    todo = targets if args.rerun else [item for item in targets if
+        item['gse_accession'] not in completed or
+        not completed[item['gse_accession']]['entry_exit_code'] or
+        completed[item['gse_accession']]['capture_error']]
     if args.limit:
         todo = todo[:args.limit]
     for item in todo:

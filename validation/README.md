@@ -1,57 +1,69 @@
-# SOP-GEO-002 validation navigation
+# Issue #25: v1.6.1 1,000-GSE validation
 
-Current release: [v1.6.0 release closeout](v1.6.0_release_closeout.md). It
-records the Formal v1.6.0 artifact and inherits the accepted
-[v1.6.0 Stage C dual-platform qualification](v1.6.0_stage_c_qualification.md)
-on WSL2 x86_64 and native macOS arm64. The prior
-[v1.5.1 closeout](v1.5.1_release_closeout.md) integrates the accepted
-[issue #17](https://github.com/wzhoulab/SOP-GEO-002/issues/17)
-additive-delivery repair on the [v1.5.0 release](v1.5.0_release_closeout.md)
-baseline. Stage A–D development was accepted at source
-`ab0c5806bb8574c47e02449aeb904f179ca8d25e`; #11–#14 are closed. The
-[v1.6.0 Stage B candidate](v1.6.0_stage_b_candidate.md) record is the historical
-candidate identity superseded by the Stage C final candidate.
-Historical stage reports describe their own time and identity, including
-then-pending work. The final closeout records explain evidence inheritance;
-publication does not rewrite historical runs as new executions.
+This Stage is in progress and is **not ready for acceptance or release
+closeout**. [Issue #25](https://github.com/wzhoulab/SOP-GEO-002/issues/25)
+and its latest owner scope revision are the Stage Contract and handoff record.
 
-| Evidence | What to read |
-| --- | --- |
-| Stage A scientific/identity and acquisition | [Implementation and evidence](stage_a/implementation_and_evidence.md) |
-| Stage B producer metadata/handoff | [Implementation and evidence](stage_b/implementation_and_evidence.md) |
-| Stage C user interaction/Run README/Doctor/Maintain | [Implementation and evidence](stage_c/implementation_and_evidence.md) |
-| Stage D complete joint-survey exercise | [Scope, outcomes, differences and limits](stage_d/README.md) |
-| Installed integration and real transfer | [Exact candidate identities and observations](stage_d/integrated_installed_evidence.md) |
-| Current v1.6.0 Formal release | [Release closeout record](v1.6.0_release_closeout.md) |
-| v1.6.0 dual-platform qualification | [Stage C exact-candidate qualification](v1.6.0_stage_c_qualification.md) |
-| Current v1.5.1 patch closeout | [Additive-delivery repair release record](v1.5.1_release_closeout.md) |
-| v1.6.0 Stage B candidate (historical) | [Candidate identity, scope and verification](v1.6.0_stage_b_candidate.md) |
-| Historical v1.5.0 release | [Release closeout record](v1.5.0_release_closeout.md) |
-| Prior Formal v1.2.0 | [Historical identity](v1.2.0_formal_release_identity.md) |
+The baseline being executed is the actual installed **v1.6.0 Current Formal**:
+source `792ec95625a167db1e30f7c46b415f9c048e1fea`, archive SHA-256
+`906245023b9afa3741b63d68302b3432f517e20502fd667ed7b1a4d15dbdacbf`, portable
+release identity `9a0ed8adc392c1c7dadd76b7e5fa201c7f9ea8c431c6a65f95dcbc3f14ce3b8b`.
+The archive was retrieved through the official GitHub release route, checked
+against its published sidecar, and installed in a task-owned Home on WSL2
+x86_64. The user's active installation and earlier accepted results are outside
+this exercise.
 
-## Original joint-survey cohort and short-read results
+[cohort_manifest.tsv](cohort_manifest.tsv) freezes exactly 1,000 unique GSEs:
+Stage 0 = 100, Stage 1 = 500, Stage 2 = 400; cross-stage overlap = 0. SHA-256:
+`9b180367c7ed6e4ea6eb8d6ceb87597508da8cd337251278996b4b2030c9cee8`.
+Execution order is the exact immutable v1.6.0 execution-roster order. The
+original GEO-003 stage record position is retained separately. The accepted
+original Git rosters and durable GEO-003 roster reconcile; [integrity.json](integrity.json)
+records their exact identities and the current BENEDICT v1.0 review commit.
 
-The full Stage 0/1/2 population is 100 + 500 + 400 distinct GSEs. All 1,000
-were invoked through the installed product, including studies without an old
-short-read hint. No GSE was silently omitted because of exclusion, missing
-sources, mixed technology, review or a failed request.
+[execution_results.tsv](execution_results.tsv) is the append-only invocation
+record. An interrupted invocation retains its own archive identity and is
+retried; it is never represented as a completed observation. Every successful
+capture excludes FASTQ payloads. The installed product performs discovery,
+identity resolution, normal All selection when offered, and its supported
+metadata/pre-transfer path; the runner sends Quit at authorization. No read
+transfer is authorized: **`read_file_transfers_authorized = 0`**.
 
-- [Complete roster and provenance](stage_d/survey_roster_scope.tsv),
-  [source integrity](stage_d/roster_integrity.json).
-- [Every dataset outcome](stage_d/dataset_results.tsv) and
-  [summary with separate denominators](stage_d/cohort_summary.json).
-- [30,330 member records](stage_d/member_results.tsv), with final assessments
-  distinguished from preliminary-only rows.
-- [18,829 declared file references](stage_d/file_references.tsv): metadata only,
-  **not transferred or body-integrity-verified by this cohort exercise**.
-- [1,006 recoverable historical member comparisons](stage_d/historical_member_comparison.tsv):
-  832 agree and 174 differ; explanations remain in the Stage D README.
+Independent reference inputs are extracted by [reference_inputs.py](reference_inputs.py)
+from retained raw GEO SOFT, SRA XML and ENA responses. Only official response
+provenance columns are read from the mixed identity evidence record; derived
+scientific assessments are ignored. Product classifications, selected GSMs,
+approved SRRs, and file-discovery results are not reference inputs. Exact GEO
+and explicit SRA/ENA assertions establish member relationships; shared BioSample
+identity and query filenames do not. Reference adjudication, freeze and comparison
+remain unfinished. No accuracy, sensitivity, specificity, precision or NPV
+claim has yet been established; no implementation defect or scientific-contract
+counterexample disposition is claimed at this point.
 
-The cohort had zero unexecuted GSEs and zero authorized read transfers. Of the
-studies, 765 have an observed short-read member; this is not the number of
-scientifically eligible studies. 969 lack a complete historical final-member
-baseline. 229 retain official identity-source gaps; GSE328870 separately stops
-at GEO roster discovery. Review/source-limited outcomes do not prove biological
-exclusion or absence of public FASTQs. Large raw archives and original transfer
-files remain at the identified retained locations; the essential tables and
-small review records are committed here.
+Raw task-owned invocation archives remain outside the source repository, named
+and checksummed by the execution record. Source-only reference inputs retain
+the response checksum, retrieval provenance and invocation observation interval.
+The final compact reference and scientific comparison evidence will replace
+this provisional navigation when the complete exercise reconciles.
+
+The superseded current validation tree was removed from this branch. Its exact
+historical evidence remains available under [immutable v1.6.0](https://github.com/wzhoulab/SOP-GEO-002/tree/v1.6.0/validation)
+and earlier Formal tags/releases. Removing it from the Stage branch does not
+invalidate or reanalyze earlier Formal results. The approved [scientific contract](../docs/scientific_contract.md)
+is unchanged. Merge, tag, Release publication and Current Formal transition
+remain separately authorized future actions.
+
+Direct validation commands (task-owned paths are explicit arguments):
+
+```sh
+python3 validation/freeze_cohort.py --geo003 /path/to/exact-GEO-003-checkout
+python3 tests/test_issue25_cohort.py
+python3 validation/run_cohort.py --home /path/to/task-home --raw-root /path/to/raw/baseline
+python3 validation/reference_inputs.py --storage-root /path/to/workspace --output /path/to/raw/reference/member_inputs.jsonl --source-accounting /path/to/raw/reference/source_accounting.json
+```
+
+`freeze_cohort.py` establishes the freeze before execution; do not rerun it to
+change an in-use freeze record. `run_cohort.py` verifies the installed Formal
+payload and frozen cohort, preserves invocation evidence, and continues missing
+or interrupted entries. It orchestrates the formal product and provides no
+alternate scientific classifier or downloader.

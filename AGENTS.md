@@ -212,8 +212,9 @@ Completion means the current authorized target and proportionate evidence are cl
 This repository adopts BENEDICT specification v1.0 from commit
 `3081ead99eb349053aca5753caf92fc9a294c239`. The approved scientific
 authority is [docs/scientific_contract.md](docs/scientific_contract.md), with
-Stage A member-scope decisions and Stage B handoff semantics retained in
-`validation/stage_a/` and `validation/stage_b/`. A GSE is one task; GEO defines
+Stage A member-scope decisions and Stage B handoff semantics retained under
+immutable `v1.6.0:validation/stage_a/` and `v1.6.0:validation/stage_b/`.
+A GSE is one task; GEO defines
 the GSM roster, linked SRA/ENA evidence defines experiment, run and supported
 direct FASTQ facts, and no discovery label alone authorizes a download.
 
@@ -240,11 +241,33 @@ platform support, or start BRS development. Preserve all accepted evidence, the
 GSE186775 delivery and GSE148465 exhausted occurrence. Use isolated task-owned
 homes and outputs for validation.
 
+The current authorized maintenance boundary is
+[Issue #25](https://github.com/wzhoulab/SOP-GEO-002/issues/25), including the
+[latest owner scope revision](https://github.com/wzhoulab/SOP-GEO-002/issues/25#issuecomment-6007666897).
+It targets the complete v1.6.1 substantive patch from exact v1.6.0 Formal
+`792ec95625a167db1e30f7c46b415f9c048e1fea` on `work/v1.6.1-issue-25`:
+the locked 1,000-GSE cohort, installed exact-Formal execution, independent
+current member references frozen before comparison, explicit scientific
+denominators/metrics, supported pre-transfer validation with zero FASTQ
+authorization, and complete replacement of current validation evidence.
+Contract-preserving defects may be corrected and revalidated. Scientific
+contract, acquisition route and Formal platform scope remain frozen. Commit,
+non-force push of the Stage branch and Issue #25 progress/handoff comments are
+authorized; merge, tag, Release, Current Formal transition and read transfer
+are excluded. The earlier Issue #23 release authorization is historical and
+does not authorize release operations in this Stage.
+
+Current BENEDICT was reviewed at
+`bdc993d624fc052fb144f04f9a4b08cbd2f03c2b`; its v1.0 Issues A/B/C are
+byte-identical to the adopted suite. The frozen GEO-002 scientific contract
+is not changed by this review or the evidence reset.
+
 The maintained lifecycle source is `lifecycle/lifecycle.py`, built by
 `scripts/build_release_bundle.sh` into the bundle root and installed control
 location. The installed `bin/SOP-GEO-002` is the formal user command. The R
 engine is `SOP_GEO_002_v1.6.0.R`, with scientific modules in `R/` and
 `python/`. Run affected repeatable checks from `tests/`; put actual candidate,
-survey, and installation evidence in `validation/stage_d/`. The current
+survey, and installation evidence in the compact current `validation/` set.
+Older evidence remains reachable under immutable Formal tags. The current
 product `README.md` is the Quick Start; each task's generated `README.md` is
 its result report. Tests and candidate runs do not confer Formal support.
