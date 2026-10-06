@@ -1278,5 +1278,15 @@
     "reference_member_relationships": 61,
     "retained_official_response_count": 194,
     "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "273a14c7fb0ba44c0c90ddc5f4e872fbf417f4bf15cbf1606eb05e931075151c",
+    "geo_response_sha256": "ecfcba9d7acfbbde615d7f7dbd700a1c63329d238b52fd3d2847c6d38b0684c2",
+    "geo_roster_count": 45,
+    "gse_accession": "GSE180882",
+    "limitation": "",
+    "reference_member_relationships": 45,
+    "retained_official_response_count": 142,
+    "unreconciled_package_sample_assertions": []
   }
 ]
