@@ -40,6 +40,18 @@ remain unfinished. No accuracy, sensitivity, specificity, precision or NPV
 claim has yet been established; no implementation defect or scientific-contract
 counterexample disposition is claimed at this point.
 
+[reference_member_answers.tsv](reference_member_answers.tsv) contains the
+independently reviewed **provisional** answers. Each review is bound to the
+SHA-256 of its exact source-only input record. [build_reference.py](build_reference.py)
+refuses missing reviews, changed source identities, invalid positive/negative
+axis combinations and an incomplete cohort freeze. Unreviewed work does not
+become `UNRESOLVED` merely to fill the table. The freeze is immutable once made.
+The compact [reference_evidence.jsonl.gz](reference_evidence.jsonl.gz) retains
+those exact input facts and provenance; [reference_source_accounting.json](reference_source_accounting.json)
+reconciles their complete GEO roster and relationship counts. These records
+currently cover the reviewed source snapshots, and do not imply full-cohort
+completion.
+
 Raw task-owned invocation archives remain outside the source repository, named
 and checksummed by the execution record. Source-only reference inputs retain
 the response checksum, retrieval provenance and invocation observation interval.
@@ -60,6 +72,8 @@ python3 validation/freeze_cohort.py --geo003 /path/to/exact-GEO-003-checkout
 python3 tests/test_issue25_cohort.py
 python3 validation/run_cohort.py --home /path/to/task-home --raw-root /path/to/raw/baseline
 python3 validation/reference_inputs.py --storage-root /path/to/workspace --output /path/to/raw/reference/member_inputs.jsonl --source-accounting /path/to/raw/reference/source_accounting.json
+python3 validation/build_reference.py --inputs /path/to/raw/reference/member_inputs.jsonl --adjudications /path/to/raw/reference/adjudications.tsv --source-accounting /path/to/raw/reference/source_accounting.json
+python3 -m unittest discover -s tests -p 'test_issue25*.py'
 ```
 
 `freeze_cohort.py` establishes the freeze before execution; do not rerun it to
@@ -67,3 +81,6 @@ change an in-use freeze record. `run_cohort.py` verifies the installed Formal
 payload and frozen cohort, preserves invocation evidence, and continues missing
 or interrupted entries. It orchestrates the formal product and provides no
 alternate scientific classifier or downloader.
+The reference-build command above writes a provisional snapshot. Add `--freeze`
+only after all 1,000 GSE source states and every assessable member have been
+independently reviewed and reconciled. Product comparison follows that freeze.

@@ -96,6 +96,11 @@ def extract(gse, execution, storage_root):
                     if row.get('source_system') not in ('GEO', 'NCBI_SRA', 'ENA'):
                         continue
                     path = row.get('raw_response_path', '')
+                    # Product response paths are relative to 01_metadata, whereas
+                    # archive member names include that directory. This is a
+                    # path representation normalization, never an identity rule.
+                    if path.startswith('source/'):
+                        path = '01_metadata/' + path
                     if path.startswith('01_metadata/source/'):
                         record = {key: row.get(key, '') for key in ('source_system', 'source_url_or_parameters', 'retrieval_utc', 'response_sha256', 'http_status')}
                         if record not in provenance[path]:
@@ -188,13 +193,20 @@ def extract(gse, execution, storage_root):
                      if key in ('Platform_title', 'Platform_technology')}
                      for accession in sample.get('Sample_platform_id', [])}
         for accession in sorted(links[gsm]) or ['']:
+            member_limitations = list(source_errors)
+            for observation in experiments[accession]:
+                asserted = set(observation['asserted_geo_ids'])
+                if asserted and asserted != {gsm}:
+                    member_limitations.append({key: observation[key] for key in
+                        ('source_path', 'response_sha256', 'execution_archive_sha256', 'observation_interval_utc')}
+                        | {'limitation': 'CONTRADICTORY_EXPLICIT_EXPERIMENT_GEO_PARENT', 'asserted_geo_ids': sorted(asserted)})
             record = {'gse_accession': gse, 'gsm_accession': gsm, 'srx_accession': accession,
                       'geo_member_fields': fields, 'geo_platform_context': platforms,
                       'geo_source': evidence(soft_path),
                       'explicit_relationship_assertions': relationships[(gsm, accession)],
                       'official_experiment_facts': experiments[accession],
                       'official_run_context': ena_runs[accession],
-                      'source_limitations': source_errors,
+                      'source_limitations': member_limitations,
                       'series_context_only': {key: value for key, value in entities['SERIES'][gse].items()
                                               if key in ('Series_title', 'Series_summary', 'Series_overall_design')}}
             members.append(record)
