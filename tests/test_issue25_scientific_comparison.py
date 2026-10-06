@@ -88,6 +88,13 @@ class ScientificDenominators(unittest.TestCase):
         self.assertEqual(COMPARISON.dataset_state(['TARGET', 'UNASSESSED'], complete=False), 'TARGET')
         self.assertEqual(COMPARISON.dataset_state(['NON_TARGET', 'UNRESOLVED']), 'UNRESOLVED')
 
+    def test_technology_conflict_and_nonsequencing_disposition_remain_distinct(self):
+        product = self.product(state='UNRESOLVED')
+        product.update(technology_state='conflict', read_class='unknown')
+        self.assertEqual(COMPARISON.product_axes(product)[2], 'CONFLICT')
+        product.update(technology_state='unknown', disposition='nonsequencing_platform')
+        self.assertEqual(COMPARISON.product_axes(product)[2], 'NEGATIVE')
+
     def test_owner_evidence_is_bound_to_exact_comparison_inputs(self):
         rows = COMPARISON.compare_members([self.reference()], [])
         owner = dict(gse_accession='GSE1', gsm_accession='GSM1', srx_accession='SRX1',

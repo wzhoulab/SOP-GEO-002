@@ -203,7 +203,7 @@ def current_members(gse, records, execution):
         target = row['target'] == 'TRUE'
         if target != (row['observation_state'] == 'bulk' and
                       row['task_state'] == 'target_transcriptome' and
-                      row['read_class'] == 'short'):
+                      row['technology_state'] == 'short'):
             raise RuntimeError(gse + ': final target conflicts with its three scientific axes')
         if target != (row['scope_disposition'] == 'IN_SCOPE'):
             raise RuntimeError(gse + ': final target conflicts with SRX scientific scope')

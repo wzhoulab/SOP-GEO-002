@@ -29,6 +29,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--geo003', required=True, type=pathlib.Path)
     args = parser.parse_args()
+    existing = HERE / 'integrity.json'
+    if existing.exists() and json.loads(existing.read_text()).get('cohort_frozen_utc'):
+        raise ValueError('Cohort already frozen; reuse its identity without resetting subsequent evidence freezes')
     repository = HERE.parent
     original = git(repository, 'show', BASELINE + ':validation/stage_d/survey_roster_scope.tsv')
     historical = json.loads(git(repository, 'show', BASELINE + ':validation/stage_d/roster_integrity.json'))

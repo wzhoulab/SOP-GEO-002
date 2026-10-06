@@ -162,8 +162,9 @@ issue #17.
   explicit review/source gaps before transfer. Correct ordinary DNase cleanup
   and mixed Iso-Seq/Illumina method interpretation. Escape deposited quotes
   in the controlled fetchngs samplesheet/mapping CSV.
-- Retain all 1,000 original joint-survey GSE observations in repository
-  `validation/stage_d/`, with 30,330 member rows and 18,829 metadata-only file
+- Retain all 1,000 original joint-survey GSE observations in historical
+  [v1.5.0 validation](https://github.com/wzhoulab/SOP-GEO-002/tree/v1.5.0/validation/stage_d),
+  with 30,330 member rows and 18,829 metadata-only file
   references. This is not a 1,000-study download or independent accuracy claim.
 
 **Upgrade and result impact:** use the extracted v1.5.0 bundle's documented

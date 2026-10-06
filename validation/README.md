@@ -100,8 +100,8 @@ python3 validation/build_reference.py --inputs /path/to/raw/reference/member_inp
 python3 -m unittest discover -s tests -p 'test_issue25*.py'
 ```
 
-`freeze_cohort.py` establishes the freeze before execution; do not rerun it to
-change an in-use freeze record. `run_cohort.py` verifies the installed Formal
+`freeze_cohort.py` establishes the freeze before execution and refuses to reset
+an existing freeze record. `run_cohort.py` verifies the installed Formal
 payload and frozen cohort, preserves invocation evidence, and continues missing
 or interrupted entries. It orchestrates the formal product and provides no
 alternate scientific classifier or downloader.

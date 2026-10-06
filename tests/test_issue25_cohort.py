@@ -6,13 +6,31 @@ import json
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('run_cohort', ROOT / 'validation/run_cohort.py')
 RUNNER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RUNNER)
+FREEZE_SPEC = importlib.util.spec_from_file_location('freeze_cohort', ROOT / 'validation/freeze_cohort.py')
+FREEZER = importlib.util.module_from_spec(FREEZE_SPEC)
+FREEZE_SPEC.loader.exec_module(FREEZER)
 
 class CohortBoundary(unittest.TestCase):
+    def test_repeated_cohort_freeze_cannot_reset_later_evidence_identities(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            frozen = json.dumps(dict(cohort_frozen_utc='retained cohort freeze',
+                                     reference_frozen_utc='retained reference freeze', product_frozen_utc='retained product freeze'))
+            (root / 'integrity.json').write_text(frozen)
+            (root / 'cohort_manifest.tsv').write_text('retained cohort bytes')
+            with mock.patch.object(FREEZER, 'HERE', root), mock.patch.object(FREEZER, 'git') as git, mock.patch('sys.argv', ['freeze_cohort.py', '--geo003', tmp]):
+                with self.assertRaisesRegex(ValueError, 'Cohort already frozen'):
+                    FREEZER.main()
+                git.assert_not_called()
+            self.assertEqual((root / 'integrity.json').read_text(), frozen)
+            self.assertEqual((root / 'cohort_manifest.tsv').read_text(), 'retained cohort bytes')
+
     def test_frozen_roster_has_exact_expected_membership_and_order(self):
         import subprocess
         integrity = json.loads((ROOT / 'validation/integrity.json').read_text())

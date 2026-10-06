@@ -100,9 +100,12 @@ def product_axes(row):
     # Finer cell/nucleus and task categories stay in their original input rows.
     def admission(value, positive, negative):
         return 'POSITIVE' if value == positive else 'NEGATIVE' if value in negative else 'CONFLICT' if value == 'conflict' else 'UNRESOLVED'
+    technology = ('CONFLICT' if row.get('technology_state') == 'conflict' else
+                  'NEGATIVE' if row.get('disposition') == 'nonsequencing_platform' else
+                  admission(row.get('read_class', ''), 'short', {'long'}))
     return (admission(row.get('observation_state', ''), 'bulk', {'cell_resolved', 'spatial_resolved'}),
             admission(row.get('task_state', ''), 'target_transcriptome', {'other_bulk_rna_task', 'non_rna_task'}),
-            admission(row.get('read_class', ''), 'short', {'long'}))
+            technology)
 
 
 def compare_members(references, products):
