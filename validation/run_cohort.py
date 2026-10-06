@@ -168,6 +168,15 @@ def _record_product_rows(root, row):
                                 'geo_discovery' if discovery else 'entry_without_record')
 
 
+def _observation_time(row):
+    """Order retries by their recorded completion time, then start time.
+
+    A retained journal can receive rows from a resumed observer after an older
+    observer finishes. File order therefore is not an observation authority.
+    """
+    return row.get('ended_utc') or row.get('started_utc') or ''
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--home', required=True, type=pathlib.Path)
@@ -209,7 +218,10 @@ def main():
     completed = {}
     if output.is_file():
         with output.open(encoding='utf-8', newline='') as handle:
-            completed = {item['gse_accession']: item for item in csv.DictReader(handle, delimiter='\t')}
+            for item in csv.DictReader(handle, delimiter='\t'):
+                previous = completed.get(item['gse_accession'])
+                if previous is None or _observation_time(item) >= _observation_time(previous):
+                    completed[item['gse_accession']] = item
     todo = targets if args.rerun else [item for item in targets if
         item['gse_accession'] not in completed or
         not completed[item['gse_accession']]['entry_exit_code'] or

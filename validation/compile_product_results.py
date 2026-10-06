@@ -277,6 +277,22 @@ def require_reference_freeze(root=HERE):
     return integrity
 
 
+def latest_invocations(invocations):
+    """Select the latest retained observation by recorded completion time.
+
+    Retries may finish out of file order when an older observer is draining at
+    the same time as a resumed observer. Chronology is the journal fact used
+    for the product ledger; append order is not.
+    """
+    latest = {}
+    for row in invocations:
+        key = row.get('ended_utc') or row.get('started_utc') or ''
+        previous = latest.get(row['gse_accession'])
+        if previous is None or key >= (previous.get('ended_utc') or previous.get('started_utc') or ''):
+            latest[row['gse_accession']] = row
+    return latest
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--storage-root', type=pathlib.Path, default=HERE.parent.parent)
@@ -294,7 +310,7 @@ def main():
     if any(row['read_file_transfers_authorized'] != '0' or row['installed_version'] != '1.6.0' or
            row['release_identity'] != integrity['formal_release_identity'] for row in invocations):
         raise ValueError('Execution identity or zero-transfer authorization boundary changed')
-    latest = {row['gse_accession']: row for row in invocations}
+    latest = latest_invocations(invocations)
     expected_gses = {row['gse_accession'] for row in cohort}
     if set(latest) != expected_gses:
         raise ValueError('Installed-product journal does not account for exactly all 1,000 GSEs')
