@@ -1190,6 +1190,11 @@
     "unreconciled_package_sample_assertions": []
   },
   {
+    "execution_archive_sha256": "7e61db4b543be2d6a080d6d397e5bf636a70ee82ed67a519b5a688fe7cc4c916",
+    "gse_accession": "GSE165782",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
     "execution_archive_sha256": "8da52d5aea421904f53adf44a42d70730eab3dc7d0cc816e19e644a19728a92b",
     "geo_response_sha256": "46994999ce06e20b51461a3b880aa9cf1b56e343e28dc57c4b01e0691d50ae89",
     "geo_roster_count": 264,
@@ -2498,5 +2503,95 @@
     "reference_member_relationships": 6,
     "retained_official_response_count": 19,
     "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "1cd7d61ca3a3dedb50aab4b0cb3a35770bdc9c469df446286dc2e99302928079",
+    "gse_accession": "GSE275147",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "1b830e0101ac3f82af37f078afe1aecb0bf291d5f0481a48978e95262713ebbf",
+    "gse_accession": "GSE275424",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "33b3e267b4f758d6afccea640d51a1655a70e5cc9e2019c8ea87b45b4762b58f",
+    "gse_accession": "GSE275977",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "41bf42fad3275e57de44e45196e5d48c0a44865884b34be43db472880126d43e",
+    "gse_accession": "GSE276434",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "f189b0534a5a35101960f492a68e77ad5a8a176ec540ace5ca1e07fbef36e133",
+    "gse_accession": "GSE276760",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "885565e3784b7fcaf5d65681b88961944b76adb45c918a71b7e1b46b4f3ca781",
+    "gse_accession": "GSE277135",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "c99bdade9a76f664d8ef3a6acfc91f136618dae169b77b8a0eab6102e9907767",
+    "gse_accession": "GSE277453",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "d3bb18269e5efe341858038f2a30b1eacec7ce47d8acd5e60f138d94a795ca88",
+    "gse_accession": "GSE278167",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "f88c5c6b40f53bc536d17b2690d6958e273c7d9d0ca47f32e0893eac8aecf425",
+    "gse_accession": "GSE278396",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "4fa1a467a170bdcc26badeae37b31f17490af5684f7f817991e169a94172c9a1",
+    "gse_accession": "GSE278530",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "ae5092f39f6f3339eb914abf4b4d5b3e438a28c1d2b3da10e470981a78ea29b0",
+    "gse_accession": "GSE279022",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "fefab4222fbb1878288baec4243c14e3214a6b3b77552279501df2411529094c",
+    "gse_accession": "GSE279256",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "5cfc6b092ea96a27d85627cfc794e9abffcbecadb3aba6e55d1d2995d3ec2f1a",
+    "gse_accession": "GSE279267",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "49177317a9dd9c459ce419d3eb87b5e02b9c341892eef9bd2f412f67933eee70",
+    "gse_accession": "GSE279284",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "1d233d7bacad5c31254e047ebe00f05ea7a91014ee4b125c9831be31cd6d7072",
+    "gse_accession": "GSE279285",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "7b2867cd0158db2679ea36cf0713fcacf91409d84f7914acf1f346887908e204",
+    "gse_accession": "GSE279287",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "f217517313f6f1c72088f70b185d363950d16757000fefc27850a4de038de51e",
+    "gse_accession": "GSE279481",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
+  },
+  {
+    "execution_archive_sha256": "f22762a0838e646308bf8c84b3a1ed075a6138f984553756ae0a80499ee21867",
+    "gse_accession": "GSE280041",
+    "limitation": "GEO_SOFT_NOT_RETAINED"
   }
 ]
