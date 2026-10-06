@@ -2308,5 +2308,25 @@
     "reference_member_relationships": 20,
     "retained_official_response_count": 61,
     "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "e507d92f39eeba4409240afa04234928b06108d775eacc98756e1a3446be4283",
+    "geo_response_sha256": "18f816cc8196f093d92ef2e0f25d3782345c652647cd6e5457fffec842969acb",
+    "geo_roster_count": 60,
+    "gse_accession": "GSE268247",
+    "limitation": "",
+    "reference_member_relationships": 60,
+    "retained_official_response_count": 181,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "d0d9dc007b731a89d19ed5f57ca03864aff2e613f127db0a263245f190648358",
+    "geo_response_sha256": "0a1ee2243aca9d1e130f78d030a064f1733e719f02d4fd3bc739c3f90c90d2ac",
+    "geo_roster_count": 20,
+    "gse_accession": "GSE269294",
+    "limitation": "",
+    "reference_member_relationships": 20,
+    "retained_official_response_count": 61,
+    "unreconciled_package_sample_assertions": []
   }
 ]
