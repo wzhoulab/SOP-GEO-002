@@ -1318,5 +1318,55 @@
     "reference_member_relationships": 6,
     "retained_official_response_count": 19,
     "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "51dc0bf68333c52f01aceebbf07880c11078f92cb0c09ceacb878611a917c8c2",
+    "geo_response_sha256": "20f5cbe5e812398c0db02db21b6523c271d04b23b53903df73dab6f17afd517c",
+    "geo_roster_count": 32,
+    "gse_accession": "GSE192632",
+    "limitation": "",
+    "reference_member_relationships": 32,
+    "retained_official_response_count": 97,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "a785707f8a9af22ec7b27ade862b94ae109a2a6527a86f81d7d40f36aa2bcb96",
+    "geo_response_sha256": "0c54a6e38bea0b613a80f56fd612d4860d63e2e39d7de1a56098e9f0962fe3c4",
+    "geo_roster_count": 48,
+    "gse_accession": "GSE192955",
+    "limitation": "",
+    "reference_member_relationships": 48,
+    "retained_official_response_count": 145,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "db04965b6ae75d000808e4db71726da621d9e8d162b8c80bc351004d14684ad9",
+    "geo_response_sha256": "7adfcfe005d5141a090a78882910a3ecf1945593d806672e4825a9c45f3eb45a",
+    "geo_roster_count": 42,
+    "gse_accession": "GSE194370",
+    "limitation": "",
+    "reference_member_relationships": 42,
+    "retained_official_response_count": 127,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "0f9c59a8ed2f4adde63d01c99711082ded35d76401efda38edfb5a4ab5385ff5",
+    "geo_response_sha256": "2847e4cf544c53fba85f4408cf4a3283ac7acc4cac9e5c627f99869f517a05d8",
+    "geo_roster_count": 1,
+    "gse_accession": "GSE195481",
+    "limitation": "",
+    "reference_member_relationships": 1,
+    "retained_official_response_count": 4,
+    "unreconciled_package_sample_assertions": []
+  },
+  {
+    "execution_archive_sha256": "87f86acef860c2c0d0c3d9c5224be1c8fccce6f1ae49e3612cb23cd130e466b1",
+    "geo_response_sha256": "a08109214eb24b316fdaccad76554144a2ffc54bd767fac08aece3930b63bc76",
+    "geo_roster_count": 3,
+    "gse_accession": "GSE198624",
+    "limitation": "",
+    "reference_member_relationships": 3,
+    "retained_official_response_count": 10,
+    "unreconciled_package_sample_assertions": []
   }
 ]
