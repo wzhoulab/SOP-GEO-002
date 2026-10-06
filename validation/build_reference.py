@@ -22,7 +22,7 @@ FIELDS = ['gse_accession', 'gsm_accession', 'srx_accession',
           'reference_input_sha256', 'source_evidence_refs']
 OBSERVATION_STATES = {'BULK', 'SINGLE_CELL', 'SINGLE_NUCLEUS', 'SPATIAL', 'UNKNOWN', 'CONFLICT'}
 TASK_STATES = {'CONVENTIONAL_TRANSCRIPTOME', 'AFFINITY_CAPTURE_RNA', 'SMALL_RNA', 'END_TAG_RNA', 'DNA_ASSAY', 'LIMITED_PANEL_RNA',
-               'CIRCULAR_RNA', 'UNKNOWN', 'CONFLICT'}
+               'CIRCULAR_RNA', 'CHEMICAL_ENZYMATIC_RNA', 'UNKNOWN', 'CONFLICT'}
 TECHNOLOGY_STATES = {'SHORT', 'LONG', 'NON_SEQUENCING', 'UNKNOWN', 'CONFLICT'}
 
 def sha(data):
