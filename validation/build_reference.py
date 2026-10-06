@@ -18,10 +18,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 FIELDS = ['gse_accession', 'gsm_accession', 'srx_accession',
           'observation_judgment', 'task_judgment', 'technology_judgment',
           'reference_target_state', 'reference_reason', 'adjudication_method',
-          'source_review_note', 'reference_input_sha256', 'source_evidence_refs',
-          'source_completeness_limitation']
+          'source_review_note', 'source_completeness_limitation',
+          'reference_input_sha256', 'source_evidence_refs']
 OBSERVATION_STATES = {'BULK', 'SINGLE_CELL', 'SINGLE_NUCLEUS', 'SPATIAL', 'UNKNOWN', 'CONFLICT'}
-TASK_STATES = {'CONVENTIONAL_TRANSCRIPTOME', 'AFFINITY_CAPTURE_RNA', 'SMALL_RNA',
+TASK_STATES = {'CONVENTIONAL_TRANSCRIPTOME', 'AFFINITY_CAPTURE_RNA', 'SMALL_RNA', 'END_TAG_RNA', 'DNA_ASSAY',
                'CIRCULAR_RNA', 'UNKNOWN', 'CONFLICT'}
 TECHNOLOGY_STATES = {'SHORT', 'LONG', 'NON_SEQUENCING', 'UNKNOWN', 'CONFLICT'}
 

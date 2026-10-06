@@ -24,7 +24,7 @@ SCIENTIFIC_FIELDS = {
     'Sample_growth_protocol_ch1', 'Sample_molecule_ch1', 'Sample_description',
     'Sample_data_processing', 'Sample_library_strategy', 'Sample_library_source',
     'Sample_library_selection', 'Sample_instrument_model', 'Sample_platform_id',
-    'Sample_relation', 'Sample_series_id',
+    'Sample_relation', 'Sample_series_id', 'Sample_organism_ch1',
 }
 ENA_FIELDS = {
     'experiment_accession', 'experiment_title', 'library_strategy', 'library_source',
@@ -67,7 +67,7 @@ def explicit_geo_ids(experiment, sample=None):
                 ids.add(attr.findtext('VALUE'))
     return ids
 
-def experiment_facts(experiment):
+def experiment_facts(experiment, sample=None):
     library = experiment.find('.//LIBRARY_DESCRIPTOR')
     facts = {'title': experiment.findtext('TITLE', '')}
     if library is not None:
@@ -78,6 +78,23 @@ def experiment_facts(experiment):
     facts['instrument_models'] = [node.text or '' for node in experiment.findall('.//INSTRUMENT_MODEL')]
     platform = experiment.find('PLATFORM')
     facts['instrument_platforms'] = [child.tag for child in platform] if platform is not None else []
+    if sample is not None:
+        attributes = []
+        for attribute in sample.findall('.//SAMPLE_ATTRIBUTE'):
+            tag = attribute.findtext('TAG', '')
+            normalized = tag.lower().replace('_', ' ').replace('-', ' ')
+            # Retain declarations needed for the scientific axes. Contact and
+            # personal identifiers are outside this reference review consumer.
+            if (re.search(r'protocol|antibody|library|rna|cell|tissue|source|growth|treatment|organism|sample type|assay|sequenc|material|molecule|purif|isolation', normalized) and
+                    not re.search(r'contact|email|address|phone|donor|patient|subject', normalized)):
+                attributes.append({'tag': tag, 'value': attribute.findtext('VALUE', '')})
+        facts['explicitly_linked_sample'] = {
+            'sample_accession': sample.get('accession', ''),
+            'scientific_name': sample.findtext('.//SCIENTIFIC_NAME', ''),
+            'taxon_id': sample.findtext('.//TAXON_ID', ''),
+            'sample_description': sample.findtext('DESCRIPTION', ''),
+            'scientific_attributes': attributes,
+        }
     return facts
 
 def extract(gse, execution, storage_root):
@@ -123,6 +140,7 @@ def extract(gse, execution, storage_root):
     links = collections.defaultdict(set)
     relationships = collections.defaultdict(list)
     experiments = collections.defaultdict(list)
+    experiment_limits = collections.defaultdict(list)
     source_errors = []
     def evidence(path):
         for record in provenance[path]:
@@ -158,11 +176,23 @@ def extract(gse, execution, storage_root):
             if not re.fullmatch(r'[SED]RX\d+', accession):
                 continue
             handled.add(id(experiment))
-            ids = explicit_geo_ids(experiment, package.find('SAMPLE'))
+            sample = package.find('SAMPLE')
+            descriptor = experiment.find('.//SAMPLE_DESCRIPTOR')
+            # A package's position cannot bind another SAMPLE to the current
+            # experiment. Require its explicit accession relationship before
+            # using that SAMPLE's GEO identifier as positive parent evidence.
+            if sample is not None and (descriptor is None or not sample.get('accession') or
+                    descriptor.get('accession') != sample.get('accession')):
+                experiment_limits[accession].append(dict(evidence(path),
+                    limitation='SRA_PACKAGE_SAMPLE_DESCRIPTOR_NOT_RECONCILED',
+                    experiment_sample_accession=descriptor.get('accession', '') if descriptor is not None else '',
+                    package_sample_accession=sample.get('accession', '')))
+                sample = None
+            ids = explicit_geo_ids(experiment, sample)
             for gsm in ids.intersection(roster):
                 links[gsm].add(accession)
                 relationships[(gsm, accession)].append(dict(evidence(path), assertion='Explicit GEO identifier in SRA experiment/sample package', asserted_geo_ids=sorted(ids)))
-            experiments[accession].append(dict(evidence(path), facts=experiment_facts(experiment), asserted_geo_ids=sorted(ids)))
+            experiments[accession].append(dict(evidence(path), facts=experiment_facts(experiment, sample), asserted_geo_ids=sorted(ids)))
         for experiment in document.iter('EXPERIMENT'):
             if id(experiment) in handled:
                 continue
@@ -193,7 +223,7 @@ def extract(gse, execution, storage_root):
                      if key in ('Platform_title', 'Platform_technology')}
                      for accession in sample.get('Sample_platform_id', [])}
         for accession in sorted(links[gsm]) or ['']:
-            member_limitations = list(source_errors)
+            member_limitations = list(source_errors) + experiment_limits[accession]
             for observation in experiments[accession]:
                 asserted = set(observation['asserted_geo_ids'])
                 if asserted and asserted != {gsm}:
@@ -210,12 +240,16 @@ def extract(gse, execution, storage_root):
                       'series_context_only': {key: value for key, value in entities['SERIES'][gse].items()
                                               if key in ('Series_title', 'Series_summary', 'Series_overall_design')}}
             members.append(record)
-    return members, {'gse_accession': gse, 'geo_roster_count': len(roster),
+    accounting = {'gse_accession': gse, 'geo_roster_count': len(roster),
                      'reference_member_relationships': len(members),
                      'retained_official_response_count': len(responses),
                      'execution_archive_sha256': sha(archive_bytes),
                      'geo_response_sha256': sha(responses[soft_path]),
                      'limitation': ';'.join(sorted({row['limitation'] for row in source_errors}))}
+    if experiment_limits:
+        accounting['unreconciled_package_sample_assertions'] = [dict(item, srx_accession=accession)
+            for accession, limits in sorted(experiment_limits.items()) for item in limits]
+    return members, accounting
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

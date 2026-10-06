@@ -52,6 +52,22 @@ reconciles their complete GEO roster and relationship counts. These records
 currently cover the reviewed source snapshots, and do not imply full-cohort
 completion.
 
+The product-evidence compiler [compile_product_results.py](compile_product_results.py)
+reuses the immutable v1.6.0 installed-output parsing responsibilities. Its entry
+point requires the complete reference freeze before opening product scientific
+outputs. It retains preliminary observations separately from final experiment
+scope and final GSM scope with no observed SRX. Pre-transfer file expectations
+and available source facts survive a failed complete-set freeze; they do not
+become a supported complete set or a delivered FASTQ result.
+
+[scientific_comparison.py](scientific_comparison.py) checks both reference and
+product freezes before comparison. Binary metrics use paired determinate
+`TARGET`/`NON_TARGET` states, with every reference-`UNRESOLVED` and product-review
+or unassessed case counted separately. The report also retains the full
+determinate-reference denominator, paired coverage, and target recognition
+across every determinate reference target. These checks have been exercised
+with synthetic observations; actual cohort comparison remains pending.
+
 Raw task-owned invocation archives remain outside the source repository, named
 and checksummed by the execution record. Source-only reference inputs retain
 the response checksum, retrieval provenance and invocation observation interval.
@@ -84,3 +100,6 @@ alternate scientific classifier or downloader.
 The reference-build command above writes a provisional snapshot. Add `--freeze`
 only after all 1,000 GSE source states and every assessable member have been
 independently reviewed and reconciled. Product comparison follows that freeze.
+After the complete reference freeze, compile and freeze the stable full product
+journal with `python3 validation/compile_product_results.py --storage-root
+/path/to/workspace --freeze`.

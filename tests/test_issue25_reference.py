@@ -80,5 +80,42 @@ class IndependentSourceInputs(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'complete roster differs'):
                 ORACLE.extract('GSE1', execution, root)
 
+    def test_package_sample_position_cannot_override_explicit_descriptor(self):
+        soft = gzip.compress(b'^SERIES = GSE1\n!Series_sample_id = GSM1\n^SAMPLE = GSM1\n')
+        xml = b'<EXPERIMENT_PACKAGE_SET><EXPERIMENT_PACKAGE><EXPERIMENT accession="SRX1"><DESIGN><SAMPLE_DESCRIPTOR accession="SRS1"/></DESIGN></EXPERIMENT><SAMPLE accession="SRS2"><IDENTIFIERS><EXTERNAL_ID namespace="GEO">GSM1</EXTERNAL_ID></IDENTIFIERS></SAMPLE></EXPERIMENT_PACKAGE></EXPERIMENT_PACKAGE_SET>'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            archive = root / 'invocation.tar.gz'
+            with tarfile.open(archive, 'w:gz') as handle:
+                for path, data in {'GSE1.soft.gz': soft, 'sra/query.xml': xml}.items():
+                    member = tarfile.TarInfo('candidate/01_metadata/source/' + path)
+                    member.size = len(data)
+                    handle.addfile(member, io.BytesIO(data))
+            execution = {'raw_archive': archive.name, 'raw_archive_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
+                         'started_utc': 'start', 'ended_utc': 'end'}
+            members, _ = ORACLE.extract('GSE1', execution, root)
+        self.assertEqual([row['srx_accession'] for row in members], [''])
+
+    def test_exactly_bound_sample_scientific_declaration_is_available_to_review(self):
+        soft = gzip.compress(b'^SERIES = GSE1\n!Series_sample_id = GSM1\n^SAMPLE = GSM1\n!Sample_organism_ch1 = Mus musculus\n')
+        xml = b'<EXPERIMENT_PACKAGE_SET><EXPERIMENT_PACKAGE><EXPERIMENT accession="SRX1"><DESIGN><SAMPLE_DESCRIPTOR accession="SRS1"/></DESIGN></EXPERIMENT><SAMPLE accession="SRS1"><IDENTIFIERS><EXTERNAL_ID namespace="GEO">GSM1</EXTERNAL_ID></IDENTIFIERS><SAMPLE_ATTRIBUTES><SAMPLE_ATTRIBUTE><TAG>cell_count</TAG><VALUE>1</VALUE></SAMPLE_ATTRIBUTE><SAMPLE_ATTRIBUTE><TAG>contact_email</TAG><VALUE>private@example.invalid</VALUE></SAMPLE_ATTRIBUTE></SAMPLE_ATTRIBUTES></SAMPLE></EXPERIMENT_PACKAGE></EXPERIMENT_PACKAGE_SET>'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            archive = root / 'invocation.tar.gz'
+            with tarfile.open(archive, 'w:gz') as handle:
+                for path, data in {'GSE1.soft.gz': soft, 'sra/query.xml': xml}.items():
+                    member = tarfile.TarInfo('candidate/01_metadata/source/' + path)
+                    member.size = len(data)
+                    handle.addfile(member, io.BytesIO(data))
+            execution = {'raw_archive': archive.name, 'raw_archive_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
+                         'started_utc': 'start', 'ended_utc': 'end'}
+            members, _ = ORACLE.extract('GSE1', execution, root)
+        self.assertEqual(members[0]['srx_accession'], 'SRX1')
+        self.assertEqual(members[0]['geo_member_fields']['Sample_organism_ch1'], ['Mus musculus'])
+        sample = members[0]['official_experiment_facts'][0]['facts']['explicitly_linked_sample']
+        self.assertEqual(sample['sample_accession'], 'SRS1')
+        self.assertEqual(sample['scientific_attributes'], [{'tag': 'cell_count', 'value': '1'}])
+        self.assertNotIn('private@example.invalid', str(members))
+
 if __name__ == '__main__':
     unittest.main()
