@@ -100,6 +100,28 @@ def experiment_facts(experiment, sample=None):
         }
     return facts
 
+
+def latest_invocations(rows):
+    """Select the latest retained observation by completion chronology.
+
+    Resumed observers can append an older invocation after a newer retry has
+    already finished. File order cannot safely select the archive identity.
+    """
+    latest = {}
+    def key(row):
+        valid = bool(row.get('raw_archive') and row.get('entry_exit_code') and not row.get('capture_error'))
+        completed = int(row.get('entry_exit_code') == '0')
+        validation_pass = int(row.get('metadata_validation_state') == 'PASS')
+        stage_quality = {'metadata_preflight': 3, 'identity_resolution': 2,
+                         'geo_discovery': 1}.get(row.get('last_record_stage'), 0)
+        return (int(valid), completed, validation_pass, stage_quality,
+                row.get('ended_utc') or row.get('started_utc') or '')
+    for row in rows:
+        previous = latest.get(row['gse_accession'])
+        if previous is None or key(row) >= key(previous):
+            latest[row['gse_accession']] = row
+    return latest
+
 def extract(gse, execution, storage_root):
     archive_path = storage_root / execution['raw_archive']
     archive_bytes = archive_path.read_bytes()
@@ -243,12 +265,18 @@ def extract(gse, execution, storage_root):
                       'series_context_only': {key: value for key, value in entities['SERIES'][gse].items()
                                               if key in ('Series_title', 'Series_summary', 'Series_overall_design')}}
             members.append(record)
+    limitations = {row['limitation'] for row in source_errors}
+    if not members and not limitations:
+        # A retained GEO roster with no explicit SRA/ENA member relationship
+        # is a source state that must remain visible to the independent review;
+        # it cannot be represented by an empty, apparently complete record.
+        limitations.add('NO_EXPLICIT_GEO_SRA_MEMBER_RELATIONSHIP_IN_RETAINED_OFFICIAL_SOURCES')
     accounting = {'gse_accession': gse, 'geo_roster_count': len(roster),
                      'reference_member_relationships': len(members),
                      'retained_official_response_count': len(responses),
                      'execution_archive_sha256': sha(archive_bytes),
                      'geo_response_sha256': sha(responses[soft_path]),
-                     'limitation': ';'.join(sorted({row['limitation'] for row in source_errors}))}
+                     'limitation': ';'.join(sorted(limitations))}
     if experiment_limits:
         accounting['unreconciled_package_sample_assertions'] = [dict(item, srx_accession=accession)
             for accession, limits in sorted(experiment_limits.items()) for item in limits]
@@ -261,7 +289,8 @@ def main():
     parser.add_argument('--source-accounting', type=pathlib.Path, required=True)
     args = parser.parse_args()
     with (HERE / 'execution_results.tsv').open(newline='') as handle:
-        executions = {row['gse_accession']: row for row in csv.DictReader(handle, delimiter='\t')
+        retained = latest_invocations(list(csv.DictReader(handle, delimiter='\t')))
+        executions = {gse: row for gse, row in retained.items()
                       if row['raw_archive'] and row['entry_exit_code'] and not row['capture_error']}
     with (HERE / 'cohort_manifest.tsv').open(newline='') as handle:
         cohort = list(csv.DictReader(handle, delimiter='\t'))
