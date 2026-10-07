@@ -254,6 +254,8 @@ SPECIAL_TASKS = {
 }
 SPECIAL_TASKS['small_rna'] += [r'\b(?:enriched|enrichment) for small RNAs?\b']
 SPECIAL_TASKS['end_tag'] += [r"\bQuantaSeq\b.{0,45}\b3['’′]mRNA\b"]
+SPECIAL_TASKS['end_tag'] += [r'\b3SEQ\b', r'\b3[- ]?Seq\b', r'\bexperiment type:\s*3SEQ\b']
+SPECIAL_TASKS['end_tag'] += [r'\bQuantSeq\s+(?:FWD|REV|forward|reverse)\s+(?:chemistry|library|kit)\b']
 SPECIAL_TASKS['ribosome_profiling'] += [r'\bmolecule subtype:\s*ribosome nascent[- ]chain complex\b',r'\bRNC[- ]seq library preparation\b']
 SPECIAL_TASKS['targeted_rna'] += [r'\bSTARR[- ]seq\b',r'\bPCR amplified viral transcripts\b',r'\btarget amplification of\b.{0,60}\b(?:cDNA|transcripts)\b']
 SPECIAL_TASKS['small_rna'] += [r'\bsrna\b.{0,30}\b(?:sequencing|librar)', r'\bsmall rnas?\b.{0,30}\b(?:isolated|purified|selected|annotated)', r'\b(?:18|20)[–-](?:30|35)\s*(?:nt|nucleotide)']
@@ -1193,6 +1195,15 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         attributable=[r for r in hits if r[0]!='data_processing' or re.match(r'Library strategy:',r[2],re.I)]
         if attributable:
             special_hits[category] = attributable
+    # A current member can carry a one-assay QuantSeq statement in an
+    # otherwise unassigned protocol row. Preserve that direct end-tag fact;
+    # do not require a sibling assay header to make an explicit current
+    # library method visible.
+    direct_quantseq = clauses_with_positive_context(
+        field_values(fields, 'extract_protocol_ch1', 'library_construction_protocol', 'experimental_protocol'),
+        [r'\bQuantSeq\s+(?:FWD|REV|forward|reverse)\s+(?:chemistry|library|kit)\b'])
+    if direct_quantseq:
+        special_hits.setdefault('end_tag', []).extend(direct_quantseq)
     identity_rows=field_values(fields,'title','description','source_name_ch1','characteristics_ch1')
     identity_text=' '.join(v for _,_,v in identity_rows)
     # CAGE is an established end-tag assay even when the submitter omits the
