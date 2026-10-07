@@ -177,6 +177,19 @@ def _observation_time(row):
     return row.get('ended_utc') or row.get('started_utc') or ''
 
 
+def _observation_key(row):
+    # A later observer can finish an older, failed or stopped capture after a
+    # completed retry has already finished. A valid archive alone is therefore
+    # insufficient: a completed Formal path (exit 0) is the stronger current
+    # observation, while all rows remain in the append-only journal.
+    valid = bool(row.get('raw_archive') and row.get('entry_exit_code') and not row.get('capture_error'))
+    completed = int(row.get('entry_exit_code') == '0')
+    validation_pass = int(row.get('metadata_validation_state') == 'PASS')
+    stage_quality = {'metadata_preflight': 3, 'identity_resolution': 2,
+                     'geo_discovery': 1}.get(row.get('last_record_stage'), 0)
+    return (int(valid), completed, validation_pass, stage_quality, _observation_time(row))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--home', required=True, type=pathlib.Path)
@@ -220,7 +233,7 @@ def main():
         with output.open(encoding='utf-8', newline='') as handle:
             for item in csv.DictReader(handle, delimiter='\t'):
                 previous = completed.get(item['gse_accession'])
-                if previous is None or _observation_time(item) >= _observation_time(previous):
+                if previous is None or _observation_key(item) >= _observation_key(previous):
                     completed[item['gse_accession']] = item
     todo = targets if args.rerun else [item for item in targets if
         item['gse_accession'] not in completed or
