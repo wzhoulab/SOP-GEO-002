@@ -20,6 +20,8 @@
     }
   ],
   "benedict_review_commit": "bdc993d624fc052fb144f04f9a4b08cbd2f03c2b",
+  "candidate_science_module_sha256": "0d752481d58517ae6e64a1db73f348571de111104802226511178f882955745f",
+  "candidate_source_commit": "4856c2a",
   "cohort_frozen_utc": "2026-10-06T01:57:43.167960+00:00",
   "cohort_manifest_sha256": "9b180367c7ed6e4ea6eb8d6ceb87597508da8cd337251278996b4b2030c9cee8",
   "cohort_rows": 1000,

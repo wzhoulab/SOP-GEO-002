@@ -34,8 +34,7 @@ unchanged:
 | Frozen comparison SHA-256 | `177d5e4379d1d179b59344e7416949023d88bcdb79b1526618825cfc9ed0174c` |
 | Evidence-based ownership table (12,131 rows) | `374c0c60f57affe820d1db1f29b35391b1b68053fe8891ccebcbd1a2f5d48db3` |
 | Selected execution journal (1,000 rows) | `06866111d4b357285108f64fc4f27563fb46798aa9f58afb470d3be8104da036` |
-| v1.6.1 Candidate bundle SHA-256 | `a161a80be011f4485dfddd8bf8879aab3cc01147a1a19bad832f5d1a5ac7cd27` |
-| v1.6.1 Candidate release identity | `5489ac99a9bfaa8ebb2920787f77ffb21b4c99cab031a6beb27327aae2fdca08` |
+| v1.6.1 Candidate correction commit | `4856c2a` (branch `work/v1.6.1-issue-25`) |
 | v1.6.1 Candidate science module (`python/geo_eligibility.py`) | `0d752481d58517ae6e64a1db73f348571de111104802226511178f882955745f` |
 
 Superseded identities remain reachable: the pre-correction reference
@@ -93,11 +92,12 @@ evidence; none changes the frozen contract:
   observation/technology attribution, removing the fail-closed conflicts caused
   by shared protocols that describe a sibling single-cell or long-read workflow.
 
-The Candidate was built with `scripts/build_release_bundle.sh` from the working
-branch and installed through the real lifecycle path into an isolated task-owned
-home (`HOME=…/candidate-home`, install of `SOP-GEO-002-v1.6.0.tar.gz`,
-`release_identity=5489ac99…`). The bundle's `python/geo_eligibility.py` hash is
-identical to the branch source hash above. The exact v1.6.0 Formal installation
+The Candidate was built with `scripts/build_release_bundle.sh` from the
+correction commit and installed through the real lifecycle path into an isolated
+task-owned home. The bundle SHA-256, lifecycle release identity and focused-run
+results are recorded in [integrity.json](integrity.json) and in the Issue #25
+handoff; the bundle's `python/geo_eligibility.py` hash is identical to the
+branch source hash above. The exact v1.6.0 Formal installation
 in the task raw home was not modified, and no read file was authorized or
 transferred.
 
@@ -231,8 +231,8 @@ python3 -m py_compile validation/*.py python/geo_eligibility.py
 python3 validation/classify_discrepancy_owners.py
 python3 validation/scientific_comparison.py --owners validation/discrepancy_owners.tsv
 python3 validation/verify_candidate.py --home <candidate-home> --raw-root <raw-root> \
-  --expected-release-identity 5489ac99a9bfaa8ebb2920787f77ffb21b4c99cab031a6beb27327aae2fdca08 \
-  --bundle-sha256 a161a80be011f4485dfddd8bf8879aab3cc01147a1a19bad832f5d1a5ac7cd27 \
+  --expected-release-identity <recorded in integrity.json> \
+  --bundle-sha256 <recorded in integrity.json> \
   --gse GSE28866 --gse GSE333689
 ```
 
