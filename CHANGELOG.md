@@ -1,42 +1,62 @@
 # Changelog
 
-## 1.6.1 — unreleased Candidate corrective pass (Issue #25)
+## 1.6.1 — 2026-10-08
 
-The same authorized v1.6.1 Stage received a focused owner acceptance-review
-corrective pass. The frozen scientific contract, supported acquisition route,
-1,000-GSE cohort, Formal scope, and zero-read boundary are unchanged.
+Contract-preserving patch release over v1.6.0, closed out under
+[issue #26](https://github.com/wzhoulab/SOP-GEO-002/issues/26) from the accepted
+Stage [issue #25](https://github.com/wzhoulab/SOP-GEO-002/issues/25). The frozen
+scientific contract, supported acquisition route, platform scope, and zero-read
+boundary are unchanged; existing user runs and historical results are not
+rerun or relabelled.
 
-- **Discrepancy ownership is evidence-based.** `validation/classify_discrepancy_owners.py`
-  assigns owners only from verified root-cause groups or directly observed
-  source conditions. The earlier direction-based counts (64 reference-oracle
-  errors, 1,295 product defects, 919 contract counterexamples) are superseded by
-  grouped, evidence-quoted ownership over the corrected comparison.
-- **Reference-review corrections.** The independent adjudicator no longer lets a
-  shared multi-branch series protocol change a member's partition, no longer
-  establishes measurements from downstream-analysis prose, kit/reagent names,
-  FACS populations or ERCC spike-ins, treats RNA-exome kits as RNA libraries and
-  RNA-bisulfite libraries as chemical/enzymatic measurements, and scopes sibling
-  assay branches. New exact reference/comparison identities are frozen; the
-  previous identities remain in reachable history.
-- **Contract-preserving product corrections in the Candidate.** End-tag
-  libraries (`3SEQ`, `QuantSeq FWD/REV`, `3'Seq`, `QuantSeq 3'-mRNA-Seq`) are
-  excluded, ordinary strand-specific cDNA is no longer a restricted capture,
-  BGI DNA-nanoball/rolling-circle construction is not native circRNA enrichment,
-  RiboLace and antibody-based m5C capture are recognized, and member-scoped
-  identity now outranks protocol-only sibling branches in observation and
-  technology attribution (removing fail-closed sibling conflicts).
-- **Compact current validation.** `validation/execution_results.tsv` now records
-  the 1,000 selected observations; the pre-compaction 2,488-invocation journal
-  and its failed/interrupted retry rows remain reachable in Git history and in
-  the owned raw runner logs. The existing product compiler reproduces the frozen
-  ledgers from the compacted representation byte-for-byte.
-- **Bounded ownership follow-up (owner review 2026-10-08).** The verified defect
-  groups are now restricted to evidence-qualified member relationships; a GSE
-  name alone no longer assigns an owner. The member-level bounding revised the
-  disclosed unrepaired product defects from 380 to 232 and recorded 42 residual
-  verified reference gaps with the frozen reference identity retained. The
-  corrected reference counts (`TARGET` 13,765, `NON_TARGET` 13,230,
-  `UNRESOLVED` 3,333) match the frozen records exactly.
+**Scientific corrections (implementation defects only)**
+
+- **End-tag libraries** (`3SEQ`, `QuantSeq FWD/REV`, `3'Seq`,
+  `QuantSeq 3'-mRNA-Seq`) are no longer admitted as conventional
+  transcriptomes.
+- **Ordinary strand-specific cDNA** wording no longer triggers a restricted
+  target capture.
+- **BGI DNA-nanoball/rolling-circle library construction** is no longer native
+  circRNA enrichment.
+- **RiboLace** ribosome profiling and **antibody-based m5C capture** are now
+  recognized.
+- **Member-scoped identity now outranks protocol-only sibling branches** in
+  observation and technology attribution, removing fail-closed conflicts
+  produced by shared series protocols that describe a sibling single-cell or
+  long-read workflow.
+
+**Validation evidence**
+
+- The accepted Stage evidence set is the complete 1,000-GSE stress test
+  measured with the exact installed v1.6.0 Formal product against an
+  independently reconstructed reference, with explicit denominators,
+  abstentions, supported pre-transfer outcomes and zero read-file transfer.
+- The corrected reference counts are `TARGET=13,765`, `NON_TARGET=13,230`,
+  `UNRESOLVED=3,333` (30,328 members; 26,995 determinate). The reference is a
+  qualified reconstruction, not an infallible external gold standard: 42
+  verified residual reference errors are recorded as known incorrect labels.
+- Discrepancy ownership is evidence-qualified per member: 1,303 verified
+  product-defect rows (1,071 corrected in this release, 232 confirmed but
+  unfixed), 2,057 source/environment rows, 32 identity gaps, 42 reference
+  errors, 8,697 unresolved-ownership rows, and no confirmed scientific-contract
+  counterexample. `validation/README.md` is the first-reading entry and
+  includes an evidence-to-next-action handoff for v1.6.2/v1.7.0 planning.
+- Sixteen focused installed-v1.6.1-Candidate runs verify the corrected entry
+  paths, including deliberately still-failing controls; no full 1,000-GSE
+  v1.6.1 Candidate rerun or fresh macOS arm64 requalification is claimed.
+
+**Lifecycle, packaging and documentation**
+
+- `VERSION`, the installed `SOP-GEO-002 --version` output, the R engine
+  filename, the archive name `SOP-GEO-002-v1.6.1.tar.gz`, the release manifest
+  and all user-facing version references identify v1.6.1.
+- The directly qualified upgrade route is installed v1.6.0 → exact v1.6.1
+  archive through the installed command; older releases keep their historical
+  qualified steps.
+- Unchanged runtime, packaging and acquisition components inherit the accepted
+  v1.6.0 WSL2 x86_64 and native macOS arm64 qualification; the v1.6.1-specific
+  scientific corrections were focused-verified on WSL2 x86_64. See
+  `validation/v1.6.1_release_closeout.md` for exact identities and limits.
 
 ## 1.6.0 — 2026-10-02
 

@@ -41,7 +41,7 @@ class PortableLifecycleTests(unittest.TestCase):
         second_dist = self.temp / "dist-second"
         second = lifecycle.build_bundle(ROOT, second_dist)
         self.assertEqual(lifecycle.sha256_file(self.bundle), lifecycle.sha256_file(second))
-        self.assertEqual(self.bundle.name, "SOP-GEO-002-v1.6.0.tar.gz")
+        self.assertEqual(self.bundle.name, f"SOP-GEO-002-v{lifecycle.VERSION}.tar.gz")
         self.assertFalse(list(self.dist.glob("*-linux-*.tar.gz")))
         self.assertFalse(list(self.dist.glob("*-darwin-*.tar.gz")))
         with tarfile.open(self.bundle, "r:gz") as archive:
@@ -67,7 +67,7 @@ class PortableLifecycleTests(unittest.TestCase):
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual("SOP-GEO-002 1.6.0", result.stdout.strip())
+        self.assertEqual(f"SOP-GEO-002 {lifecycle.VERSION}", result.stdout.strip())
         self.assertEqual(lifecycle.uninstall(home), "UNINSTALLED")
         self.assertTrue((shared / "sentinel").is_file())
         self.assertTrue((data / "sentinel").is_file())
@@ -144,7 +144,7 @@ class PortableLifecycleTests(unittest.TestCase):
         self.assertFalse(old_release.exists())
         self.assertFalse(old_toolchain.exists())
         self.assertTrue((home / "Lab_Project/user-data").is_file())
-        self.assertEqual(json.loads(lifecycle._manifest_path(home).read_text())["version"], "1.6.0")
+        self.assertEqual(json.loads(lifecycle._manifest_path(home).read_text())["version"], lifecycle.VERSION)
 
     def test_identical_upgrade_is_noop(self):
         home = self.home("rollback")
@@ -154,40 +154,36 @@ class PortableLifecycleTests(unittest.TestCase):
         self.assertEqual(lifecycle.install_bundle(changed_root, home, upgrade=True), "NOOP")
         after = json.loads(lifecycle._manifest_path(home).read_text())
         self.assertEqual(after, before)
-        self.assertTrue((home / ".local/share/SOP-GEO-002/releases/1.6.0").is_dir())
+        self.assertTrue((home / ".local/share/SOP-GEO-002/releases" / lifecycle.VERSION).is_dir())
         self.assertFalse(list((home / ".local/share/SOP-GEO-002/releases").glob("*.rollback-*")))
 
-    def test_v151_transition_probe_keeps_routine_v160_version_exact(self):
-        home = self.home("v151-transition-probe")
+    def test_legacy_transition_probe_does_not_leak_into_current_release(self):
+        home = self.home("legacy-transition-probe")
         self._install_command(home)
         product = home / ".local/share/SOP-GEO-002"
         launcher = home / ".local/bin/SOP-GEO-002"
-        manifest = json.loads(lifecycle._manifest_path(home).read_text())
 
-        # Reproduce only the bounded state in which the v1.5.1 lifecycle has
-        # activated v1.6.0 and is checking the new launcher before deleting its
-        # old release and transactional control backups.
+        # The bounded verbose probe belongs to the historical v1.5.1 upgrade
+        # transaction. The current release must always report the routine
+        # one-line version, including while old transactional state is present.
         (product / "releases/1.5.1").mkdir()
-        (product / "transactions/.tx-v151-probe").mkdir()
-        (home / ".local/bin/SOP-GEO-002.rollback-v151-probe").write_text("old launcher\n")
-        (product / "lifecycle.py.rollback-v151-probe").write_text("old lifecycle\n")
+        (product / "transactions/.tx-legacy-probe").mkdir()
+        (home / ".local/bin/SOP-GEO-002.rollback-legacy-probe").write_text("old launcher\n")
+        (product / "lifecycle.py.rollback-legacy-probe").write_text("old lifecycle\n")
         environment = {**os.environ, "HOME": str(home)}
         transition = subprocess.run([str(launcher), "--version"], cwd=home, env=environment,
                                     text=True, capture_output=True)
         self.assertEqual(transition.returncode, 0, transition.stdout + transition.stderr)
-        self.assertEqual(
-            transition.stdout.strip(),
-            f"SOP-GEO-002 1.6.0 release_identity={manifest['release_identity']} active_release=1.6.0",
-        )
+        self.assertEqual(transition.stdout.strip(), f"SOP-GEO-002 {lifecycle.VERSION}")
 
-        shutil.rmtree(product / "transactions/.tx-v151-probe")
-        (home / ".local/bin/SOP-GEO-002.rollback-v151-probe").unlink()
-        (product / "lifecycle.py.rollback-v151-probe").unlink()
+        shutil.rmtree(product / "transactions/.tx-legacy-probe")
+        (home / ".local/bin/SOP-GEO-002.rollback-legacy-probe").unlink()
+        (product / "lifecycle.py.rollback-legacy-probe").unlink()
         (product / "releases/1.5.1").rmdir()
         routine = subprocess.run([str(launcher), "--version"], cwd=home, env=environment,
                                  text=True, capture_output=True)
         self.assertEqual(routine.returncode, 0, routine.stdout + routine.stderr)
-        self.assertEqual(routine.stdout.strip(), "SOP-GEO-002 1.6.0")
+        self.assertEqual(routine.stdout.strip(), f"SOP-GEO-002 {lifecycle.VERSION}")
 
     def test_same_version_different_identity_is_rejected(self):
         home = self.home("same-version-conflict")
@@ -206,7 +202,7 @@ class PortableLifecycleTests(unittest.TestCase):
     def test_upgrade_preserves_foreign_empty_directory(self):
         home = self.home("upgrade-foreign-directory")
         self.assertEqual(lifecycle.install_bundle(self._bundle_root(), home), "INSTALLED")
-        foreign = home / ".local/share/SOP-GEO-002/releases/1.6.0/user-empty-dir"
+        foreign = home / ".local/share/SOP-GEO-002/releases" / lifecycle.VERSION / "user-empty-dir"
         foreign.mkdir()
         with self.assertRaisesRegex(lifecycle.LifecycleError, "FOREIGN_INSTALLED_CONTENT"):
             lifecycle.install_bundle(self._bundle_root(), home, upgrade=True)
@@ -216,7 +212,7 @@ class PortableLifecycleTests(unittest.TestCase):
     def test_confirmed_uninstall_allows_missing_payload_and_keeps_unlisted_file(self):
         home = self.home("uninstall-owned")
         self._install_command(home)
-        release = home / ".local/share/SOP-GEO-002/releases/1.6.0"
+        release = home / ".local/share/SOP-GEO-002/releases" / lifecycle.VERSION
         (release / "README.md").unlink()
         (release / "python/runtime_preflight.py").unlink()
         foreign = release / "user-note.txt"
@@ -249,7 +245,7 @@ class PortableLifecycleTests(unittest.TestCase):
     def test_installed_uninstall_restores_controls_and_retries_after_deletion_fault(self):
         # The fault runs in the real installed command's interpreter. The retry
         # is a new, unmodified entry, so a preloaded payload cannot mask R1.
-        for victim, error in (("releases/1.6.0/python/runtime_preflight.py", "OSError"),
+        for victim, error in ((f"releases/{lifecycle.VERSION}/python/runtime_preflight.py", "OSError"),
                               ("lifecycle.py", "KeyboardInterrupt")):
             with self.subTest(victim=victim):
                 home = self.home("interrupted-" + error)
@@ -257,7 +253,7 @@ class PortableLifecycleTests(unittest.TestCase):
                 product = home / ".local/share/SOP-GEO-002"
                 launcher = home / ".local/bin/SOP-GEO-002"
                 controls = [launcher, product / "lifecycle.py", lifecycle._manifest_path(home),
-                            product / "releases/1.6.0/RELEASE_MANIFEST.json"]
+                            product / f"releases/{lifecycle.VERSION}/RELEASE_MANIFEST.json"]
                 before = {path: (path.read_bytes(), path.stat().st_mode) for path in controls}
                 data = home / "Lab_Project/keep.txt"
                 data.parent.mkdir()
@@ -284,7 +280,7 @@ class PortableLifecycleTests(unittest.TestCase):
                                          input="Y\n", text=True, capture_output=True)
                 self.assertEqual(stopped.returncode, 2, stopped.stdout + stopped.stderr)
                 self.assertIn("UNINSTALL_INCOMPLETE", stopped.stderr)
-                self.assertFalse((product / "releases/1.6.0/python/runtime_preflight.py").exists())
+                self.assertFalse((product / f"releases/{lifecycle.VERSION}/python/runtime_preflight.py").exists())
                 for path, expected in before.items():
                     self.assertEqual((path.read_bytes(), path.stat().st_mode), expected)
                 retried = subprocess.run([str(launcher), "--uninstall"], cwd=home,
@@ -301,7 +297,7 @@ class PortableLifecycleTests(unittest.TestCase):
             with self.subTest(changed=changed):
                 home = self.home("changed-" + changed)
                 self._install_command(home)
-                payload = home / ".local/share/SOP-GEO-002/releases/1.6.0/python/runtime_preflight.py"
+                payload = home / ".local/share/SOP-GEO-002/releases" / lifecycle.VERSION / "python/runtime_preflight.py"
                 outside = home / "user-file.txt"
                 outside.write_text("preserve\n")
                 if changed == "bytes":
@@ -332,7 +328,7 @@ class PortableLifecycleTests(unittest.TestCase):
     def test_uninstall_rejects_redirected_release_directory(self):
         home = self.home("redirected-release")
         self.assertEqual(lifecycle.install_bundle(self._bundle_root(), home), "INSTALLED")
-        release = home / ".local/share/SOP-GEO-002/releases/1.6.0"
+        release = home / ".local/share/SOP-GEO-002/releases" / lifecycle.VERSION
         redirected = home / "redirected-user-data"
         shutil.copytree(release, redirected)
         shutil.rmtree(release)

@@ -218,9 +218,14 @@ A GSE is one task; GEO defines
 the GSM roster, linked SRA/ENA evidence defines experiment, run and supported
 direct FASTQ facts, and no discovery label alone authorizes a download.
 
-The current product version is v1.6.0, the Formal release that adds the
-accepted G1–G5 metadata/UMI/strand corrections, the R1–R3 runtime corrections
-and the controlled fetchngs 1.13.0 projection to the accepted v1.5.1 payload.
+The current product version is v1.6.1, a contract-preserving patch over v1.6.0
+(the Formal release that added the accepted G1–G5 metadata/UMI/strand
+corrections, the R1–R3 runtime corrections and the controlled fetchngs 1.13.0
+projection to the accepted v1.5.1 payload). The v1.6.1 substantive Stage
+(Issue #25) corrected recognized implementation defects and replaced the current
+validation evidence with the accepted 1,000-GSE stress test; its Formal release
+closeout runs under Issue #26. The frozen scientific contract, supported
+acquisition route and platform scope are unchanged.
 Stages A–D (#11–#14) are accepted and closed at
 `ab0c5806bb8574c47e02449aeb904f179ca8d25e`; v1.5.0 was released under
 [issue #15](https://github.com/wzhoulab/SOP-GEO-002/issues/15). The v1.5.1
@@ -234,28 +239,37 @@ authorized by [issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23),
 including directly necessary documentation, focused verification, commit/push,
 merge, a new v1.6.0 tag and formal assets. The release record distinguishes
 prepared source from actual publication; authorization does not make an
-unfinished publication complete. Formal v1.6.0 support is qualified for WSL2
-x86_64 and native macOS arm64; no other platform profile is claimed. Do not
+unfinished publication complete. Formal support is qualified for WSL2
+x86_64 and native macOS arm64; v1.6.1 inherits that qualification for unchanged
+components and focused-verifies its changed scientific module and
+install/upgrade route. No other platform profile is claimed. Do not
 replace the user's active installation, rewrite history, expand scientific or
 platform support, or start BRS development. Preserve all accepted evidence, the
 GSE186775 delivery and GSE148465 exhausted occurrence. Use isolated task-owned
 homes and outputs for validation.
 
-The current authorized maintenance boundary is
-[Issue #25](https://github.com/wzhoulab/SOP-GEO-002/issues/25), including the
-[latest owner scope revision](https://github.com/wzhoulab/SOP-GEO-002/issues/25#issuecomment-6007666897).
-It targets the complete v1.6.1 substantive patch from exact v1.6.0 Formal
-`792ec95625a167db1e30f7c46b415f9c048e1fea` on `work/v1.6.1-issue-25`:
-the locked 1,000-GSE cohort, installed exact-Formal execution, independent
-current member references frozen before comparison, explicit scientific
-denominators/metrics, supported pre-transfer validation with zero FASTQ
-authorization, and complete replacement of current validation evidence.
-Contract-preserving defects may be corrected and revalidated. Scientific
-contract, acquisition route and Formal platform scope remain frozen. Commit,
-non-force push of the Stage branch and Issue #25 progress/handoff comments are
-authorized; merge, tag, Release, Current Formal transition and read transfer
-are excluded. The earlier Issue #23 release authorization is historical and
-does not authorize release operations in this Stage.
+The accepted v1.6.1 substantive Stage
+[Issue #25](https://github.com/wzhoulab/SOP-GEO-002/issues/25) was closed at
+`d9e5291eb282110091800211be9a20ce12550163` on `work/v1.6.1-issue-25`: the locked
+1,000-GSE cohort, installed exact-Formal execution, independently reconstructed
+member references frozen before comparison, explicit scientific denominators and
+metrics, supported pre-transfer validation with zero FASTQ authorization, and
+the complete replacement of current validation evidence, with 1,303
+evidence-qualified product-defect rows (1,071 corrected, 232 unfixed), 42 known
+reference errors and 8,697 unresolved-ownership rows retained explicitly.
+
+The current authorized maintenance boundary is the v1.6.1 Formal Release
+Closeout [Issue #26](https://github.com/wzhoulab/SOP-GEO-002/issues/26) on
+`release/v1.6.1-closeout`: final validation/ evidence and future handoff,
+version/documentation consistency, exact-artifact qualification, focused PR and
+verified merge to `main`, a new immutable `v1.6.1` tag, GitHub Release
+publication of the exact archive and `.sha256` sidecar, independent
+consumer-route readback, and Current Formal transition only after successful
+publication verification. Scientific contract, acquisition route, delivery
+scope and platform scope remain frozen. Preserve frozen scientific contract,
+previous Formal archives/tags/asset identity, original raw/recovery evidence,
+accepted user runs/outputs and all unrelated work; never move or overwrite an
+existing tag or asset. No v1.6.2 or v1.7.0 implementation is authorized.
 
 Current BENEDICT was reviewed at
 `bdc993d624fc052fb144f04f9a4b08cbd2f03c2b`; its v1.0 Issues A/B/C are
@@ -265,7 +279,7 @@ is not changed by this review or the evidence reset.
 The maintained lifecycle source is `lifecycle/lifecycle.py`, built by
 `scripts/build_release_bundle.sh` into the bundle root and installed control
 location. The installed `bin/SOP-GEO-002` is the formal user command. The R
-engine is `SOP_GEO_002_v1.6.0.R`, with scientific modules in `R/` and
+engine is `SOP_GEO_002_v1.6.1.R`, with scientific modules in `R/` and
 `python/`. Run affected repeatable checks from `tests/`; put actual candidate,
 survey, and installation evidence in the compact current `validation/` set.
 Older evidence remains reachable under immutable Formal tags. The current

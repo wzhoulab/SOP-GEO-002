@@ -1,10 +1,17 @@
-# SOP-GEO-002 v1.6.0 scientific contract
+# SOP-GEO-002 v1.6.1 scientific contract
 
-This is the Current Formal v1.6.0 contract, accepted under
-[issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21), qualified by
-Stage C on WSL2 x86_64 and native macOS arm64, and released through
-[issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23): the accepted
-v1.5.1 contract with the Stage A frozen G1–G5, R1–R3 and fetchngs 1.13 changes.
+This is the Current Formal v1.6.1 contract: the accepted v1.6.0 contract
+(v1.5.1 with the Stage A frozen G1–G5, R1–R3 and fetchngs 1.13 changes, accepted
+under [issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21), qualified
+by Stage C, and released through
+[issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23)) carried forward
+unchanged. v1.6.1, closed out under
+[issue #26](https://github.com/wzhoulab/SOP-GEO-002/issues/26) from the accepted
+[issue #25](https://github.com/wzhoulab/SOP-GEO-002/issues/25) Stage, is a
+contract-preserving patch: implementation-defect corrections and the accepted
+1,000-GSE validation evidence only. No scientific rule, admission axis,
+population, identity authority, expected-artifact semantics or supported
+acquisition route was altered.
 It replaces GEO-only preliminary-result lock-in with scoped member/library
 judgments and precisely linked official supplementation before selection, and
 adds the producer BRS-001 handoff with conditional UMI/strand interpretation.
@@ -103,7 +110,7 @@ SRA conversion, orphan/technical reads, >2 files per SRR, supplementary fallback
 
 The product includes `--resume` and the read-only `--doctor` modes, introduced in v0.6. Recovery consumes one validated unfinished occurrence from the existing formal-root candidates and its `workflow_manifest.tsv`; it does not rerun discovery, selection, identity resolution, or expected-artifact freezing. The occurrence manifest records the operation identity, frozen hashes, checkpoint stage, bounded three-attempt history, stable owned roots, and publication evidence. A malformed, mixed, ambiguous, accepted, or formally closed occurrence fails closed. Recovery is available only from the canonical home directory and remains a local operational facility, not a mutable history registry or generalized state engine.
 
-## v1.6.0 execution projection
+## v1.6.0 execution projection (carried into v1.6.1)
 
 The controlled fetchngs projection is 1.13.0 at commit `955c892d80927cee633765e6e390f9cc6b7235c9`. The accepted direct `.fastq.gz` FTP route, approved/expected sets, reconciliation, completeness, fail-closed recovery and additive delta-only acquisition are unchanged; upstream 1.13 capabilities outside that route (for example `fastq-dl` or alternate input classes) are not adopted. The upstream `max_memory` parameter no longer exists, so the accepted 12 GB task memory ceiling is held by the product-owned Nextflow `process.resourceLimits` configuration. A successful accepted formal close removes exactly the current invocation's promoted `.GSE.work.<invocation_id>` root after formal records and inventory complete, while failed, stopped, review, publication-failed and resumable occurrences retain their work state. Routine acquisition shows one in-place FASTQ byte-progress line; its byte numerator and `Downloaded: n/N` counter are display facts only and never replace qualification, reconciliation or acceptance.
 

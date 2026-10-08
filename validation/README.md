@@ -1,10 +1,22 @@
-# Issue #25: v1.6.1 Stage evidence — owner acceptance-review corrective pass
+# SOP-GEO-002 v1.6.1 validation evidence — 1,000-GSE stress test and reference reconstruction
 
-This is the primary reader entry point for the Issue #25 v1.6.1 Stage evidence on
-`work/v1.6.1-issue-25`. The owner acceptance review of `2d02969` authorized a
-focused corrective continuation of the **same** Stage; this record supersedes the
-earlier validation presentation. It does not assign Formal, release, tag, merge,
-or Current Formal status, and it is not a request for release-closeout.
+This is the single first-reading entry point for the v1.6.1 scientific
+validation evidence in this repository tree. It is the primary scientific
+deliverable of the v1.6.1 patch release: it retains the accepted Issue #25
+1,000-GSE stress test, the independently reconstructed reference and its
+limits, the evidence-qualified discrepancy ownership, the focused installed
+v1.6.1 Candidate verification, and the evidence-to-next-action handoff for
+v1.6.2/v1.7.0 planning. The release identities, install/upgrade qualification
+and publication readback are recorded in
+[v1.6.1_release_closeout.md](v1.6.1_release_closeout.md).
+
+The accepted substantive Stage is Issue #25 at
+`d9e5291eb282110091800211be9a20ce12550163` on `work/v1.6.1-issue-25`; the
+Release Closeout is Issue #26. The scientific contract, supported acquisition
+route and platform scope are unchanged from v1.6.0. The whole-cohort execution
+measures the **exact installed v1.6.0 Formal** product; the v1.6.1 Candidate's
+scientific corrections were verified through 16 focused installed runs, not a
+new full-cohort run.
 
 The corrective pass changed three things and left the scientific contract
 unchanged:
@@ -13,10 +25,11 @@ unchanged:
    demonstrably wrong (shared series protocols, downstream-analysis prose, kit
    names, ERCC spike-ins, RNA-exome kits, sibling assay branches);
 2. the ownership compiler now assigns owners only from verified root-cause
-   groups or directly observed source conditions — never from disagreement
-   direction or product disposition alone;
-3. contract-preserving product defects were repaired in the v1.6.1 Candidate and
-   the final `execution_results.tsv` now shows the 1,000 selected observations
+   groups bound to evidence-qualified member relationships or directly observed
+   source conditions — never from disagreement direction or product disposition
+   alone;
+3. contract-preserving product defects were repaired in the v1.6.1 release and
+   the final `execution_results.tsv` shows the 1,000 selected observations
    instead of the superseded retry rows.
 
 ## Exact identities
@@ -34,6 +47,7 @@ unchanged:
 | Frozen comparison SHA-256 | `4a8fc1b9e3b149416dd19ea5c9fe2e63ddff2e11c8614e6dccd1ca7c84e5cf98` |
 | Evidence-based ownership table (12,131 rows) | `7e1976970ed2f849d4c6a32c5792d5217726680348836dff348002a161db2ea6` |
 | Selected execution journal (1,000 rows) | `06866111d4b357285108f64fc4f27563fb46798aa9f58afb470d3be8104da036` |
+| Accepted v1.6.1 substantive Stage (Issue #25) | `d9e5291eb282110091800211be9a20ce12550163` (branch `work/v1.6.1-issue-25`) |
 | v1.6.1 Candidate correction commit | `4856c2a` (branch `work/v1.6.1-issue-25`) |
 | v1.6.1 Candidate science module (`python/geo_eligibility.py`) | `0d752481d58517ae6e64a1db73f348571de111104802226511178f882955745f` |
 | v1.6.1 Candidate bundle SHA-256 | `a161a80be011f4485dfddd8bf8879aab3cc01147a1a19bad832f5d1a5ac7cd27` |
@@ -84,10 +98,10 @@ The corrected answer counts are `TARGET=13,765`, `NON_TARGET=13,230`,
 Every member still has one answer and every `UNRESOLVED` remains a legitimate
 abstention outside binary accuracy denominators.
 
-## Product corrections in the v1.6.1 Candidate
+## Product corrections in v1.6.1
 
-The Candidate repairs contract-preserving defects confirmed by member-level
-evidence; none changes the frozen contract:
+v1.6.1 repairs contract-preserving defects confirmed by member-level evidence;
+none changes the frozen contract:
 
 - **end-tag libraries** (`3SEQ`, `QuantSeq FWD/REV`, `3'Seq`,
   `QuantSeq 3'-mRNA-Seq`) are no longer admitted as conventional transcriptomes;
@@ -100,9 +114,11 @@ evidence; none changes the frozen contract:
   observation/technology attribution, removing the fail-closed conflicts caused
   by shared protocols that describe a sibling single-cell or long-read workflow.
 
-The Candidate was built with `scripts/build_release_bundle.sh` from the
-correction commit and installed through the real lifecycle path into an isolated
-task-owned home. The bundle SHA-256, lifecycle release identity and focused-run
+The pre-release Candidate used for the focused runs was built with
+`scripts/build_release_bundle.sh` from the correction commit and installed
+through the real lifecycle path into an isolated task-owned home; the final
+v1.6.1 release archive and install/upgrade qualification are recorded in
+[v1.6.1_release_closeout.md](v1.6.1_release_closeout.md). The bundle SHA-256, lifecycle release identity and focused-run
 results are recorded in [integrity.json](integrity.json) and in the Issue #25
 handoff; the bundle's `python/geo_eligibility.py` hash is identical to the
 branch source hash above. The exact v1.6.0 Formal installation
@@ -171,6 +187,29 @@ determinate agreement is observation 0.9858, task 0.9353, technology 0.9981;
 dataset-level target recognition is 0.9707 on the 752 datasets with complete
 determinate comparisons.
 
+### How the measured comparison should be read
+
+- These are **v1.6.0 baseline measurements against this qualified reference**.
+  They are not v1.6.1 release performance: no full 1,000-GSE run of the
+  corrected product exists, and the release is justified by the member-level
+  defect evidence and the 16 focused installed runs, not by an assumed metric
+  improvement.
+- The reference is an independently reconstructed, **fallible** review derived
+  from retained official GEO/SRA/ENA records. It is not an infallible external
+  gold standard. Forty-two rows are **known incorrect reference judgments** (18
+  GSE296342 GLORI-Seq chemistry, 12 GSE181437 10x single-cell libraries, 12
+  GSE275299 4-thiouridine TL-seq; see `discrepancy_owners.tsv` under
+  `REFERENCE_ORACLE_ERROR`). Their presence means the whole-cohort metrics are
+  conditional measurements against a reference that still contains recognized
+  flaws, and a perfect-accuracy claim is not supportable. The maximum plausible
+  distortion is bounded by those 42 member rows plus the 3,333 explicit
+  `UNRESOLVED` abstentions and 8,697 owner-unresolved discrepancies; the frozen
+  reference identity is retained deliberately and the correction is deferred to
+  a separately justified reference revision.
+- Abstentions are not accuracy: product `UNRESOLVED`/`UNASSESSED` and reference
+  `UNRESOLVED` stay outside the binary denominators, and coverage is reported
+  separately (paired determinate coverage 0.8743).
+
 ## Evidence-based discrepancy ownership
 
 [classify_discrepancy_owners.py](classify_discrepancy_owners.py) now assigns an
@@ -202,15 +241,43 @@ projection differences 4,800; product abstention with a determinate reference
 Verified product-defect groups (`owner_rationale` names the group; corner cases
 below):
 
-- corrected in the v1.6.1 Candidate (1,071 rows): end-tag recognition 149,
-  restricted-capture false positive 13, circRNA artificial construction 5,
-  RiboLace 12, m5C capture 4 (only the four members declaring m5C capture),
-  observation-conflict sibling branch 888;
-- confirmed but **not repaired in this pass** (232 rows): sibling assay task
-  leak 154 (GSE249616, GSE244473, GSE292272, GSE184349, GSE239310, GSE271398,
-  GSE311343, GSE141083), special assay not recognized 47 (GSE260508,
-  GSE265885, GSE211057, GSE211058, plus the eight GSE207643 RNA-bisulfite
-  members), technology conflict sibling branch 31 (GSE127890, GSE280788).
+- corrected in v1.6.1 (1,071 rows), with representative member evidence:
+  - end-tag recognition 149 — GSE28866 `GSM715426`/`SRX059633` ("Experiment
+    type: 3SEQ"), GSE333689 `GSM9770873`/`SRX33650371` ("Quantseq FWD chemistry
+    (Lexogen)"), GSE235616 `GSM7506272`/`SRX20753958` (3'Seq/QuantSeq
+    `3'-mRNA-Seq` kit);
+  - restricted-capture false positive 13 — GSE293833
+    `GSM8891322`/`SRX28255485` and GSE341161 `GSM9901137`/`SRX34461542`
+    (ordinary strand-specific cDNA synthesis);
+  - circRNA artificial construction 5 — GSE302255 `GSM9100533`/`SRX29617960`
+    (BGI DNA-nanoball/rolling-circle construction);
+  - RiboLace 12 — GSE296858 `GSM8978662`/`SRX28762994`;
+  - m5C capture 4 — GSE207643 `GSM7709760`/`SRX21361963` (the only four members
+    declaring m5C capture);
+  - observation-conflict sibling branch 888 — GSE275471
+    `GSM8477349`/`SRX25800222` (member `transcriptomic single cell` vs shared
+    protocol bulk sentence), GSE305389 `GSM9170819`/`SRX30035795` (member bulk
+    title vs shared 10x branch);
+- confirmed but **not fixed in v1.6.1** (232 rows):
+  - sibling assay task leak 154 — GSE249616 `GSM7951737`/`SRX22822203` (bulk
+    poly(A) member excluded by a shared small-RNA branch), GSE244473
+    `GSM7816646`/`SRX21973141` (RIP), GSE292272 `GSM8855085`/`SRX28042651`
+    (SLAM/4sU), GSE184349 `GSM5584858`/`SRX12221267` (psi-RIP), GSE239310
+    `GSM8696358`/`SRX27156784` (CLIP), GSE271398 `GSM8376181`/`SRX25195841`
+    (CLIP), GSE311343 `GSM9323819`/`SRX31225770` (single-cell), GSE141083
+    `GSM4194737`/`SRX7223888` (RIP);
+  - special assay not recognized 47 — GSE260508 `GSM8118596`/`SRX23785519`
+    (4sU pulse-chase), GSE265885 `GSM8230894`/`SRX24370633` (TT-seq), GSE211057
+    `GSM6448506`/`SRX17033888` and GSE211058 `GSM6448502`/`SRX17033848`
+    (click-chemistry labelling), plus the eight GSE207643 RNA-bisulfite members
+    such as `GSM7709752`/`SRX21361066`;
+  - technology conflict sibling branch 31 — GSE127890
+    `GSM4279366`/`SRX7619605` (ONT + Illumina sibling statements), GSE280788
+    `GSM8605822`/`SRX26564584` (PacBio sibling protocol).
+- reference gaps retained with the frozen reference identity (42 rows):
+  GSE296342 `GSM8968832`/`SRX28681116` (GLORI-Seq chemistry declared by the
+  member protocol), GSE181437 `GSM5502393`/`SRX11646014` (multimodal 10x
+  single-cell libraries), GSE275299 `GSM8474456`/`SRX25775973` (4sU TL-seq).
 
 The member-level bounding of these groups revised the earlier 380-row figure:
 148 rows that had inherited a GSE-level product-defect label do not satisfy the
@@ -249,17 +316,40 @@ dataset, and every focused Candidate run. The supported pre-transfer outcomes
 remain 16,227 `SUPPORTED_PRETRANSFER_SET_FROZEN` and 4,137
 `APPROVED_RUN_WITHOUT_FROZEN_EXPECTED_OBJECTS` file-reference rows.
 
+## Evidence-to-next-action handoff (v1.6.2 and v1.7.0 planning)
+
+This compact handoff maps the observed findings to possible next questions. It
+is evidence navigation for later owner decisions; none of it authorizes v1.6.2
+or v1.7.0 work, and a candidate change is not an approved contract change or
+implemented behavior.
+
+| Finding (evidence owner) | Status | Representative evidence | Suggested next action |
+|---|---|---|---|
+| End-tag, strand-specific-capture, DNB/circRNA, RiboLace, m5C, sibling-branch observation/technology corrections | corrected in v1.6.1 | 1,071 rows; GSE28866, GSE333689, GSE235616, GSE293833, GSE341161, GSE302255, GSE296858, GSE207643, GSE275471, GSE305389 | Reuse as fixed baselines; keep regression coverage |
+| Sibling-assay task leakage over-excluding conventional bulk members | unfixed product defect (154 rows) | GSE249616, GSE244473, GSE292272, GSE184349, GSE239310, GSE271398, GSE311343, GSE141083 | v1.7.0 candidate scientific-implementation improvement after contract/scope decision |
+| Special RNA measurement under-recognition (4sU, TT, click chemistry, RNA-bisulfite) | unfixed product defect (47 rows) | GSE260508, GSE265885, GSE211057, GSE211058, GSE207643 bisulfite members | v1.7.0 candidate vocabulary/implementation improvement |
+| Long/short sibling technology conflict | unfixed product defect (31 rows) | GSE127890, GSE280788 | v1.7.0 candidate attribution improvement |
+| Known wrong reference judgments | reference issue, frozen identity retained (42 rows) | GSE296342 GLORI, GSE181437 10x single-cell, GSE275299 TL-seq | Separately justified reference revision with new exact reference/comparison identities |
+| Unresolved discrepancy ownership | undetermined (8,697 rows) | grouped in `discrepancy_owners.tsv` (`AGREEING_FINAL_STATE_AXIS_DIFFERENCE`, `PRODUCT_ABSTENTION…`, `REFERENCE_ABSTENTION…`, `UNRESOLVED_ROOT_CAUSE`) | Verification/evidence-quality work; not automatically production defects |
+| Official-source and identity gaps | source limited | GSE301966 `GEO_SOFT_NOT_RETAINED`; GSE328870 missing member relationship; 241/3,360/8 member-level limitations | Continue source-coverage work; never infer missing identities |
+| Target-enriched coverage and pre-transfer yield | planned only | This cohort is a mixed historical survey; prevalence and selection bias are not measured | **v1.6.2 (future, not authorized):** independently lock a new deliberately target-enriched 1,000-GSE bulk conventional short-read cohort, define inclusion rules, reference method, denominator and bias interpretation before testing; measure reference-confirmed target-bearing GSE recognition and supported pre-transfer yield without assuming selection guarantees target truth |
+| Remaining scientific-improvement candidates | planned only | The unfixed rows above plus the documented reference/source findings | **v1.7.0 (future, not authorized):** assess focused corrections only after v1.6.1 and v1.6.2 evidence is accepted |
+
 ## Supported claims, unsupported claims, and limitations
 
 Supported now: the exact v1.6.0 Formal measured comparison above (with its
 corrected reference identity and explicit denominators); the evidence-based
 ownership groups; the focused installed-Candidate verification recorded in
-`candidate_focused_execution.tsv`; and the zero-read boundary.
+`candidate_focused_execution.tsv`; the v1.6.1 release archive and
+install/upgrade qualification recorded in
+[v1.6.1_release_closeout.md](v1.6.1_release_closeout.md); and the zero-read
+boundary.
 
-Not supported / not performed: no full 1,000-GSE rerun of the v1.6.1 Candidate
-(the baseline metrics are v1.6.0 only); no fresh macOS qualification or new
-platform claim (existing qualifications are unchanged and not re-claimed); no
-release, tag, merge, or Current Formal transition; no FASTQ transfer.
+Not supported / not performed: no full 1,000-GSE rerun of the corrected
+product (the baseline metrics are v1.6.0 only, and a metric improvement from the
+v1.6.1 corrections is not claimed); no fresh macOS arm64 execution of the
+v1.6.1-specific corrections (unchanged components inherit the accepted v1.6.0
+qualification); no FASTQ transfer; no v1.6.2 or v1.7.0 work.
 
 Remaining limitations: the 232 confirmed-but-unrepaired product defects above;
 42 residual reference gaps retained with the frozen reference identity; 8,697

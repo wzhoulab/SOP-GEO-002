@@ -309,7 +309,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The unified production entry obtains fresh metadata PASS before invoking the
 # explicitly authorized delivery controller with that exact validation root.
-entry=(ROOT/"SOP_GEO_002_v1.6.0.R").read_text()
+entry=(ROOT/"SOP_GEO_002_v1.6.1.R").read_text()
 assert entry.index('validator <- file.path(project_root, "python", "validate_phase_ii_metadata.py")') < entry.index("metadata_status <-") < entry.rindex("delivery_status <-")
 for token in ("--maintainer-metadata-only","--metadata-validation-dir","--proceed-handoff"):
     assert token in entry

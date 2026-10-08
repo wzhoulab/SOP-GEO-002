@@ -80,7 +80,7 @@ if [ "${1-}" = "--version" ]; then
     # Current Formal v1.5.1 verifies an activated upgrade with its historical
     # verbose --version contract. During that one transaction the old release,
     # both replaced control backups, and the transaction root coexist. Honor
-    # that internal probe without changing the routine v1.6.0 user output.
+    # that internal probe without changing the routine user output.
     if [ "$version" = "1.6.0" ] && [ "$active_release" = "1.6.0" ] && \
        [ -d "$PRODUCT_ROOT/releases/1.5.1" ] && [ ! -L "$PRODUCT_ROOT/releases/1.5.1" ]; then
       for launcher_backup in "$HOME_DIR/.local/bin/$PRODUCT.rollback-"*; do

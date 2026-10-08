@@ -17,7 +17,7 @@ from run_summary import PRODUCT_VERSION, render_readme
 import deliver
 
 
-assert PRODUCT_VERSION == "1.6.0"
+assert PRODUCT_VERSION == "1.6.1"
 assert parse_gsm_selection("All", ["GSM1", "GSM2"], ["GSM1", "GSM2"])["selected_gsms"] == ["GSM1", "GSM2"]
 assert parse_gsm_selection("A", ["GSM1", "GSM2"], ["GSM1"])["mode"] == "ALL"
 assert parse_gsm_selection("GSM2 GSM1", ["GSM1", "GSM2"], ["GSM1", "GSM2"])["selected_gsms"] == ["GSM1", "GSM2"]
@@ -51,7 +51,7 @@ quit_result, messages = prompt_case(["GSM1,GSM2", "Q"])
 assert quit_result == {"mode": "QUIT", "selected_gsms": []}
 assert any("Rejected selection" in message for message in messages)
 
-entry = (ROOT / "SOP_GEO_002_v1.6.0.R").read_text(encoding="utf-8")
+entry = (ROOT / "SOP_GEO_002_v1.6.1.R").read_text(encoding="utf-8")
 resolver_entry = (ROOT / "python" / "resolve_identity.py").read_text(encoding="utf-8")
 assert "--execute-download" not in entry
 assert "--authorized-download" not in entry
