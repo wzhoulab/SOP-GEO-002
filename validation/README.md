@@ -267,10 +267,11 @@ below):
     (CLIP), GSE311343 `GSM9323819`/`SRX31225770` (single-cell), GSE141083
     `GSM4194737`/`SRX7223888` (RIP);
   - special assay not recognized 47 — GSE260508 `GSM8118596`/`SRX23785519`
-    (4sU pulse-chase), GSE265885 `GSM8230894`/`SRX24370633` (TT-seq), GSE211057
-    `GSM6448506`/`SRX17033888` and GSE211058 `GSM6448502`/`SRX17033848`
-    (click-chemistry labelling), plus the eight GSE207643 RNA-bisulfite members
-    such as `GSM7709752`/`SRX21361066`;
+    (4sU pulse-chase, verified from the retained member protocol), GSE265885
+    `GSM8230894`/`SRX24370633` (TT-seq), GSE211057 `GSM6448506`/`SRX17033888`
+    and GSE211058 `GSM6448508`/`SRX17033890` (Click-iT nascent-RNA capture),
+    plus the eight GSE207643 RNA-bisulfite members such as
+    `GSM7709752`/`SRX21361066`;
   - technology conflict sibling branch 31 — GSE127890
     `GSM4279366`/`SRX7619605` (ONT + Illumina sibling statements), GSE280788
     `GSM8605822`/`SRX26564584` (PacBio sibling protocol).
@@ -315,6 +316,15 @@ against the compacted file reproduces the frozen product ledgers byte-for-byte
 dataset, and every focused Candidate run. The supported pre-transfer outcomes
 remain 16,227 `SUPPORTED_PRETRANSFER_SET_FROZEN` and 4,137
 `APPROVED_RUN_WITHOUT_FROZEN_EXPECTED_OBJECTS` file-reference rows.
+
+The installed final v1.6.1 release archive was additionally focused-run through
+the same driver (`release_focused_execution.tsv`, seven runs binding archive
+SHA-256 `68973d30b491d869484ba02ad326344544e8377936bc0f2675e102439893a677`,
+release identity `3d461d976ca42bc3c28bc7ff70b7dc8a75b2a45b3129adaf56ea4ace8c2e4a8c`
+and zero read-file authorization). Six runs are field-identical to the accepted
+Candidate rows; GSE207643 completes the same accepted 24-SRR approved set from
+the Candidate's transient upstream ENA-observation stop to `PASS` with 44
+expected files, confirming the corrected m5C-capture path end-to-end.
 
 ## Evidence-to-next-action handoff (v1.6.2 and v1.7.0 planning)
 
@@ -366,14 +376,21 @@ source/environment rows retained under `SOURCE_ENVIRONMENT_VARIATION`.
 ## Reproduce this record
 
 ```sh
-python3 -m unittest discover -s tests -p 'test_issue25*.py'
+python3 -m unittest discover -s tests -p 'test_*.py'   # 89 tests
 python3 -m unittest tests.test_stage_a_science
+python3 tests/test_stage6r2_python_command.py          # direct-run harness
 python3 -m py_compile validation/*.py python/geo_eligibility.py
 python3 validation/classify_discrepancy_owners.py
 python3 validation/scientific_comparison.py --owners validation/discrepancy_owners.tsv
+# Accepted Candidate runs (candidate_focused_execution.tsv):
 python3 validation/verify_candidate.py --home <candidate-home> --raw-root <raw-root> \
   --expected-release-identity 5489ac99a9bfaa8ebb2920787f77ffb21b4c99cab031a6beb27327aae2fdca08 \
   --bundle-sha256 a161a80be011f4485dfddd8bf8879aab3cc01147a1a19bad832f5d1a5ac7cd27 \
+  --gse GSE28866 --gse GSE333689
+# Final release runs (release_focused_execution.tsv):
+python3 validation/verify_candidate.py --home <installed-final-home> --raw-root <raw-root> \
+  --expected-release-identity 3d461d976ca42bc3c28bc7ff70b7dc8a75b2a45b3129adaf56ea4ace8c2e4a8c \
+  --bundle-sha256 68973d30b491d869484ba02ad326344544e8377936bc0f2675e102439893a677 \
   --gse GSE28866 --gse GSE333689
 ```
 
