@@ -5,6 +5,13 @@ Reuses v1.6.0 Stage D output-reading and member-projection responsibilities,
 without its historical judgment comparator. No source scientific classifier or
 read downloader is invoked. Published scientific scope, identity, selection and
 file expectations remain distinguishable observations.
+
+The current execution journal holds the final selected observation for each of
+the 1,000 locked GSEs.  The chronology/quality selector below still accepts an
+append-only journal with superseded retry rows; it reduces either representation
+to the same selected observation per GSE.  The pre-compaction 2,488-invocation
+journal (including the eleven failed/interrupted retries) remains in reachable
+Git history and in the owned raw runner logs.
 """
 import argparse
 import collections

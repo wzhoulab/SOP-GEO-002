@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.6.1 — unreleased Candidate corrective pass (Issue #25)
+
+The same authorized v1.6.1 Stage received a focused owner acceptance-review
+corrective pass. The frozen scientific contract, supported acquisition route,
+1,000-GSE cohort, Formal scope, and zero-read boundary are unchanged.
+
+- **Discrepancy ownership is evidence-based.** `validation/classify_discrepancy_owners.py`
+  assigns owners only from verified root-cause groups or directly observed
+  source conditions. The earlier direction-based counts (64 reference-oracle
+  errors, 1,295 product defects, 919 contract counterexamples) are superseded by
+  grouped, evidence-quoted ownership over the corrected comparison.
+- **Reference-review corrections.** The independent adjudicator no longer lets a
+  shared multi-branch series protocol change a member's partition, no longer
+  establishes measurements from downstream-analysis prose, kit/reagent names,
+  FACS populations or ERCC spike-ins, treats RNA-exome kits as RNA libraries and
+  RNA-bisulfite libraries as chemical/enzymatic measurements, and scopes sibling
+  assay branches. New exact reference/comparison identities are frozen; the
+  previous identities remain in reachable history.
+- **Contract-preserving product corrections in the Candidate.** End-tag
+  libraries (`3SEQ`, `QuantSeq FWD/REV`, `3'Seq`, `QuantSeq 3'-mRNA-Seq`) are
+  excluded, ordinary strand-specific cDNA is no longer a restricted capture,
+  BGI DNA-nanoball/rolling-circle construction is not native circRNA enrichment,
+  RiboLace and antibody-based m5C capture are recognized, and member-scoped
+  identity now outranks protocol-only sibling branches in observation and
+  technology attribution (removing fail-closed sibling conflicts).
+- **Compact current validation.** `validation/execution_results.tsv` now records
+  the 1,000 selected observations; the pre-compaction 2,488-invocation journal
+  and its failed/interrupted retry rows remain reachable in Git history and in
+  the owned raw runner logs. The existing product compiler reproduces the frozen
+  ledgers from the compacted representation byte-for-byte.
+
 ## 1.6.0 — 2026-10-02
 
 First Formal release qualified on **WSL2 x86_64 and native macOS arm64 on the
