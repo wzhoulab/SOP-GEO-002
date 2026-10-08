@@ -264,6 +264,33 @@ for (path in list.files(args[1], pattern='_family.soft.gz$', full.names=TRUE)) {
         self.assertEqual(assessment['eligibility_state'], 'NOT_ELIGIBLE')
         self.assertEqual(classification['task']['category'], 'genomic_dna')
 
+    def test_3seq_is_an_end_tag_task(self):
+        fields = {'title': ['FFPE breast RNA-Seq'],
+                  'source_name_ch1': ['breast tissue'],
+                  'characteristics_ch1': ['experiment type: 3SEQ'],
+                  'library_strategy': ['RNA-Seq'],
+                  'library_source': ['TRANSCRIPTOMIC'],
+                  'instrument_model': ['Illumina Genome Analyzer IIx'],
+                  'extract_protocol_ch1': [
+                      "3SEQ: isolation of the 3' ends of mRNA was achieved with oligo(dT) selection."]}
+        assessment, classification = assess_current_library(
+            'GSM_3SEQ_DIAGNOSTIC', [('GEO', '3seq diagnostic', fields)])
+        self.assertEqual(classification['task']['state'], 'other_bulk_rna_task')
+        self.assertEqual(classification['task']['category'], 'end_tag')
+        self.assertEqual(assessment['eligibility_state'], 'NOT_ELIGIBLE')
+
+    def test_quantseq_fwd_is_an_end_tag_task(self):
+        fields = {'title': ['Kidney RNA-Seq'], 'source_name_ch1': ['kidney'],
+                  'library_strategy': ['RNA-Seq'], 'library_source': ['TRANSCRIPTOMIC'],
+                  'instrument_model': ['Illumina NextSeq 2000'],
+                  'extract_protocol_ch1': [
+                      'Bulk RNA-seq was performed using QuantSeq FWD chemistry (Lexogen).']}
+        assessment, classification = assess_current_library(
+            'GSM_QUANTSEQ_DIAGNOSTIC', [('GEO', 'QuantSeq diagnostic', fields)])
+        self.assertEqual(classification['task']['state'], 'other_bulk_rna_task')
+        self.assertEqual(classification['task']['category'], 'end_tag')
+        self.assertEqual(assessment['eligibility_state'], 'NOT_ELIGIBLE')
+
     def test_precise_cell_facts_correct_a_determinate_preliminary_result(self):
         gsm='GSM8288773'
         fact=parse_ena_experiment_xml((ROOT/'tests/fixtures/stage_a/SRX24646573.ena.experiment.xml').read_bytes(),'SRX24646573')[0]

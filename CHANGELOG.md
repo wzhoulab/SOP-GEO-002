@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.6.1 — 2026-10-08
+
+Contract-preserving patch release over v1.6.0, closed out under
+[issue #26](https://github.com/wzhoulab/SOP-GEO-002/issues/26) from the accepted
+Stage [issue #25](https://github.com/wzhoulab/SOP-GEO-002/issues/25). The frozen
+scientific contract, supported acquisition route, platform scope, and zero-read
+boundary are unchanged; existing user runs and historical results are not
+rerun or relabelled.
+
+**Scientific corrections (implementation defects only)**
+
+- **End-tag libraries** (`3SEQ`, `QuantSeq FWD/REV`, `3'Seq`,
+  `QuantSeq 3'-mRNA-Seq`) are no longer admitted as conventional
+  transcriptomes.
+- **Ordinary strand-specific cDNA** wording no longer triggers a restricted
+  target capture.
+- **BGI DNA-nanoball/rolling-circle library construction** is no longer native
+  circRNA enrichment.
+- **RiboLace** ribosome profiling and **antibody-based m5C capture** are now
+  recognized.
+- **Member-scoped identity now outranks protocol-only sibling branches** in
+  observation and technology attribution, removing fail-closed conflicts
+  produced by shared series protocols that describe a sibling single-cell or
+  long-read workflow.
+
+**Validation evidence**
+
+- The accepted Stage evidence set is the complete 1,000-GSE stress test
+  measured with the exact installed v1.6.0 Formal product against an
+  independently reconstructed reference, with explicit denominators,
+  abstentions, supported pre-transfer outcomes and zero read-file transfer.
+- The corrected reference counts are `TARGET=13,765`, `NON_TARGET=13,230`,
+  `UNRESOLVED=3,333` (30,328 members; 26,995 determinate). The reference is a
+  qualified reconstruction, not an infallible external gold standard: 42
+  verified residual reference errors are recorded as known incorrect labels.
+- Discrepancy ownership is evidence-qualified per member: 1,303 verified
+  product-defect rows (1,071 corrected in this release, 232 confirmed but
+  unfixed), 2,057 source/environment rows, 32 identity gaps, 42 reference
+  errors, 8,697 unresolved-ownership rows, and no confirmed scientific-contract
+  counterexample. `validation/README.md` is the first-reading entry and
+  includes an evidence-to-next-action handoff for v1.6.2/v1.7.0 planning.
+- Sixteen focused installed-v1.6.1-Candidate runs verify the corrected entry
+  paths, including deliberately still-failing controls; no full 1,000-GSE
+  v1.6.1 Candidate rerun or fresh macOS arm64 requalification is claimed.
+
+**Lifecycle, packaging and documentation**
+
+- `VERSION`, the installed `SOP-GEO-002 --version` output, the R engine
+  filename, the archive name `SOP-GEO-002-v1.6.1.tar.gz`, the release manifest
+  and all user-facing version references identify v1.6.1.
+- The directly qualified upgrade route is installed v1.6.0 → exact v1.6.1
+  archive through the installed command; older releases keep their historical
+  qualified steps.
+- Unchanged runtime, packaging and acquisition components inherit the accepted
+  v1.6.0 WSL2 x86_64 and native macOS arm64 qualification; the v1.6.1-specific
+  scientific corrections were focused-verified on WSL2 x86_64. See
+  `validation/v1.6.1_release_closeout.md` for exact identities and limits.
+
 ## 1.6.0 — 2026-10-02
 
 First Formal release qualified on **WSL2 x86_64 and native macOS arm64 on the
@@ -162,8 +220,9 @@ issue #17.
   explicit review/source gaps before transfer. Correct ordinary DNase cleanup
   and mixed Iso-Seq/Illumina method interpretation. Escape deposited quotes
   in the controlled fetchngs samplesheet/mapping CSV.
-- Retain all 1,000 original joint-survey GSE observations in repository
-  `validation/stage_d/`, with 30,330 member rows and 18,829 metadata-only file
+- Retain all 1,000 original joint-survey GSE observations in historical
+  [v1.5.0 validation](https://github.com/wzhoulab/SOP-GEO-002/tree/v1.5.0/validation/stage_d),
+  with 30,330 member rows and 18,829 metadata-only file
   references. This is not a 1,000-study download or independent accuracy claim.
 
 **Upgrade and result impact:** use the extracted v1.5.0 bundle's documented

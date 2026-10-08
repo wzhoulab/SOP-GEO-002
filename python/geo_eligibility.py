@@ -241,7 +241,7 @@ POPULATION_LIBRARY_PROVENANCE = [
 
 SPECIAL_TASKS = {
     "small_rna": [r"\bsmall rna[- ]?seq\b", r"\bmi(?:cro)?rna[- ]?seq\b", r"\bmirnome\b"],
-    "ribosome_profiling": [r"\bribo(?:some)?[- ]?seq\b", r"\bribosome profiling\b", r"\bfootprint(?:ing)?\b.{0,30}\bribosome"],
+    "ribosome_profiling": [r"\bribo(?:some)?[- ]?seq\b", r"\bribosome profiling\b", r"\bribolace\b", r"\bfootprint(?:ing)?\b.{0,30}\bribosome"],
     "nascent_rna": [r"\b(?:gro|pro|net|tt|4sU|slam)[- ]?seq\b", r"\bnascent (?:rna|transcript)",
                      r"\b4[- ]?(?:thio)?u(?:ridine)?\b.{0,80}\b(?:pull[- ]?down|\bPD\b|label)",
                      r"\b4SU\b.{0,35}\b(?:pull[- ]?down|\bPD\b)"],
@@ -254,6 +254,8 @@ SPECIAL_TASKS = {
 }
 SPECIAL_TASKS['small_rna'] += [r'\b(?:enriched|enrichment) for small RNAs?\b']
 SPECIAL_TASKS['end_tag'] += [r"\bQuantaSeq\b.{0,45}\b3['’′]mRNA\b"]
+SPECIAL_TASKS['end_tag'] += [r'\b3SEQ\b', r"\b3['’′]?[- ]?Seq\b", r'\bexperiment type:\s*3SEQ\b']
+SPECIAL_TASKS['end_tag'] += [r'\bQuantSeq\s+(?:FWD|REV|forward|reverse)\s+(?:chemistry|library|kit)\b', r"\bQuantSeq\b.{0,40}\b3['’′ʹ]?[- ]?mRNA[- ]?Seq\b"]
 SPECIAL_TASKS['ribosome_profiling'] += [r'\bmolecule subtype:\s*ribosome nascent[- ]chain complex\b',r'\bRNC[- ]seq library preparation\b']
 SPECIAL_TASKS['targeted_rna'] += [r'\bSTARR[- ]seq\b',r'\bPCR amplified viral transcripts\b',r'\btarget amplification of\b.{0,60}\b(?:cDNA|transcripts)\b']
 SPECIAL_TASKS['small_rna'] += [r'\bsrna\b.{0,30}\b(?:sequencing|librar)', r'\bsmall rnas?\b.{0,30}\b(?:isolated|purified|selected|annotated)', r'\b(?:18|20)[–-](?:30|35)\s*(?:nt|nucleotide)']
@@ -1041,6 +1043,39 @@ def classify_observation(object_id: str, fields: dict[str, list[str]]) -> dict:
             r'\blibraries were (?:constructed|prepared|built) directly from cell lysates\b',
             r'\bcell lysates were used directly for\b.{0,60}\blibrary (?:building|construction|preparation)\b',
         ])
+    # Branch attribution before conflict resolution: a shared series protocol
+    # may describe both ordinary bulk and cell/spatial workflows.  Member-scoped
+    # identity decides; a protocol-only opposing branch is a sibling workflow and
+    # cannot create a fail-closed conflict or erase a member-scoped declaration.
+    identity_fields = {'title', 'description', 'source_name_ch1', 'characteristics_ch1',
+                       'library_source', 'sample_attributes', 'biosample_attributes', 'sample_description'}
+    cellular_identity = [r for r in cellular if r[0] in identity_fields]
+    # A bulk declaration in a linked experiment description is an exact
+    # opposing assertion, not a shared series protocol; it must still conflict
+    # (tests/test_stage_a_science.py::test_exact_opposing_experiment_still_conflicts).
+    bulk_identity_fields = identity_fields - {'description', 'sample_description'}
+    direct_bulk_identity = [r for r in direct_bulk if r[0] in bulk_identity_fields]
+    if cellular and direct_bulk:
+        if cellular_identity and not direct_bulk_identity:
+            direct_bulk = []
+        elif direct_bulk_identity and not cellular_identity:
+            cellular = []
+    # A per-cell workflow that appears only in shared protocol prose is not the
+    # current bulk member's observation when the same study explicitly describes
+    # a parallel bulk library branch and the member identity carries no
+    # cell/spatial library declaration.
+    if cellular and not cellular_identity:
+        member_identity_text = ' '.join(r[2] for r in rows if r[0] in identity_fields)
+        # Only downstream-analysis prose is consulted here: a precisely linked
+        # experiment fact that declares a bulk library remains a member-scoped
+        # assertion and must still conflict (see tests/test_stage_a_science.py).
+        protocol_bulk_branch = bool(re.search(r'\bbulk RNA(?:[- ]?seq| sequencing)\b|\b(?:whole[- ]transcriptome|total RNA|mRNA)[- ]?(?:seq|sequencing)\b',
+                      ' '.join(r[2] for r in field_values(fields, 'data_processing')),
+                      re.I))
+        member_cell_hint = re.search(r'\b(?:single[- ]?cell|single[- ]?nucle|sn[- ]?rna|snrna|nuclei|nucleus|spatial|chromium|10x|GEMs?|CITE)\b',
+                                     member_identity_text, re.I)
+        if protocol_bulk_branch and not member_cell_hint:
+            cellular = []
     resolved = "spatial_resolved" if spatial else "cell_resolved" if cellular else ""
     bulk_path = (
         "OBS_BULK_DIRECT_V1" if direct_bulk else
@@ -1193,6 +1228,15 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         attributable=[r for r in hits if r[0]!='data_processing' or re.match(r'Library strategy:',r[2],re.I)]
         if attributable:
             special_hits[category] = attributable
+    # A current member can carry a one-assay QuantSeq statement in an
+    # otherwise unassigned protocol row. Preserve that direct end-tag fact;
+    # do not require a sibling assay header to make an explicit current
+    # library method visible.
+    direct_quantseq = clauses_with_positive_context(
+        field_values(fields, 'extract_protocol_ch1', 'library_construction_protocol', 'experimental_protocol'),
+        [r'\bQuantSeq\s+(?:FWD|REV|forward|reverse)\s+(?:chemistry|library|kit)\b'])
+    if direct_quantseq:
+        special_hits.setdefault('end_tag', []).extend(direct_quantseq)
     identity_rows=field_values(fields,'title','description','source_name_ch1','characteristics_ch1')
     identity_text=' '.join(v for _,_,v in identity_rows)
     # CAGE is an established end-tag assay even when the submitter omits the
@@ -1213,6 +1257,14 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     merip_ip=bool(re.search(r'\b(?:MeRIP(?:[- ]?seq)?|m6A[- ]?seq)\b',identity_text,re.I) and
                   re.search(r'(?:\bIP\b|[_-]ip\b|immunoprecipitat)',identity_text,re.I) and
                   not re.search(r'\binput\b|[_-]input\b',identity_text,re.I))
+    # m5C RNA immunoprecipitation is an antibody-based modification capture with
+    # its own current-library evidence; it is not a conventional transcriptome.
+    if re.search(r'\bm5c\b',identity_text,re.I):
+        m5c_evidence=clauses_with_positive_context(
+            field_values(fields,'extract_protocol_ch1','library_construction_protocol','experimental_protocol','description','title','characteristics_ch1'),
+            [r'\bm5c[\s_-]*(?:ip|me?rip|immunoprecipitat)\w*', r'\b(?:ip|immunoprecipitat)\w*[^.;]{0,60}\bm5c\b'])
+        if m5c_evidence:
+            special_hits.setdefault('rna_modification_ip',[]).extend(m5c_evidence)
     if merip_ip:
         selection_hits=clauses_with_positive_context(task_rows,[r'anti[- ]?m6A antibod',r'm6A immunoprecipitation',r'pooled RNA\b.{0,90}\bantibody[- ]coupled beads',r'bound RNA was eluted'])
         identity_hits=clauses_with_positive_context(identity_rows,[r'\b(?:MeRIP(?:[- ]?seq)?|m6A[- ]?seq)\b.{0,100}(?:\bIP\b|[_-]ip\b|immunoprecipitat)'])
@@ -1328,6 +1380,7 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         t=row[2]
         if (re.search(r'\b(?:cDNA|transcripts?)\b',t,re.I) and
             re.search(r'\b(?:[A-Z0-9]+[- ]specific (?:cDNAs?|transcripts?|(?:hybridization )?probes)|target sequences|[A-Z0-9]+ baits)\b',t,re.I) and
+            not re.search(r'\b(?:strand|first|second|double)[- ]?(?:specific|stranded)\b',t,re.I) and
             re.search(r'\b(?:hybridi[sz]|captur|enrich|PCR[- ]amplif)',t,re.I)):
             capture.append(row)
         if re.search(r'\b(?:18S|28S|5S) rRNA\b.{0,65}\breverse transcription adapter\b',t,re.I):capture.append(row)
@@ -1370,7 +1423,7 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     if 'circrna_enriched' in special_hits:
         # Artificial cDNA/library circularization and DNA-nanoball amplification
         # are sequencing construction, not selection of native circular RNAs.
-        artificial=clauses_with_positive_context(preparation_rows,[r'\b(?:circulariz\w* (?:cDNA|DNA)|DNA [Nn]anoballs|circularized to generate single[- ]stranded circular DNA)\b'])
+        artificial=clauses_with_positive_context(preparation_rows,[r'\b(?:circulariz\w* (?:cDNA|DNA|librar\w*)|DNA [Nn]anoballs?|circularized to generate single[- ]stranded circular DNA|single[- ]strand(?:ed)? circulariz\w* librar\w*|phi29\b.{0,80}\b(?:nanoball|DNB)\b|rolling[- ]circle amplification\b.{0,60}\b(?:DNA nanoball|DNB)\b)\b'])
         if artificial:
             native=clauses_with_positive_context(task_rows,[r'\benriched for circRNAs?\b',r'\b(?:digested|digesting|treated) (?:using |with )?RNase R\b'])
             if native:special_hits['circrna_enriched']=native

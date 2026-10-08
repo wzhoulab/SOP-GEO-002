@@ -1,4 +1,4 @@
-# SOP-GEO-002 v1.6.0 architecture decisions
+# SOP-GEO-002 v1.6.1 architecture decisions
 
 The current implementation retains the established scientific, identity,
 expected-artifact, integrity, recovery and publication responsibilities, with
@@ -14,7 +14,7 @@ identified validation records.
 ## Product identity
 
 There is one platform-independent release archive, named
-`SOP-GEO-002-v1.6.0.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
+`SOP-GEO-002-v1.6.1.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
 portable bundle platform and a deterministic content identity. Build metadata
 does not contain wall-clock timestamps. One set of archive bytes is published;
 platform qualification remains separate from this portable package identity.

@@ -1,6 +1,0 @@
-layer	status	detail
-r_package_maintenance	PASS	declared R packages are loadable
-runtime_preflight	PASS	host capabilities and projection probe completed
-current_projection_qualification	PASS	release=1.12.0; commit=8ec2d934f9301c818d961b1e4fdf7fc79610bdc5; projection=12631dfd9cb592ac9d77a2781544133bb823bc25b6d7842e5c065736fb1b6216
-upstream_candidate_check	PASS	stable release=1.13.0; commit=955c892d80927cee633765e6e390f9cc6b7235c9; source_sha256=ac9c22698b5ee8d5085e7213b24d6e9c7cc49f571642d407e421cb457ef633e4
-candidate_qualification	CHANGED	candidate differs from inspected route or projection; review comparison before adoption
