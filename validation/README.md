@@ -36,6 +36,8 @@ unchanged:
 | Selected execution journal (1,000 rows) | `06866111d4b357285108f64fc4f27563fb46798aa9f58afb470d3be8104da036` |
 | v1.6.1 Candidate correction commit | `4856c2a` (branch `work/v1.6.1-issue-25`) |
 | v1.6.1 Candidate science module (`python/geo_eligibility.py`) | `0d752481d58517ae6e64a1db73f348571de111104802226511178f882955745f` |
+| v1.6.1 Candidate bundle SHA-256 | `a161a80be011f4485dfddd8bf8879aab3cc01147a1a19bad832f5d1a5ac7cd27` |
+| v1.6.1 Candidate lifecycle release identity | `5489ac99a9bfaa8ebb2920787f77ffb21b4c99cab031a6beb27327aae2fdca08` |
 
 Superseded identities remain reachable: the pre-correction reference
 `ade068ceb1aa24f40eec9bc015ec65ca1cd0f9d656b36451c9a290cc66a82b95`, comparison
@@ -104,15 +106,42 @@ transferred.
 Focused end-to-end checks through the installed Candidate entry are recorded in
 [candidate_focused_execution.tsv](candidate_focused_execution.tsv) (driver:
 [verify_candidate.py](verify_candidate.py); it answers only the ordinary `All`
-selection and `Quit`, never `Proceed`). The run covers the recorded 3SEQ
-(GSE28866), direct QuantSeq FWD (GSE333689), the additional QuantSeq/3'Seq and
-SLAM case (GSE235616), direct-RNA and conventional sibling controls
-(GSE316548), the repaired conventional cases (GSE293833, GSE341161), the BGI
-library case (GSE302255), RiboLace (GSE296858), m5C capture (GSE207643), spatial
-(GSE308167), bulk/ONT (GSE279284), a conventional bulk control (GSE171537),
-10x-versus-bulk control (GSE345464), and the unfixed sibling-leak cases
-(GSE244473, GSE249616, GSE292272). `read_file_transfers_authorized` is `0` for
-every run and for every compiled dataset.
+selection and `Quit`, never `Proceed`). The record holds 16 runs from Candidate
+source commit `1ac79c9`, bundle `a161a80b…`, release identity `5489ac99…`; the
+captured archives are retained under `GEO002_Issue25_Raw/candidate/`. Every run
+has `read_file_transfers_authorized = 0` and no capture error. Observed
+classifications from the actual entry:
+
+- GSE28866: 93 of 99 member assessments are `end_tag` (excluded 3SEQ); the six
+  conventional siblings remain targets; metadata preflight `PASS` with 6
+  approved SRRs / 12 expected files.
+- GSE333689 (47 members) and GSE235616 (9 members): all `end_tag` (QuantSeq
+  FWD/REV, `3'Seq`, `QuantSeq 3'-mRNA-Seq`), no false conventional admission.
+- GSE316548: all 36 cell-line members are conventional targets; the sibling
+  QuantSeq branch for the patient samples is not attributed to them.
+- GSE293833 and GSE341161: all members are conventional targets (the
+  strand-specific capture false positive is gone); GSE293833 preflight `PASS`
+  (6 approved / 12 expected).
+- GSE302255: the five false `circrna_enriched` exclusions are gone; they now
+  remain in product review because the retained protocol does not establish the
+  population observation, while the four miRNA-seq members stay `small_rna`.
+- GSE296858: the 12 RiboLace members are `ribosome_profiling`; 12 conventional
+  members are targets (`PASS`, 12 approved / 24 expected) and 6 long-read
+  members remain `long_read_outside_scope`.
+- GSE308167: all 10 members are `spatial_resolved`.
+- GSE279284: 109 bulk members that the former shared-protocol attribution had
+  excluded (the old false positives) are now conventional targets; 20 members
+  remain in review and 2 are long-read.
+- GSE171537: all 60 conventional members are targets.
+- GSE345464: 20 genuine 10x members stay `cell_resolved`; the 20 bulk members
+  previously misread from the shared 10x protocol no longer produce false
+  exclusions (they remain in review), and the ATAC members stay out of scope.
+- GSE207643: the four m5C libraries are `rna_modification_ip` and the 24
+  conventional members are targets.
+- The unfixed sibling-leak defects are demonstrated as still present:
+  GSE244473 (41 `rna_immunoprecipitation` exclusions), GSE249616 (58 `small_rna`
+  exclusions) and GSE292272 (67 `nascent_rna` exclusions) — these remain
+  explicitly recorded product limitations.
 
 ## Measured scientific comparison (v1.6.0 installed product vs corrected reference)
 
@@ -231,8 +260,8 @@ python3 -m py_compile validation/*.py python/geo_eligibility.py
 python3 validation/classify_discrepancy_owners.py
 python3 validation/scientific_comparison.py --owners validation/discrepancy_owners.tsv
 python3 validation/verify_candidate.py --home <candidate-home> --raw-root <raw-root> \
-  --expected-release-identity <recorded in integrity.json> \
-  --bundle-sha256 <recorded in integrity.json> \
+  --expected-release-identity 5489ac99a9bfaa8ebb2920787f77ffb21b4c99cab031a6beb27327aae2fdca08 \
+  --bundle-sha256 a161a80be011f4485dfddd8bf8879aab3cc01147a1a19bad832f5d1a5ac7cd27 \
   --gse GSE28866 --gse GSE333689
 ```
 

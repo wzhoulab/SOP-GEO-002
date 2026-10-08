@@ -20,6 +20,10 @@
     }
   ],
   "benedict_review_commit": "bdc993d624fc052fb144f04f9a4b08cbd2f03c2b",
+  "candidate_bundle_sha256": "a161a80be011f4485dfddd8bf8879aab3cc01147a1a19bad832f5d1a5ac7cd27",
+  "candidate_focused_execution_rows": 16,
+  "candidate_focused_execution_sha256": "0fe3d2162e009ff2b6c3b2c84c927db7f83246b924d020e798ca6d0591570e29",
+  "candidate_release_identity": "5489ac99a9bfaa8ebb2920787f77ffb21b4c99cab031a6beb27327aae2fdca08",
   "candidate_science_module_sha256": "0d752481d58517ae6e64a1db73f348571de111104802226511178f882955745f",
   "candidate_source_commit": "4856c2a",
   "cohort_frozen_utc": "2026-10-06T01:57:43.167960+00:00",
