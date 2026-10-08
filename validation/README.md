@@ -31,8 +31,8 @@ unchanged:
 | Corrected reference input identity | `b10797595f58621e4678cf74cd7786f8c0660b912365d0daa03abaddf863735c` |
 | Corrected adjudication identity | `3c640281b439004e7e55f2139e8fa0a90937ee2845e61b558d4d85d53bc042d1` |
 | Comparison input identity | `eecc7cb39044fd2e44c9f3f3ff027858ddb11b38f1a5f1a19ba5b03b7da6c145` |
-| Frozen comparison SHA-256 | `177d5e4379d1d179b59344e7416949023d88bcdb79b1526618825cfc9ed0174c` |
-| Evidence-based ownership table (12,131 rows) | `374c0c60f57affe820d1db1f29b35391b1b68053fe8891ccebcbd1a2f5d48db3` |
+| Frozen comparison SHA-256 | `4a8fc1b9e3b149416dd19ea5c9fe2e63ddff2e11c8614e6dccd1ca7c84e5cf98` |
+| Evidence-based ownership table (12,131 rows) | `7e1976970ed2f849d4c6a32c5792d5217726680348836dff348002a161db2ea6` |
 | Selected execution journal (1,000 rows) | `06866111d4b357285108f64fc4f27563fb46798aa9f58afb470d3be8104da036` |
 | v1.6.1 Candidate correction commit | `4856c2a` (branch `work/v1.6.1-issue-25`) |
 | v1.6.1 Candidate science module (`python/geo_eligibility.py`) | `0d752481d58517ae6e64a1db73f348571de111104802226511178f882955745f` |
@@ -44,9 +44,13 @@ Superseded identities remain reachable: the pre-correction reference
 `9cfb0a6270a1857cf997f990e8947f519cc559eab1a656c8fb7e396496425f55` (input
 `ec91ca426dd2755a26c953bde1ebaaf79c2cccd191474dbcd63b611b211b0a13`), and
 ownership table `2e056c9eb7899d4363f39fb113eb0ee5b5eeaa80fbf6682bbccd8c5952cb6f3a`
-(13,399 rows) are preserved at commit `2d02969` and in this Stage's Git history;
-the pre-compaction 2,488-invocation journal and the eleven failed/interrupted
-retry rows are preserved there and in the owned runner logs under
+(13,399 rows) are preserved at commit `2d02969`. The first corrective-pass
+comparison `177d5e4379d1d179b59344e7416949023d88bcdb79b1526618825cfc9ed0174c`
+and ownership table `374c0c60f57affe820d1db1f29b35391b1b68053fe8891ccebcbd1a2f5d48db3`
+(12,131 rows) are preserved at commit `1116c5f`; the second pass changed only
+owner labels for 174 member relationships, with identical comparison metrics.
+The pre-compaction 2,488-invocation journal and the eleven failed/interrupted
+retry rows are preserved in Git history and in the owned runner logs under
 `GEO002_Issue25_Raw/`.
 
 ## Correction of the independent reference review
@@ -73,10 +77,12 @@ The corrective pass fixed evidence scoping that had mis-assigned whole groups:
   an end-tag measurement; `amplicons deep sequencing` and `strand-specific
   cDNA` are no longer restricted measurements.
 
-The corrected answer counts are `TARGET=13,785`, `NON_TARGET=13,202`,
-`UNRESOLVED=3,333` (was `12,135 / 15,074 / 3,119`). Every member still has one
-answer and every `UNRESOLVED` remains a legitimate abstention outside binary
-accuracy denominators.
+The corrected answer counts are `TARGET=13,765`, `NON_TARGET=13,230`,
+`UNRESOLVED=3,333`, total 30,328 (was `12,135 / 15,074 / 3,119`), matching
+[reference_member_answers.tsv](reference_member_answers.tsv),
+[cohort_summary.json](cohort_summary.json) and the frozen integrity record.
+Every member still has one answer and every `UNRESOLVED` remains a legitimate
+abstention outside binary accuracy denominators.
 
 ## Product corrections in the v1.6.1 Candidate
 
@@ -168,38 +174,53 @@ determinate comparisons.
 ## Evidence-based discrepancy ownership
 
 [classify_discrepancy_owners.py](classify_discrepancy_owners.py) now assigns an
-owner only from a verified root-cause group (member-level retained source
-evidence quoted in `owner_evidence`) or a directly observed source condition.
-The previous provisional labels were not carried over: the old 64
-`REFERENCE_ORACLE_ERROR`, 1,295 `PRODUCT_IMPLEMENTATION_DEFECT` and 919
+owner only from a verified root-cause group bound to evidence-qualified member
+relationships (member-level retained source evidence quoted in `owner_evidence`)
+or a directly observed source condition. A GSE name alone never assigns an
+owner: mixed-library GSEs such as GSE28866, GSE296858 and GSE207643 contain
+conventional, special-assay and long-read siblings, and the group predicates
+keep each verified root cause on the members that satisfy it. The previous
+provisional labels were not carried over: the old 64 `REFERENCE_ORACLE_ERROR`,
+1,295 `PRODUCT_IMPLEMENTATION_DEFECT` and 919
 `SCIENTIFIC_CONTRACT_COUNTEREXAMPLE_AMBIGUITY` counts were direction-based and
 are superseded. All 12,131 material discrepancies are classified:
 
 | Owner | Rows | Meaning |
 |---|---:|---|
-| `PRODUCT_IMPLEMENTATION_DEFECT` | 1,469 | verified product defects (see groups below) |
+| `PRODUCT_IMPLEMENTATION_DEFECT` | 1,303 | verified product defects (1,071 repaired in the Candidate, 232 confirmed but unrepaired) |
 | `SOURCE_ENVIRONMENT_VARIATION` | 2,057 | supported path retained no observed SRX at Formal time |
 | `IDENTITY_SOURCE_INCOMPLETENESS` | 32 | no canonical SRX parent could be established |
-| `REFERENCE_ORACLE_ERROR` | 0 | no row remains with a verified oracle defect after correction |
+| `REFERENCE_ORACLE_ERROR` | 42 | residual verified reference gaps retained with the frozen reference identity |
 | `SCIENTIFIC_CONTRACT_COUNTEREXAMPLE_AMBIGUITY` | 0 | the former conflict rows were attribution artifacts |
-| `EVIDENCE_INSUFFICIENT_TO_DECIDE` | 8,573 | no verified defect; grouped by relationship of the two states |
+| `EVIDENCE_INSUFFICIENT_TO_DECIDE` | 8,697 | no verified defect; grouped by relationship of the two states |
 
 Within `EVIDENCE_INSUFFICIENT_TO_DECIDE`: agreeing final state with axis
-projection differences 4,712; product abstention with a determinate reference
-2,311; reference abstention with a product state 1,473; unclassified root cause
+projection differences 4,800; product abstention with a determinate reference
+2,347; reference abstention with a product state 1,473; unclassified root cause
 77.
 
 Verified product-defect groups (`owner_rationale` names the group; corner cases
 below):
 
-- corrected in the v1.6.1 Candidate (1,089 rows): end-tag recognition 149,
+- corrected in the v1.6.1 Candidate (1,071 rows): end-tag recognition 149,
   restricted-capture false positive 13, circRNA artificial construction 5,
-  RiboLace 12, m5C capture 22, observation-conflict sibling branch 888;
-- confirmed but **not repaired in this pass** (380 rows): sibling assay task
-  leak 302 (GSE249616, GSE244473, GSE292272, GSE296342, GSE181437, GSE184349,
-  GSE275299, GSE239310, GSE271398, GSE311343, GSE141083), special assay not
-  recognized 47 (GSE260508, GSE265885, GSE211057, GSE211058), technology
-  conflict sibling branch 31 (GSE127890, GSE280788).
+  RiboLace 12, m5C capture 4 (only the four members declaring m5C capture),
+  observation-conflict sibling branch 888;
+- confirmed but **not repaired in this pass** (232 rows): sibling assay task
+  leak 154 (GSE249616, GSE244473, GSE292272, GSE184349, GSE239310, GSE271398,
+  GSE311343, GSE141083), special assay not recognized 47 (GSE260508,
+  GSE265885, GSE211057, GSE211058, plus the eight GSE207643 RNA-bisulfite
+  members), technology conflict sibling branch 31 (GSE127890, GSE280788).
+
+The member-level bounding of these groups revised the earlier 380-row figure:
+148 rows that had inherited a GSE-level product-defect label do not satisfy the
+claimed root cause. Of those, 42 are residual verified reference gaps recorded
+under `REFERENCE_ORACLE_ERROR` (18 GSE296342 GLORI-Seq chemistry, 12 GSE181437
+10x single-cell libraries, 12 GSE275299 4-thiouridine TL-seq), 71 are agreeing
+final-state axis differences, and 35 are product abstentions with a determinate
+reference. Their frozen reference identity is deliberately retained and their
+reference correction remains a recorded limitation; they are not relabelled as
+corrected product behavior.
 
 The old FN/FP priority populations were resolved as follows: 46 of the 64
 old false-negative members were oracle defects and disappear with the corrected
@@ -240,10 +261,11 @@ Not supported / not performed: no full 1,000-GSE rerun of the v1.6.1 Candidate
 platform claim (existing qualifications are unchanged and not re-claimed); no
 release, tag, merge, or Current Formal transition; no FASTQ transfer.
 
-Remaining limitations: the 380 confirmed-but-unrepaired product defects above;
-8,573 unresolved-ownership discrepancies (grouped, not individually
-adjudicated); reference `UNRESOLVED` 3,333 and product review/abstention with a
-determinate reference 3,361; the retained source limitations GSE301966
+Remaining limitations: the 232 confirmed-but-unrepaired product defects above;
+42 residual reference gaps retained with the frozen reference identity; 8,697
+unresolved-ownership discrepancies (grouped, not individually adjudicated);
+reference `UNRESOLVED` 3,333 and product review/abstention with a determinate
+reference 3,361; the retained source limitations GSE301966
 `GEO_SOFT_NOT_RETAINED` and GSE328870
 `NO_EXPLICIT_GEO_SRA_MEMBER_RELATIONSHIP_IN_RETAINED_OFFICIAL_SOURCES`, plus
 member-level `LINKED_EXPERIMENT_LIBRARY_XML_NOT_RETAINED` (241),

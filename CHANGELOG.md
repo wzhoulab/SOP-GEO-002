@@ -30,6 +30,13 @@ corrective pass. The frozen scientific contract, supported acquisition route,
   and its failed/interrupted retry rows remain reachable in Git history and in
   the owned raw runner logs. The existing product compiler reproduces the frozen
   ledgers from the compacted representation byte-for-byte.
+- **Bounded ownership follow-up (owner review 2026-10-08).** The verified defect
+  groups are now restricted to evidence-qualified member relationships; a GSE
+  name alone no longer assigns an owner. The member-level bounding revised the
+  disclosed unrepaired product defects from 380 to 232 and recorded 42 residual
+  verified reference gaps with the frozen reference identity retained. The
+  corrected reference counts (`TARGET` 13,765, `NON_TARGET` 13,230,
+  `UNRESOLVED` 3,333) match the frozen records exactly.
 
 ## 1.6.0 — 2026-10-02
 

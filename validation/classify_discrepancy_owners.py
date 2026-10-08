@@ -88,18 +88,42 @@ CANDIDATE_CORRECTED_CONFLICT_GSE = {
                  "resolves the member-scoped declaration instead of failing closed",
 }
 
+# Verified member relationships for groups whose GSEs contain mixed libraries.
+# The m5C repair applies only to the four members whose identity and protocol
+# declare m5C capture; GSE207643 also carries PAR-CLIP and RNA-bisulfite
+# members that must not inherit that owner.
+M5C_MEMBERS = {
+    ('GSE207643', 'GSM7709760', 'SRX21361963'),
+    ('GSE207643', 'GSM7709761', 'SRX21361964'),
+    ('GSE207643', 'GSM7709762', 'SRX21361965'),
+    ('GSE207643', 'GSM7709763', 'SRX21361966'),
+}
+# GSE207643 RNA-bisulfite members: the member protocol performs bisulfite
+# conversion ('Bisulfite treatment was performed using the EZ RNA methylation
+# Kit'), a chemical RNA-modification measurement; the installed v1.6.0 product
+# admitted them as conventional targets.  Repair not completed in this pass.
+GSE207643_BISULFITE_MEMBERS = {
+    ('GSE207643', 'GSM7709752', 'SRX21361066'),
+    ('GSE207643', 'GSM7709753', 'SRX21361067'),
+    ('GSE207643', 'GSM7709754', 'SRX21361068'),
+    ('GSE207643', 'GSM7709755', 'SRX21361069'),
+    ('GSE207643', 'GSM7709756', 'SRX21361070'),
+    ('GSE207643', 'GSM7709757', 'SRX21361071'),
+    ('GSE207643', 'GSM7709758', 'SRX21361072'),
+    ('GSE207643', 'GSM7709759', 'SRX21361073'),
+}
+
 # Confirmed product over-exclusions whose repair is NOT completed in this pass.
 # Evidence: the member's own protocol carries a labelled sibling assay (small
 # RNA / RIP / CLIP / nascent / chemical) while member identity and library
-# declarations are a conventional bulk short-read library.
+# declarations are a conventional bulk short-read library.  The owner is
+# asserted only for a determinate conventional reference that the product
+# excluded (reference TARGET -> product NON_TARGET).
 UNFIXED_SIBLING_TASK_LEAK_GSE = {
     'GSE249616': 'small RNA',
     'GSE244473': 'RNA immunoprecipitation',
     'GSE292272': 'SLAM-seq/4sU nascent RNA',
-    'GSE296342': 'RNA-modification chemistry',
-    'GSE181437': 'single-cell workflow',
     'GSE184349': 'psi-RIP',
-    'GSE275299': 'eCLIP',
     'GSE239310': 'CLIP',
     'GSE271398': 'CLIP',
     'GSE311343': 'single-cell workflow',
@@ -107,12 +131,40 @@ UNFIXED_SIBLING_TASK_LEAK_GSE = {
 }
 
 # Confirmed product under-recognition of a special assay that the member's own
-# evidence declares; repair NOT completed in this pass.
+# evidence declares; repair NOT completed in this pass.  The owner is asserted
+# only where the product admitted the member as a conventional target.
 UNFIXED_MISSED_SPECIAL_GSE = {
     'GSE260508': '4-thiouridine pulse-chase (4sU) labelling of the sequenced RNA',
     'GSE265885': 'TT-seq / 4-thiouracil nascent-RNA chemistry',
     'GSE211057': 'click-chemistry nasency labelling',
     'GSE211058': 'click-chemistry nasency labelling',
+}
+
+# Residual verified reference gaps found while bounding the groups above.  The
+# member-level retained evidence supports the product's exclusion while the
+# frozen reference records a determinate TARGET; the reference identity is
+# deliberately retained and its correction remains a recorded limitation.
+REFERENCE_GAP_GROUPS = {
+    'GSE296342': (
+        'REFERENCE_MISSED_GLORI_CHEMISTRY',
+        'member protocol performs GLORI-Seq chemistry (GLORI-Seq was performed ... non-methylated '
+        'adenosines were deaminated), which the frozen contract retains as a chemical/enzymatic RNA '
+        'measurement; the product chemical exclusion is contract-supported while the frozen reference '
+        'records TARGET; reference correction deferred, frozen reference identity retained',
+        lambda row: row['reference_target_state'] == 'TARGET' and row['product_disposition'] == 'rna_modification_chemical'),
+    'GSE181437': (
+        'REFERENCE_MISSED_SINGLE_CELL_LIBRARY',
+        'member libraries belong to a multimodal 10x single-cell assay (TotalSeq-C surface-protein and '
+        'gene-expression libraries); the product cell-resolved exclusion is member-supported while the '
+        'frozen reference records TARGET; reference correction deferred, frozen reference identity retained',
+        lambda row: row['reference_target_state'] == 'TARGET' and row['product_disposition'] == 'cell_resolved'),
+    'GSE275299': (
+        'REFERENCE_MISSED_NASCENT_TLSEQ',
+        'member protocol declares TL-seq with 4-thiouridine labelling (TLseq ... dox24h s4U 2h), a '
+        'nascent-RNA measurement the frozen contract retains as non-target; the product exclusion is '
+        'contract-supported while the frozen reference records TARGET; reference correction deferred, '
+        'frozen reference identity retained',
+        lambda row: row['reference_target_state'] == 'TARGET' and row['product_disposition'] == 'protein_rna_crosslink_capture'),
 }
 
 # Confirmed product technology-conflict artifact from a shared protocol that
@@ -167,6 +219,18 @@ RATIONALE = {
     'REFERENCE_ABSTENTION_WITH_PRODUCT_STATE':
         'The independent review abstained while the product recorded a determinate state. The abstention '
         'preserves uncertainty; no defect is asserted in this pass.',
+    'REFERENCE_MISSED_GLORI_CHEMISTRY':
+        'The member protocol declares GLORI-Seq chemical m6A measurement and the product chemical exclusion is '
+        'contract-supported, while the frozen reference records TARGET. The frozen reference identity is '
+        'deliberately retained; its correction remains a recorded limitation of this pass.',
+    'REFERENCE_MISSED_SINGLE_CELL_LIBRARY':
+        'The member libraries belong to a multimodal 10x single-cell assay and the product cell-resolved '
+        'exclusion is member-supported, while the frozen reference records TARGET. The frozen reference '
+        'identity is deliberately retained; its correction remains a recorded limitation of this pass.',
+    'REFERENCE_MISSED_NASCENT_TLSEQ':
+        'The member protocol declares TL-seq with 4-thiouridine labelling and the product exclusion is '
+        'contract-supported, while the frozen reference records TARGET. The frozen reference identity is '
+        'deliberately retained; its correction remains a recorded limitation of this pass.',
     'UNRESOLVED_ROOT_CAUSE':
         'No verified root-cause group or direct source condition applies. Ownership remains explicitly '
         'unresolved; no defect is asserted from disagreement direction or product disposition alone.',
@@ -192,10 +256,30 @@ def identity(integrity):
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
 
+def member_key(row):
+    return (row['gse_accession'], row['gsm_accession'], row['srx_accession'])
+
+
+CANDIDATE_GROUP_PREDICATES = {
+    'GSE28866': lambda row: row['reference_reason'] == 'END_TAG_RNA' and row['product_target_state'] == 'TARGET',
+    'GSE333689': lambda row: row['reference_reason'] == 'END_TAG_RNA' and row['product_target_state'] == 'TARGET',
+    'GSE235616': lambda row: row['reference_reason'] == 'END_TAG_RNA' and row['product_target_state'] == 'TARGET',
+    'GSE293833': lambda row: row['reference_target_state'] == 'TARGET' and row['product_disposition'] == 'targeted_rna',
+    'GSE341161': lambda row: row['reference_target_state'] == 'TARGET' and row['product_disposition'] == 'targeted_rna',
+    'GSE302255': lambda row: row['reference_target_state'] == 'TARGET' and row['product_disposition'] == 'circrna_enriched',
+    'GSE296858': lambda row: row['reference_reason'] == 'RIBOSOME_RNA' and row['product_target_state'] == 'TARGET',
+    'GSE207643': lambda row: member_key(row) in M5C_MEMBERS,
+}
+
+
 def group_owner(row):
-    """Return (owner, group_id, evidence) for a verified group, else None."""
+    """Return (owner, group_id, evidence) for a verified group, else None.
+
+    Every group is bounded to the member relationships that actually satisfy
+    its verified root cause; a GSE name alone never assigns an owner.
+    """
     gse = row['gse_accession']
-    if gse in CANDIDATE_CORRECTED_GROUPS:
+    if gse in CANDIDATE_CORRECTED_GROUPS and CANDIDATE_GROUP_PREDICATES.get(gse, lambda row: False)(row):
         group, evidence = CANDIDATE_CORRECTED_GROUPS[gse]
         return ('PRODUCT_IMPLEMENTATION_DEFECT', group,
                 'group=%s; %s; reference=%s; product=%s; product_archive_sha256=%s; '
@@ -208,25 +292,37 @@ def group_owner(row):
                 'reference_input_sha256=%s' % (
                     CANDIDATE_CORRECTED_CONFLICT_GSE[gse], row['product_raw_archive_sha256'],
                     row['reference_input_sha256']))
-    if gse in UNFIXED_SIBLING_TASK_LEAK_GSE:
+    if (gse in UNFIXED_SIBLING_TASK_LEAK_GSE and row['reference_target_state'] == 'TARGET'
+            and row['product_target_state'] == 'NON_TARGET'):
         return ('PRODUCT_IMPLEMENTATION_DEFECT', 'SIBLING_ASSAY_TASK_LEAK',
                 'group=SIBLING_ASSAY_TASK_LEAK; member-level %s branch is a labelled sibling assay in a '
                 'shared series protocol while member identity and library declarations describe a '
-                'conventional bulk short-read library; product_disposition=%s; product_archive_sha256=%s; '
-                'confirmed but not repaired in this pass' % (
+                'conventional bulk short-read library; reference=TARGET; product_disposition=%s; '
+                'product_archive_sha256=%s; confirmed but not repaired in this pass' % (
                     UNFIXED_SIBLING_TASK_LEAK_GSE[gse], row['product_disposition'],
                     row['product_raw_archive_sha256']))
-    if gse in UNFIXED_MISSED_SPECIAL_GSE:
+    bisulfite_member = gse == 'GSE207643' and member_key(row) in GSE207643_BISULFITE_MEMBERS
+    if ((gse in UNFIXED_MISSED_SPECIAL_GSE or bisulfite_member)
+            and row['reference_target_state'] == 'NON_TARGET' and row['product_target_state'] == 'TARGET'):
+        cue = UNFIXED_MISSED_SPECIAL_GSE.get(gse, 'RNA-bisulfite conversion (chemical RNA-modification measurement)')
         return ('PRODUCT_IMPLEMENTATION_DEFECT', 'SPECIAL_ASSAY_NOT_RECOGNIZED',
                 'group=SPECIAL_ASSAY_NOT_RECOGNIZED; member protocol declares %s; the installed v1.6.0 '
                 'product retained TARGET; product_archive_sha256=%s; confirmed but not repaired in this '
-                'pass' % (UNFIXED_MISSED_SPECIAL_GSE[gse], row['product_raw_archive_sha256']))
+                'pass' % (cue, row['product_raw_archive_sha256']))
     if row['product_disposition'] == 'scientific_conflict' and gse in UNFIXED_TECH_CONFLICT_GSE:
         return ('PRODUCT_IMPLEMENTATION_DEFECT', 'TECHNOLOGY_CONFLICT_SIBLING_BRANCH',
                 'group=TECHNOLOGY_CONFLICT_SIBLING_BRANCH; the shared protocol describes a sibling '
                 'read-technology branch, so the fail-closed conflict is an attribution artifact rather '
                 'than a same-object contradiction; product_archive_sha256=%s; confirmed but not repaired '
                 'in this pass' % row['product_raw_archive_sha256'])
+    if gse in REFERENCE_GAP_GROUPS:
+        group, evidence, predicate = REFERENCE_GAP_GROUPS[gse]
+        if predicate(row):
+            return ('REFERENCE_ORACLE_ERROR', group,
+                    'group=%s; %s; reference=%s; product=%s; product_archive_sha256=%s; '
+                    'reference_input_sha256=%s' % (
+                        group, evidence, row['reference_target_state'], row['product_target_state'],
+                        row['product_raw_archive_sha256'], row['reference_input_sha256']))
     return None
 
 
