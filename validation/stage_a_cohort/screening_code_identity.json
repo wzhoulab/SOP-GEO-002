@@ -1,14 +1,16 @@
 {
   "record": "Issue #28 pre-screen implementation identity",
-  "identity_as_of_utc": "2026-10-09T02:46:05Z",
+  "identity_as_of_utc": "2026-10-09T04:27:48Z",
   "method_freeze_sha256": "755565ba07b610417027717e064f1016ea520daaa12e95744260b9bba7b00d8f",
   "method_freeze_commit": "84b20d4b5abcafe0b3003bfc70c48cbd4ec2b6cf",
   "candidate_frame_sha256": "7475fd8c2b91895a1cd2f9de4917b985e3ceab8538cbd7d316d3b9d7197ae60c",
   "scripts": {
     "validation/stage_a_cohort/scripts/build_candidate_frames.py": "3b70ef8af2b5741af4e81c98df53747184c0c0ece1443479c55ed3c69b8732fd",
     "validation/stage_a_cohort/scripts/fetch_old_family_relations.py": "ef3906b7c9afaf0727d4315338a536ba78da929c0b46c2297c5869671ebf5596",
-    "validation/stage_a_cohort/scripts/screen_candidates.py": "f831b635e90b092dcabe03c6d1180567238adff59eb85d07b11aaf7527f8778d",
+    "validation/stage_a_cohort/scripts/screen_candidates.py": "211fdd7a46712cb9f648309a5405eba65957bdbf9fbea839998cf405ebe5310f",
     "validation/stage_a_cohort/scripts/make_review_brief.py": "922d55629ff04c5fb692117296a534b706af2d063fb92fb642229acbf864cf1a"
   },
-  "screening_outcomes_included": false
+  "screening_outcomes_included": false,
+  "prior_screen_candidates_sha256": "f831b635e90b092dcabe03c6d1180567238adff59eb85d07b11aaf7527f8778d",
+  "implementation_change": "Stage A retrieval now streams compressed bytes to a verified temporary file and parses gzip text line by line. A saved response is reused only when its size, SHA-256, URL, and HTTP 200 attempt match the existing attempt log."
 }

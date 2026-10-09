@@ -1,0 +1,179 @@
+{
+  "record": "Issue #28 Stage A independent roster reconciliation",
+  "generated_utc": "2026-10-09T10:18:27Z",
+  "candidate_roster_status": "PROPOSED_PENDING_OWNER_REVIEW",
+  "method_freeze_sha256": "755565ba07b610417027717e064f1016ea520daaa12e95744260b9bba7b00d8f",
+  "candidate_frame_sha256": "7475fd8c2b91895a1cd2f9de4917b985e3ceab8538cbd7d316d3b9d7197ae60c",
+  "accepted_v1_6_1_roster_sha256": "9b180367c7ed6e4ea6eb8d6ceb87597508da8cd337251278996b4b2030c9cee8",
+  "old_gsm_membership_sha256": "9e99ef75e6a481c42522f36439ce54c3516e1c93224735d939dc2524aecfcb59",
+  "old_gsm_membership_accession_count": 998,
+  "old_gsm_membership_missing_accessions": [
+    "GSE301966",
+    "GSE328870"
+  ],
+  "old_roster_relation_source_manifest_sha256": "539e2d4acbdccc61ef2216ff0bf28e452c364d36728ef66a2a5f75fa6341e6f4",
+  "screening_decisions_sha256": "faba4ee1c2a6b02d5c221004d8819c2dabe09f80350ce72252004306799d7e87",
+  "roster_builder_code_sha256": "85c1ff84eb6a31efbdda6211e2e78934f778b63f46211c16bde17c720a1127e0",
+  "candidate_source_manifest_sha256": "f929ab8398b16f9564ff8aa2be4ecc3f12620b37e28c66ffcbb508ebda75c5d6",
+  "candidate_source_root": "/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-cohort-feasibility/stage_a_20261008/candidate_family_sources_20261009T025256Z",
+  "screened_event_cutoff": 6160,
+  "screened_a_rank": 3080,
+  "screened_b_rank": 3080,
+  "screened_unique_sources": 6109,
+  "source_status_counts": {
+    "OK": 6109
+  },
+  "membership_status_counts": {
+    "EXACT": 6109
+  },
+  "decision_category_counts": {
+    "OTHER": 2213,
+    "B": 797,
+    "A": 1626,
+    "C": 1473
+  },
+  "independent_positive_counts_after_old_and_pair_reconciliation": {
+    "A": 1425,
+    "B": 503
+  },
+  "quota": {
+    "A": 500,
+    "B": 500,
+    "selected_total": 1000
+  },
+  "quota_crossing_by_matching_event": {
+    "A": {
+      "accession": "GSE260775",
+      "rank": 1178,
+      "matching_event": 2355
+    },
+    "B": {
+      "accession": "GSE260458",
+      "rank": 3057,
+      "matching_event": 6114
+    }
+  },
+  "candidate_roster_sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+  "candidate_roster_rows": 1000,
+  "selected_by_stratum": {
+    "B": 500,
+    "A": 500
+  },
+  "old_roster_excluded_positive_candidates": [
+    {
+      "gse_accession": "GSE245651",
+      "category": "B",
+      "stratum_rank": 433,
+      "matching_event": 866,
+      "source_sha256": "c9fa8875c43753d0af5fa19a1507330814f6281a3315a5d4a2c3f972cd2ea20c",
+      "primary_gsm_count": 51,
+      "secondary_gsm_count": 114,
+      "old_shared_gsm_count": 28,
+      "old_direct_relation_edges": 2
+    },
+    {
+      "gse_accession": "GSE118252",
+      "category": "B",
+      "stratum_rank": 441,
+      "matching_event": 882,
+      "source_sha256": "45ba168ab82b2c6a7f182c61c720747108ef201efab82b2b897a432147a27839",
+      "primary_gsm_count": 36,
+      "secondary_gsm_count": 6,
+      "old_shared_gsm_count": 34,
+      "old_direct_relation_edges": 2
+    },
+    {
+      "gse_accession": "GSE296212",
+      "category": "B",
+      "stratum_rank": 1843,
+      "matching_event": 3686,
+      "source_sha256": "f3bda7b324a51f1213b4e8a6090a1809ee5ac687546453de6467dcb5a8273e3d",
+      "primary_gsm_count": 47,
+      "secondary_gsm_count": 33,
+      "old_shared_gsm_count": 80,
+      "old_direct_relation_edges": 2
+    },
+    {
+      "gse_accession": "GSE246226",
+      "category": "A",
+      "stratum_rank": 2829,
+      "matching_event": 5657,
+      "source_sha256": "697641d8729a5aab9842b5c1dd5d352b75a5d021754ca99a5f243a868e983c74",
+      "primary_gsm_count": 12,
+      "secondary_gsm_count": 0,
+      "old_shared_gsm_count": 8,
+      "old_direct_relation_edges": 2
+    },
+    {
+      "gse_accession": "GSE304911",
+      "category": "B",
+      "stratum_rank": 3055,
+      "matching_event": 6110,
+      "source_sha256": "db9d57d25865cfdeded1dc669b3463fa85a2adabc222050faf9d6efe8b1e104c",
+      "primary_gsm_count": 24,
+      "secondary_gsm_count": 6,
+      "old_shared_gsm_count": 30,
+      "old_direct_relation_edges": 2
+    }
+  ],
+  "old_roster_excluded_candidate_count": 5,
+  "old_overlap_candidate_accessions": [
+    "GSE118252",
+    "GSE221051",
+    "GSE245651",
+    "GSE246226",
+    "GSE296212",
+    "GSE301542",
+    "GSE304911",
+    "GSE309942",
+    "GSE309943"
+  ],
+  "old_direct_relation_edge_count": 18,
+  "new_pairwise_loser_accessions": [
+    "GSE105175",
+    "GSE114658",
+    "GSE208383",
+    "GSE228401",
+    "GSE277468"
+  ],
+  "new_pairwise_conflict_edge_count": 5,
+  "candidate_old_gsm_overlap_edges_sha256": "688171510704abbb7ec069fe5d1a94d7206b39a0c0510109149aa9ed7797d807",
+  "candidate_old_family_relation_edges_sha256": "f0f3fcc0bef8bf7dd92deb9da6a4d8ff701cbbd68c1808bb01f5617d7ada04cf",
+  "candidate_pair_conflicts_sha256": "8b4f5d76906632358d740e4e276cf949d56fe8f19d7add04fb451df52c3bc84f",
+  "screened_after_b_quota_crossing": [
+    {
+      "gse_accession": "GSE159346",
+      "rank": 3065,
+      "event": 6130
+    },
+    {
+      "gse_accession": "GSE277322",
+      "rank": 3079,
+      "event": 6158
+    },
+    {
+      "gse_accession": "GSE106431",
+      "rank": 3080,
+      "event": 6160
+    }
+  ],
+  "conditional_old_family_limit": {
+    "owner_direction": "Proceed with a conditional roster and state the limitation explicitly.",
+    "old_gsm_membership_missing_accessions": [
+      "GSE301966",
+      "GSE328870"
+    ],
+    "family_soft_unavailable_accessions": [
+      "GSE301966"
+    ],
+    "family_soft_available_without_gsm_membership": [
+      "GSE328870"
+    ],
+    "old_roster_size": 1000,
+    "old_gsm_membership_accession_count": 998,
+    "old_family_soft_successful_sources": 999,
+    "old_family_soft_direct_relation_edges_from_available_sources": 340,
+    "effect": "GSE301966 remains in the accepted v1.6.1 roster but its Family SOFT request returned 404 and the frozen old GSM membership input has no rows for it. GSE328870 also remains in the accepted roster; its retrieved Family SOFT record contains no GSM sample entities and no relation entries, and the frozen old GSM input has no rows for it. Therefore exact old-GSM overlap independence is unresolved for these two historical identities. Proceed only with the explicit conditional limitation; do not claim a complete historical family/GSM independence census."
+  },
+  "acceptance_boundary": "This is a proposed Stage A roster. Owner review in Issue #28 is still required; no Stage B, reference construction, product evaluation, merge, tag, or release is implied."
+}

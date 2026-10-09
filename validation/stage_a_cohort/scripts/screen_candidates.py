@@ -11,6 +11,7 @@ import json
 import pathlib
 import re
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -25,10 +26,6 @@ GSM_RE = re.compile(r"GSM\d+", re.IGNORECASE)
 
 def now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-
-
-def sha_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def sha_file(path: pathlib.Path) -> str:
@@ -59,21 +56,33 @@ def append_tsv(path: pathlib.Path, fields: list[str], row: dict) -> None:
         f.flush()
 
 
-def fetch(acc: str):
+def fetch_to_file(acc: str, raw_path: pathlib.Path):
     url = URL.format(group=geo_group(acc), acc=acc)
     attempts = []
     for attempt_no in range(1, 4):
         start = now()
         req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/gzip, application/octet-stream"})
+        temp_path = None
         try:
             with urllib.request.urlopen(req, timeout=60) as response:
-                raw = response.read()
+                digest = hashlib.sha256()
+                byte_count = 0
+                with tempfile.NamedTemporaryFile("wb", dir=raw_path.parent, prefix=f".{raw_path.name}.", suffix=".partial", delete=False) as out:
+                    temp_path = pathlib.Path(out.name)
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        digest.update(chunk)
+                        byte_count += len(chunk)
                 record = {
                     "attempt": attempt_no, "start_utc": start, "end_utc": now(), "http_status": response.status,
-                    "error": "", "compressed_bytes": len(raw), "source_sha256": sha_bytes(raw),
+                    "error": "", "compressed_bytes": byte_count, "source_sha256": digest.hexdigest(),
                 }
                 attempts.append(record)
-                return raw, {"requested_url": url, "final_url": response.geturl(), "content_type": response.headers.get("Content-Type", ""), "attempts": attempts}
+                temp_path.replace(raw_path)
+                return {"requested_url": url, "final_url": response.geturl(), "content_type": response.headers.get("Content-Type", ""), "attempts": attempts}
         except urllib.error.HTTPError as exc:
             attempts.append({"attempt": attempt_no, "start_utc": start, "end_utc": now(), "http_status": exc.code,
                              "error": f"HTTP {exc.code} {exc.reason}", "compressed_bytes": 0, "source_sha256": ""})
@@ -82,60 +91,70 @@ def fetch(acc: str):
         except Exception as exc:
             attempts.append({"attempt": attempt_no, "start_utc": start, "end_utc": now(), "http_status": "",
                              "error": f"{type(exc).__name__}: {exc}", "compressed_bytes": 0, "source_sha256": ""})
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
         if attempt_no < 3:
             time.sleep((2, 4)[attempt_no - 1])
-    return None, {"requested_url": url, "final_url": "", "content_type": "", "attempts": attempts}
+    return {"requested_url": url, "final_url": "", "content_type": "", "attempts": attempts}
 
 
-def parse_soft(raw: bytes, requested: str, keep_series: set[str], keep_gsm: set[str]):
-    decoded = gzip.decompress(raw).decode("utf-8", "replace")
-    entities = []
+def parse_soft(raw_path: pathlib.Path, requested: str, keep_series: set[str], keep_gsm: set[str]):
+    all_series_accessions = []
+    target = None
+    sample_by_id = {}
     current = None
-    for line_no, line in enumerate(decoded.splitlines(), 1):
-        if line.startswith("^") and " = " in line:
-            kind, accession = line[1:].split(" = ", 1)
-            kind = kind.strip().upper()
-            accession = accession.strip()
-            if kind == "SERIES":
-                current = {"entity_type": "SERIES", "accession": accession.upper(), "fields": {}, "field_lines": {}}
-                entities.append(current)
-            elif kind == "SAMPLE":
-                current = {"entity_type": "SAMPLE", "accession": accession.upper(), "fields": {}, "field_lines": {}}
-                entities.append(current)
-            else:
-                current = None
-            continue
-        if not current or not line.startswith("!") or " = " not in line:
-            continue
-        field, value = line[1:].split(" = ", 1)
-        field = field.strip()
-        value = value.strip()
-        prefix = "Series_" if current["entity_type"] == "SERIES" else "Sample_"
-        if not field.startswith(prefix):
-            continue
-        name = field[len(prefix):].lower()
-        allowed = keep_series if current["entity_type"] == "SERIES" else keep_gsm
-        if name in allowed:
-            current["fields"].setdefault(name, []).append(value)
-            current["field_lines"].setdefault(name, []).append(line_no)
+    with gzip.open(raw_path, "rt", encoding="utf-8", errors="replace", newline="") as source:
+        for line_no, line in enumerate(source, 1):
+            line = line.rstrip("\r\n")
+            if line.startswith("^") and " = " in line:
+                kind, accession = line[1:].split(" = ", 1)
+                kind = kind.strip().upper()
+                accession = accession.strip()
+                if kind == "SERIES":
+                    accession = accession.upper()
+                    all_series_accessions.append(accession)
+                    current = {"entity_type": "SERIES", "accession": accession, "fields": {}, "field_lines": {}}
+                    if accession == requested:
+                        if target is not None:
+                            raise ValueError(f"duplicate target Series entity for {requested}")
+                        target = current
+                elif kind == "SAMPLE":
+                    if target is None:
+                        raise ValueError("sample entity appeared before the requested Series entity")
+                    accession = accession.upper()
+                    current = {"entity_type": "SAMPLE", "accession": accession, "fields": {}, "field_lines": {}}
+                    if not re.fullmatch(r"GSM\d+", accession):
+                        current = None
+                    elif accession in sample_by_id:
+                        raise ValueError(f"duplicate sample entity {accession}")
+                    else:
+                        sample_by_id[accession] = current
+                else:
+                    current = None
+                continue
+            if not current or not line.startswith("!") or " = " not in line:
+                continue
+            if current["entity_type"] == "SERIES" and current is not target:
+                continue
+            field, value = line[1:].split(" = ", 1)
+            field = field.strip()
+            value = value.strip()
+            prefix = "Series_" if current["entity_type"] == "SERIES" else "Sample_"
+            if not field.startswith(prefix):
+                continue
+            name = field[len(prefix):].lower()
+            allowed = keep_series if current["entity_type"] == "SERIES" else keep_gsm
+            if name in allowed:
+                current["fields"].setdefault(name, []).append(value)
+                current["field_lines"].setdefault(name, []).append(line_no)
 
-    series = [x for x in entities if x["entity_type"] == "SERIES"]
-    samples = [x for x in entities if x["entity_type"] == "SAMPLE"]
-    targets = [x for x in series if x["accession"] == requested]
-    if len(targets) != 1:
-        raise ValueError(f"target Series entity count for {requested} is {len(targets)}")
-    target = targets[0]
+    if target is None:
+        raise ValueError(f"target Series entity count for {requested} is 0")
     declared = []
     for value in target["fields"].get("sample_id", []):
         declared.extend(g.upper() for g in GSM_RE.findall(value))
     declared_set = sorted(set(declared))
-    sample_by_id = {}
-    for sample in samples:
-        if not re.fullmatch(r"GSM\d+", sample["accession"]):
-            continue
-        if sample["accession"] in sample_by_id:
-            raise ValueError(f"duplicate sample entity {sample['accession']}")
-        sample_by_id[sample["accession"]] = sample
     sample_ids = sorted(sample_by_id)
     rels = target["fields"].get("relation", [])
     related = []
@@ -145,7 +164,7 @@ def parse_soft(raw: bytes, requested: str, keep_series: set[str], keep_gsm: set[
     return {
         "requested_gse": requested,
         "target_series": target,
-        "all_series_accessions": sorted(x["accession"] for x in series),
+        "all_series_accessions": sorted(all_series_accessions),
         "series_declared_sample_ids": declared_set,
         "sample_entities": [sample_by_id[x] for x in sample_ids],
         "sample_entity_ids": sample_ids,
@@ -230,6 +249,7 @@ def main() -> int:
     event_path = args.out / "screening_events.tsv"
     next_event = last_event + 1
     attempts_this_batch = 0
+    logged_attempts = list(read_tsv(attempts_path)) if attempts_path.exists() else []
 
     for _ in range(args.events):
         if a_idx >= len(a_stream) and b_idx >= len(b_stream):
@@ -263,35 +283,53 @@ def main() -> int:
             src_hash = existing["source_sha256"]
             first_event = existing.get("first_screen_event", "")
         else:
-            raw, meta = fetch(acc)
-            attempts_this_batch += len(meta["attempts"])
-            for attempt in meta["attempts"]:
-                append_tsv(attempts_path, attempts_fields, {
-                    "gse_accession": acc, "attempt": attempt["attempt"], "start_utc": attempt["start_utc"],
-                    "end_utc": attempt["end_utc"], "requested_url": meta["requested_url"], "http_status": attempt["http_status"],
-                    "error": attempt["error"], "compressed_bytes": attempt["compressed_bytes"], "source_sha256": attempt["source_sha256"],
-                })
+            raw_path = raw_dir / f"{acc}_family.soft.gz"
+            expected_url = URL.format(group=geo_group(acc), acc=acc)
+            recovered = False
+            if raw_path.exists():
+                observed_size = raw_path.stat().st_size
+                observed_hash = sha_file(raw_path)
+                matches = [a for a in logged_attempts if a["gse_accession"] == acc
+                           and a["requested_url"] == expected_url and a["http_status"] == "200"
+                           and int(a["compressed_bytes"]) == observed_size and a["source_sha256"] == observed_hash]
+                if len(matches) != 1:
+                    raise ValueError(f"pre-existing raw response for {acc} does not match exactly one successful attempt record")
+                recovered = True
+                meta = {"requested_url": expected_url, "final_url": "", "content_type": "", "attempts": []}
+                successful_attempt = matches[0]
+                src_hash = observed_hash
+            else:
+                meta = fetch_to_file(acc, raw_path)
+                attempts_this_batch += len(meta["attempts"])
+                for attempt in meta["attempts"]:
+                    row_attempt = {
+                        "gse_accession": acc, "attempt": attempt["attempt"], "start_utc": attempt["start_utc"],
+                        "end_utc": attempt["end_utc"], "requested_url": meta["requested_url"], "http_status": attempt["http_status"],
+                        "error": attempt["error"], "compressed_bytes": attempt["compressed_bytes"], "source_sha256": attempt["source_sha256"],
+                    }
+                    append_tsv(attempts_path, attempts_fields, row_attempt)
+                    logged_attempts.append(row_attempt)
+                successful_attempt = next((a for a in reversed(meta["attempts"]) if a["http_status"] == 200), None)
+                src_hash = successful_attempt["source_sha256"] if successful_attempt else ""
             src_status = "SOURCE_UNAVAILABLE"
-            src_hash = ""
             raw_rel = ""
             extract_rel = ""
             declared_count = ""
             member_count = ""
             membership_status = "NOT_EVALUATED"
             parse_error = ""
-            if raw is not None:
-                src_hash = sha_bytes(raw)
-                raw_path = raw_dir / f"{acc}_family.soft.gz"
-                with raw_path.open("xb") as f:
-                    f.write(raw)
+            raw_available = successful_attempt is not None and raw_path.exists()
+            if raw_available:
                 raw_rel = str(raw_path.relative_to(args.out))
                 src_status = "PARSE_ERROR"
                 try:
-                    extract = parse_soft(raw, acc, keep_series, keep_gsm)
+                    extract = parse_soft(raw_path, acc, keep_series, keep_gsm)
                     extract["source"] = {
                         "requested_url": meta["requested_url"], "final_url": meta["final_url"],
-                        "content_type": meta["content_type"], "retrieved_utc": meta["attempts"][-1]["end_utc"],
-                        "attempt_count": len(meta["attempts"]), "compressed_bytes": len(raw), "source_sha256": src_hash,
+                        "content_type": meta["content_type"], "retrieved_utc": successful_attempt["end_utc"],
+                        "attempt_count": len(meta["attempts"]) if not recovered else sum(1 for a in logged_attempts if a["gse_accession"] == acc),
+                        "compressed_bytes": raw_path.stat().st_size, "source_sha256": src_hash,
+                        "raw_recovery": "REUSED_AFTER_PRIOR_PARSE_FAILURE; response matched existing HTTP 200 attempt record" if recovered else "",
                     }
                     declared_count = extract["series_declared_sample_count"]
                     member_count = extract["sample_entity_count"]
@@ -308,12 +346,12 @@ def main() -> int:
                 except Exception as exc:
                     parse_error = f"{type(exc).__name__}: {exc}"
                 first_event = next_event
-            retrieved = meta["attempts"][-1]["end_utc"] if meta["attempts"] else now()
+            retrieved = successful_attempt["end_utc"] if successful_attempt else now()
             manifest_row = {
                 "gse_accession": acc, "status": src_status, "requested_url": meta["requested_url"],
                 "final_url": meta["final_url"], "content_type": meta["content_type"],
-                "attempt_count": len(meta["attempts"]), "retrieved_utc": retrieved,
-                "compressed_bytes": len(raw) if raw is not None else 0, "source_sha256": src_hash,
+                "attempt_count": len(meta["attempts"]) if not recovered else sum(1 for a in logged_attempts if a["gse_accession"] == acc), "retrieved_utc": retrieved,
+                "compressed_bytes": raw_path.stat().st_size if raw_available else 0, "source_sha256": src_hash,
                 "raw_path": raw_rel, "extract_path": extract_rel, "declared_gsm_count": declared_count,
                 "sample_entity_count": member_count, "membership_status": membership_status, "parse_error": parse_error,
                 "first_screen_event": first_event,
