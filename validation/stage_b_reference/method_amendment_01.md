@@ -1,0 +1,20 @@
+# Stage B reference method amendment 01
+
+**State:** frozen before any Stage B scientific answer labels or adjudication.
+**Amends:** `method_freeze.md`, which remains immutable as the original pre-source rule set.
+**Frozen:** 2026-10-09T14:07:03Z.
+**Reason:** a two-accession NCBI ESummary interface probe returned additional run totals and file-size metadata beyond the Stage B metadata-only scope. That response is excluded from the reference, its derivations, and acceptance evidence. No scientific labels had been produced.
+
+## Fixed source path for experiment and run metadata
+
+1. Keep GEO Family SOFT as the sole GSE-to-GSM roster and the sole source that establishes a GSM-to-archive accession relationship. Only current `STAGE_B_CURRENT` `!Sample_relation` rows with an exact `SRA:` or `ENA:` prefix and exact SRX/ERX/DRX accession qualify for the experiment query set. Series relations, BioSample/BioProject records, sample co-membership, and ENA sample identifiers do not create or repair an edge.
+2. Query NCBI SRA ESearch only with accession-field terms (`<accession>[Accession]`) joined by OR, in bounded batches. The returned query translation must contain one exact accession term per requested accession and each term must resolve once. This source observation supports exact NCBI accession presence only; no UID-to-GSM or UID-to-SRX inference is made from batch order.
+3. Query ENA Portal `read_run` for the same exact experiment accessions, in batches of at most 40 accessions and no more than four concurrent requests. Each query uses exact `experiment_accession="<accession>"` clauses and an explicit response-field whitelist. Preserve exact `experiment_accession` and `run_accession` values in every returned row. A row is attached only to a GEO edge with the same exact accession. ENA sample or study fields are not requested or used. A two-accession `read_experiment` probe returned the same run-level rows as `read_run`; the latter is the frozen source because its direct run-to-experiment rows provide the needed SRX→SRR edges without duplicate queries.
+4. The frozen ENA field whitelist is `experiment_accession,run_accession,experiment_title,description,library_strategy,library_source,library_selection,library_name,library_layout,library_construction_protocol,instrument_platform,instrument_model,scientific_name,tax_id`. It contains no read file path, URL, file byte count, sequence count, or read content. `run_accession` is used only as the exact child accession of the ENA row whose `experiment_accession` is retained.
+5. Missing NCBI accession-field matches, absent exact ENA experiment records, absent exact ENA run records, API errors, and cross-source record disagreements remain separate source/identity states. They never remove a GSE/GSM or force a scientific exclusion. NCBI ESummary and full SRA XML are excluded because their response shape includes out-of-scope run/file metrics; no data from the ESummary probe is used.
+
+## Schema evidence and query implementation basis
+
+The official ENA Portal `searchFields` and `returnFields` responses for `read_experiment` and `read_run` were captured before adjudication under the durable Stage B evidence root. Each returned the same relevant identifiers and technical fields listed above. The endpoint responses were observed at 2026-10-09T14:06:40Z–14:06:42Z; exact response hashes are recorded in `api_schema_probe/request_manifest.json` in the raw evidence directory. A two-accession `read_run` query returned two exact parent experiments and 32 exact parent-child run rows with the frozen whitelist. NCBI ESearch's official accession-field behavior was verified for two exact SRX accessions; both translated accession terms returned count 1. These probes are in the same raw evidence root.
+
+This amendment changes query batching and excludes a broader metadata response. It does not change the cohort, scientific axes, edge rule, judgment threshold, missing-evidence treatment, or projections. The amended query implementation is to be independently checked against saved official raw responses before use.
