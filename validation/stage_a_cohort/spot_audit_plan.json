@@ -1,0 +1,21 @@
+{
+  "record": "Issue #28 Stage A independent spot-audit plan",
+  "frozen_before_new_candidate_screening": true,
+  "created_utc": "2026-10-09T02:46:05Z",
+  "audit_seed": "SOP-GEO-002-issue28-stage-a-audit-20261009",
+  "random_sample": {
+    "selected_A": 25,
+    "selected_B": 25,
+    "not_selected_A_frame": 25,
+    "not_selected_B_frame": 25,
+    "ordering": "ascending SHA-256(audit_seed + NUL + audit stratum + NUL + uppercase GSE accession), accession tie-break",
+    "without_replacement": true
+  },
+  "targeted_cases": [
+    "GSE334980: verify the complete 62-GSM parent membership, exact 60-GSM overlap with old-cohort GSE334922/GSE334923, and direct GEO family edges; it is never an independent new B.",
+    "Every selected-cohort direct shared-GSM or parent-child conflict edge, checked against the endpoint Family SOFT sources and deterministic event priority.",
+    "Any source-membership mismatch, source-unavailable disposition, or C boundary case that could affect a selected identity or quota."
+  ],
+  "audit_scope": "Independently re-open the official whitelisted Series/GSM field extracts and source hashes; verify accession identity, declared/observed GSM membership, the explicit evidence cited for A/B/C/OTHER, exact edge facts, and the ledger disposition. Audit outcomes do not permit post-freeze substitution or changes to selection order.",
+  "non_goal": "The spot audit does not establish v1.6.1 short-read eligibility, reference truth, or product performance."
+}
