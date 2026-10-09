@@ -1,0 +1,32 @@
+{
+  "method_freeze_sha256": "755565ba07b610417027717e064f1016ea520daaa12e95744260b9bba7b00d8f",
+  "source_inventory_sha256": "ab37494a577515ed9303bbf9ffab3e54f989205f390577306716dde9d6cf31f0",
+  "input_sha256": {
+    "metadata/query_uid_accession_membership.tsv.gz": "00f90c250049528f243ab72f5f42ab788fe3beb1e0df6d3ea2643b554d86083a",
+    "metadata/uid_to_gse_crosswalk.tsv": "77c0d4d5538a3e4bf7ca9d2f66e0b1c452469e4a45ce51ae71c9d5adbf0a8d46",
+    "metadata/query_summary.tsv": "f1eac3ca1c8d4e3c3b2cf22e2cd0809c35357bd395efe881efcd119bd480b681",
+    "metadata/regeneration_manifest.json": "12ee2dd62fa4e7d629a150ad242042ae47ac08d5401701b98f19387687acbc38",
+    "metadata/accepted_v1.6.1_gse_gsm_membership.tsv.gz": "9e99ef75e6a481c42522f36439ce54c3516e1c93224735d939dc2524aecfcb59",
+    "inputs/v1.6.1_accepted_cohort_manifest.tsv": "9b180367c7ed6e4ea6eb8d6ceb87597508da8cd337251278996b4b2030c9cee8"
+  },
+  "candidate_union_rows": 164134,
+  "old_exact_rows_retained_and_excluded": 947,
+  "post_old_exclusion_union": 163187,
+  "A_frame_before_old_exclusion": 164134,
+  "A_frame_after_old_exclusion": 163187,
+  "B_frame_before_old_exclusion": 35503,
+  "B_frame_after_old_exclusion": 35141,
+  "cross_frame_before_old_exclusion": 35503,
+  "cross_frame_after_old_exclusion": 35141,
+  "frame_file_sha256": "7475fd8c2b91895a1cd2f9de4917b985e3ceab8538cbd7d316d3b9d7197ae60c",
+  "frame_file": "candidate_frames.tsv.gz",
+  "ordered_by": {
+    "seed": "SOP-GEO-002-issue28-stage-a-20261009",
+    "digest": "SHA-256(seed + NUL + frame name + NUL + uppercase GSE accession)",
+    "within_frame_order": "ascending lowercase hexadecimal digest, then accession",
+    "event_schedule": "interleave one next A rank then one next B rank, starting with A",
+    "cross_frame_duplicate": "retain both ranks and membership; retrieve/adjudicate once; consider for a quota only at the event matching its exclusive evidence label",
+    "new_cohort_conflict_priority": "earliest matching-stratum event in the frozen interleaved schedule"
+  },
+  "screening_outcomes_included": false
+}
