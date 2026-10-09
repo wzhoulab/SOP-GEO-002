@@ -33,7 +33,7 @@ ACCESSION_FIELDS = ["accession", "ncbi_batch_id", "ncbi_status", "ncbi_term_coun
                     "ncbi_result_count", "ncbi_uid_count", "ncbi_response_sha256",
                     "ncbi_raw_path", "ena_batch_id", "ena_status", "ena_run_count",
                     "ena_response_sha256", "ena_raw_path"]
-ENA_ROW_FIELDS = ["batch_id", "source_row_number", "source_response_sha256",
+ENA_ROW_FIELDS = ["batch_id", "source_row_number", "source_response_sha256", "source_raw_path",
                   "exact_experiment_in_batch", *ENA_FIELDS]
 REQUEST_FIELDS = ["batch_id", "source_system", "request_url", "retrieved_utc", "http_status",
                   "source_status", "response_bytes", "response_sha256", "raw_path", "error"]
@@ -206,6 +206,7 @@ def parse_sra_search(data: bytes, accessions: list[str]) -> tuple[dict, list[str
     if not isinstance(stack, list):
         raise ValueError("NCBI ESearch lacks translationstack for exact accession review")
     term_counts: dict[str, list[int]] = {acc: [] for acc in accessions}
+    unexpected_terms = []
     for item in stack:
         if not isinstance(item, dict) or str(item.get("field", "")).casefold() != "accession":
             continue
@@ -213,18 +214,24 @@ def parse_sra_search(data: bytes, accessions: list[str]) -> tuple[dict, list[str
         match = re.fullmatch(r"\(?\s*((?:SRX|ERX|DRX)\d+)\s*\[Accession\]\s*\)?", term, re.I)
         if match and match.group(1).upper() in term_counts:
             term_counts[match.group(1).upper()].append(int(item.get("count", -1)))
+        elif match:
+            unexpected_terms.append(match.group(1).upper())
     states = {}
     total_term_count = 0
     for accession in accessions:
         counts = term_counts[accession]
-        if len(counts) != 1 or counts[0] < 0:
+        if len(counts) > 1 or (counts and counts[0] < 0):
             states[accession] = {"status": "INCOMPLETE_QUERY_TRANSLATION", "term_count": ""}
         else:
-            total_term_count += counts[0]
-            states[accession] = {"status": "QUERY_OK_EXACT_ACCESSION_PRESENT" if counts[0] == 1 else
-                                 "QUERY_OK_EXACT_ACCESSION_ABSENT" if counts[0] == 0 else "MULTIPLE_ACCESSION_UIDS",
-                                 "term_count": counts[0]}
-    batch_consistent = count == len(ids) == total_term_count
+            # NCBI omits zero-hit accession clauses from translationstack and
+            # querytranslation. The exact input URL and the count/UID totals
+            # distinguish that valid absence from a truncated translation.
+            term_count = counts[0] if counts else 0
+            total_term_count += term_count
+            states[accession] = {"status": "QUERY_OK_EXACT_ACCESSION_PRESENT" if term_count == 1 else
+                                 "QUERY_OK_EXACT_ACCESSION_ABSENT" if term_count == 0 else "MULTIPLE_ACCESSION_UIDS",
+                                 "term_count": term_count}
+    batch_consistent = count == len(ids) == total_term_count and not unexpected_terms
     if not batch_consistent:
         for accession in accessions:
             states[accession] = {"status": "BATCH_COUNT_UID_OR_TERM_MISMATCH", "term_count": states[accession]["term_count"]}
@@ -273,6 +280,110 @@ def parse_ena(data: bytes, accessions: list[str], batch_id: str, response_sha: s
     return output_rows, per_status
 
 
+def read_request_manifest(path: pathlib.Path) -> dict[tuple[str, str], dict[str, str]]:
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle, delimiter="\t"))
+    return {(row["batch_id"], row["source_system"]): row for row in rows}
+
+
+def reconcile_existing(source_root: pathlib.Path, output: pathlib.Path, geo_relations: pathlib.Path,
+                       accessions: list[str], admitted_edges: list[dict], not_queried: list[dict],
+                       batch_size: int) -> int:
+    """Replay parsed facts from immutable source bytes without issuing new requests."""
+    manifest_path = source_root / "request_manifest.tsv"
+    request_manifest = read_request_manifest(manifest_path)
+    source_rows: dict[str, dict] = {acc: {"accession": acc} for acc in accessions}
+    ena_rows: list[dict] = []
+    failures = []
+    for i, batch in enumerate(chunks(accessions, batch_size), 1):
+        batch_id = f"B{i:05d}"
+        for source, subdir, suffix in (("NCBI_SRA_ESEARCH", "ncbi_sra_esearch", ".json"),
+                                       ("ENA_READ_RUN", "ena_read_run", ".tsv")):
+            manifest_row = request_manifest.get((batch_id, source))
+            if not manifest_row:
+                for acc in batch:
+                    key = "ncbi" if source == "NCBI_SRA_ESEARCH" else "ena"
+                    source_rows[acc][key + "_batch_id"] = batch_id
+                    source_rows[acc][key + "_status"] = "MISSING_REQUEST_MANIFEST_ROW"
+                failures.append(source + ":" + batch_id + ":MISSING_MANIFEST")
+                continue
+            raw_rel = manifest_row.get("raw_path", "")
+            raw = source_root / raw_rel if raw_rel else None
+            if manifest_row.get("source_status") != "QUERY_OK" or not raw or not raw.is_file():
+                for acc in batch:
+                    key = "ncbi" if source == "NCBI_SRA_ESEARCH" else "ena"
+                    source_rows[acc][key + "_batch_id"] = batch_id
+                    source_rows[acc][key + "_status"] = manifest_row.get("source_status", "RAW_SOURCE_MISSING")
+                    source_rows[acc][key + "_raw_path"] = raw_rel
+                    source_rows[acc][key + "_response_sha256"] = manifest_row.get("response_sha256", "")
+                failures.append(source + ":" + batch_id + ":SOURCE_UNAVAILABLE")
+                continue
+            if sha_file(raw) != manifest_row.get("response_sha256"):
+                raise ValueError(f"Raw {source} bytes do not match request manifest: {raw_rel}")
+            body = raw.read_bytes()
+            if source == "NCBI_SRA_ESEARCH":
+                try:
+                    parsed, _uids = parse_sra_search(body, batch)
+                except Exception as exc:
+                    parsed = None
+                    error = type(exc).__name__ + ": " + str(exc)
+                for acc in batch:
+                    state = parsed["states"][acc] if parsed else {"status": "INVALID_RESPONSE", "term_count": ""}
+                    source_rows[acc].update(ncbi_batch_id=batch_id, ncbi_status=state["status"],
+                                            ncbi_term_count=state["term_count"],
+                                            ncbi_result_count=parsed["count"] if parsed else "",
+                                            ncbi_uid_count=parsed["uid_count"] if parsed else "",
+                                            ncbi_response_sha256=manifest_row.get("response_sha256", ""),
+                                            ncbi_raw_path=raw_rel)
+                    if not parsed or state["status"] not in {"QUERY_OK_EXACT_ACCESSION_PRESENT", "QUERY_OK_EXACT_ACCESSION_ABSENT"}:
+                        failures.append(source + ":" + batch_id + ":" + acc)
+            else:
+                try:
+                    parsed_rows, statuses = parse_ena(body, batch, batch_id, manifest_row.get("response_sha256", ""))
+                    for row in parsed_rows:
+                        row["source_raw_path"] = raw_rel
+                    ena_rows.extend(parsed_rows)
+                except Exception as exc:
+                    statuses = {acc: {"status": "INVALID_RESPONSE: " + type(exc).__name__, "run_count": ""} for acc in batch}
+                for acc in batch:
+                    state = statuses[acc]
+                    source_rows[acc].update(ena_batch_id=batch_id, ena_status=state["status"],
+                                            ena_run_count=state["run_count"],
+                                            ena_response_sha256=manifest_row.get("response_sha256", ""),
+                                            ena_raw_path=raw_rel)
+                    if state["status"].startswith("INVALID_RESPONSE") or state["status"] == "EXACT_EXPERIMENT_INVALID_RUN_ACCESSION":
+                        failures.append(source + ":" + batch_id + ":" + acc)
+    source_out = output / "accession_source_observations.tsv"
+    write_tsv(source_out, [source_rows[a] for a in accessions], ACCESSION_FIELDS)
+    ena_rows.sort(key=lambda r: (r.get("experiment_accession", ""), r.get("run_accession", ""), r.get("batch_id", ""), int(r.get("source_row_number", 0))))
+    ena_out = output / "ena_run_metadata.tsv"
+    write_tsv(ena_out, ena_rows, ENA_ROW_FIELDS)
+    write_tsv(output / "geo_qualified_relation_observations.tsv", admitted_edges,
+              list(admitted_edges[0]) if admitted_edges else [])
+    not_fields = list(not_queried[0]) if not_queried else ["gse_accession", "gsm_accession", "archive_accession", "not_queried_reason"]
+    write_tsv(output / "geo_relation_candidates_not_queried.tsv", not_queried, not_fields)
+    counts = {}
+    for row in source_rows.values():
+        for col in ("ncbi_status", "ena_status"):
+            key = col + ":" + str(row.get(col, "MISSING"))
+            counts[key] = counts.get(key, 0) + 1
+    summary = {"generated_utc": utc_now(), "reconciled_without_new_requests": True,
+               "source_capture_root": str(source_root), "source_request_manifest_sha256": sha_file(manifest_path),
+               "source_request_journal_sha256": sha_file(source_root / "request_journal.jsonl"),
+               "cohort_sha256": EXPECTED_COHORT_SHA256,
+               "geo_relation_observations_sha256": sha_file(geo_relations),
+               "exact_gsm_srx_relation_observations": len(admitted_edges),
+               "distinct_geo_linked_experiment_accessions": len(accessions),
+               "distinct_ena_run_rows": len({(r["experiment_accession"], r["run_accession"]) for r in ena_rows}),
+               "ena_run_response_rows": len(ena_rows), "source_status_counts": counts,
+               "failed_or_invalid_reconciled_items": failures,
+               "accession_source_observations_sha256": sha_file(source_out),
+               "ena_run_metadata_sha256": sha_file(ena_out)}
+    (output / "reconciliation_summary.json").write_text(json.dumps(summary, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(summary, sort_keys=True, indent=2), flush=True)
+    return 0 if not failures else 2
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cohort", type=pathlib.Path, required=True)
@@ -283,6 +394,8 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--minimum-request-gap", type=float, default=0.4)
     parser.add_argument("--timeout-seconds", type=int, default=180)
+    parser.add_argument("--reconcile-source-root", type=pathlib.Path,
+                        help="Replay immutable batch responses into a new derived-output directory; performs no HTTP requests")
     args = parser.parse_args()
     if sha_file(args.cohort) != EXPECTED_COHORT_SHA256:
         raise ValueError("Frozen Stage A cohort identity mismatch")
@@ -295,6 +408,11 @@ def main() -> int:
     accessions, admitted_edges, not_queried = exact_accessions_from_geo(relations)
     if not accessions:
         raise ValueError("No exact GEO Sample SRX/ERX/DRX relation accessions were found")
+    if args.reconcile_source_root:
+        check_output(args.output, args.repo_root.resolve())
+        args.output.mkdir(parents=True, exist_ok=False)
+        return reconcile_existing(args.reconcile_source_root, args.output, args.geo_relations,
+                                  accessions, admitted_edges, not_queried, args.batch_size)
     args.output.mkdir(parents=True, exist_ok=False)
     for folder in ("ncbi_sra_esearch", "ena_read_run"):
         (args.output / folder).mkdir()
@@ -338,6 +456,8 @@ def main() -> int:
         observation["raw_path"] = str(path.relative_to(args.output))
         try:
             parsed_rows, statuses = parse_ena(body, batch, batch_id, observation["response_sha256"])
+            for row in parsed_rows:
+                row["source_raw_path"] = observation["raw_path"]
             return source, batch_id, batch, observation, statuses, parsed_rows
         except Exception as exc:
             observation["source_status"] = "INVALID_RESPONSE"
