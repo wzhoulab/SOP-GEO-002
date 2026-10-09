@@ -1,0 +1,76 @@
+{
+  "archive_metadata": {
+    "capture_id": "20261009T141000Z",
+    "ena_srx_srr_rows_sha256": "fd061b94d19b4a667d46fb8655358150b6d604b3b6c45c16f866654d0443f558",
+    "ncbi_accession_observations_sha256": "6f732dde6091e4cff7bbbd18c92e0c84aad4afce45394fb25b17a8e0754df2a7",
+    "reconciliation_summary_sha256": "5411de40149f423bd93ba7969f98fcd5a245d85808c33a667e6dac181cd777f5",
+    "request_journal_sha256": "938edabfd99ae28aa052e07e67518f3abba2566304c562dcb6878521d643f482",
+    "request_manifest_sha256": "1319d6f11a5bac85e404f967fd66610d4cd51dea78ee352288a03410e66955a"
+  },
+  "build_summary_sha256": "2ee0354059fd0e5df926982c002eec2c7b43048e346c470f8e9a0cba6c56f4d3",
+  "cohort": {
+    "gse_count": 1000,
+    "path": "validation/stage_a_cohort/candidate_cohort.tsv",
+    "selection_counts": {
+      "A": 500,
+      "B": 500
+    },
+    "sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36"
+  },
+  "current_geo": {
+    "capture_id": "20261009T135259Z",
+    "capture_summary_sha256": "3c7723137c1674c24e37d5ef1a738daf0404200c9f6374aa699cb0689a1e1fce",
+    "request_journal_sha256": "87849ad0f0095347e9103e4c864bf867eb0cc3ae0bb5757dbb20688bf6debc3a",
+    "source_manifest_sha256": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+    "successful_gse": 1000
+  },
+  "method_and_implementation_sha256": {
+    "adjudication_rubric.md": "643aa5f2352ea4880775fadd14d90891f779d55155e7c124d6e9d98883d41f84",
+    "audit_sampling_encoding.md": "cb1a04810f6e901c720e545d9b95b5f9b97e176b257af7095f52476e005450e7",
+    "build_reference.py": "3ce8282c7b57597c36fd3450dbd37c56b7f2a3c2e990bca248ca6f6331908862",
+    "check_source_inventory.py": "c8670d91147bf052b44ac3c1eb958190c026c7f4753107a85f0c55cd24816474",
+    "method_amendment_01.md": "b9448b16a93bfbd8bd62e1eb481b072223ab76fc63f1d6696ee0e7516e438016",
+    "method_freeze.md": "fa95bc6f726e3a3b989161766ca54587fbf4197c5986a7bbe374fe7628ab6738",
+    "package_reference.py": "7728df957bf0154a0c1959a3070e4730123bca51ce0e435d368a710157c3afc0",
+    "verify_reference.py": "53884a32dd71d9af9a28daec9072e3c83ed215a6ba24d48668b1135f839e17a3"
+  },
+  "official_source_inventory": {
+    "bytes": 3153858781,
+    "excluded_response_note": "The raw NCBI ESummary probe response was excluded from reference derivation and removed; the inventory includes only the capture journal metadata that records the exclusion.",
+    "files": 3915,
+    "path_in_reference": "source_inventory.tsv",
+    "root_relative_to_inventory": "official/",
+    "sha256": "430d9342afe3837f133797644a2fa0b6eaaa178a51dcbd3692f86bfdb3c252b8",
+    "stable_external_path": "~/sop-work/SOP-GEO-002/v1.6.2-reference/source_inventory.tsv"
+  },
+  "package_encoding": {
+    "algorithm": "gzip/DEFLATE",
+    "builder_payload_sha256": "4cc9e68c7791772a8bcdc33f01deda017348ce27627eab095cb033fe2058cac1",
+    "compression_level": 9,
+    "logical_evidence_table": "evidence_clauses.tsv",
+    "mtime_seconds": 0,
+    "original_filename_header": "omitted",
+    "packaged_path": "evidence_clauses.tsv.gz",
+    "packager_sha256": "7728df957bf0154a0c1959a3070e4730123bca51ce0e435d368a710157c3afc0"
+  },
+  "reference_schema_version": "1.0.0-stage-b",
+  "reference_status": "CANDIDATE_FOR_OWNER_ACCEPTANCE",
+  "runtime": {
+    "platform": "Linux-6.18.40.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "python": "3.13.5",
+    "zlib": "1.2.13"
+  },
+  "scientific_contract": {
+    "formal_commit": "5034c368bb4957985bf5916e94ad0b3eadc75c7b",
+    "formal_tag": "v1.6.1",
+    "identity": "SOP-GEO-002 v1.6.1 Current Formal",
+    "path": "docs/scientific_contract.md",
+    "sha256": "49d58573d97ecc4455197e6bd604778a136ad43fcdb8e87dd309c836d9d76677"
+  },
+  "source_roots": {
+    "stage_a_selected_family_sources": "~/sop-work/SOP-GEO-002/v1.6.2-cohort-feasibility/stage_a_20261008/candidate_family_sources_20261009T025256Z",
+    "stage_b_official_evidence": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official"
+  },
+  "source_scope": "Official GEO Family SOFT plus exact accession-scoped NCBI SRA ESearch and ENA read_run metadata. No sequence/read content, FASTQ, or product-generated eligibility results.",
+  "stage_a_source_manifest_sha256": "f929ab8398b16f9564ff8aa2be4ecc3f12620b37e28c66ffcbb508ebda75c5d6"
+}

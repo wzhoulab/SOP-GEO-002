@@ -1,0 +1,129 @@
+{
+  "archive_request_journal_sha256": "938edabfd99ae28aa052e07e67518f3abba2566304c562dcb6878521d643f482",
+  "archive_request_manifest_sha256": "1319d6f11a5bac85e404f967fd66610d4cd51dea78ee352288a034a10e66955a",
+  "cohort_sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+  "current_geo_accessions_reparsed": 1000,
+  "current_geo_request_journal_sha256": "87849ad0f0095347e9103e4c864bf867eb0cc3ae0bb5757dbb20688bf6debc3a",
+  "current_geo_roster_rows_rebuilt": 39560,
+  "current_geo_source_manifest_sha256": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+  "evidence_counts": {
+    "evidence_clauses_checked": 308363,
+    "raw_ena_clauses_checked": 129070,
+    "raw_geo_clauses_checked": 126058,
+    "scoped_absence_records_checked": 53235,
+    "units_with_three_axis_evidence": 39576
+  },
+  "projection_counts": {
+    "axis_states": {
+      "observation": {
+        "NON_TARGET": 8326,
+        "TARGET": 5345,
+        "UNRESOLVED": 25905
+      },
+      "technology": {
+        "NON_TARGET": 102,
+        "TARGET": 26589,
+        "UNRESOLVED": 12885
+      },
+      "transcriptome": {
+        "NON_TARGET": 12038,
+        "TARGET": 10973,
+        "UNRESOLVED": 16565
+      }
+    },
+    "gse_rows": 1000,
+    "gse_states": {
+      "NON_TARGET": 98,
+      "TARGET": 39,
+      "UNRESOLVED": 863
+    },
+    "gsm_rows": 39560,
+    "gsm_states": {
+      "NON_TARGET": 19961,
+      "TARGET": 1698,
+      "UNRESOLVED": 17901
+    },
+    "srx_rows": 37666,
+    "unit_rows": 39576,
+    "unit_states": {
+      "NON_TARGET": 19961,
+      "TARGET": 1698,
+      "UNRESOLVED": 17917
+    }
+  },
+  "reference_evidence_file": "evidence_clauses.tsv.gz",
+  "reference_evidence_uncompressed_sha256": "4cc9e68c7791772a8bcdc33f01deda017348ce27627eab095cb033fe2058cac1",
+  "reference_manifest_sha256": "82d06410f5cb46a9132600962d22a6d0d3abb53a024196767e554126d8b17158",
+  "result": "PASS",
+  "scientific_audit": {
+    "disagreements": [],
+    "independent_science_review_result": "PASS",
+    "random_and_targeted_unit_rows": 294,
+    "random_gse_rows": 114,
+    "scientific_axis_disagreements": 0,
+    "targeted_categories": {
+      "cell_nucleus_or_spatial": {
+        "candidate_objects": 8722,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "geo_roster_discrepancy": {
+        "candidate_objects": 0,
+        "objects_selected": 0,
+        "unit_rows_reviewed": 0
+      },
+      "gsm_without_linked_experiment": {
+        "candidate_objects": 1910,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "long_read": {
+        "candidate_objects": 102,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "mixed_assay_gse": {
+        "candidate_objects": 94,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 40
+      },
+      "multi_srx_gsm": {
+        "candidate_objects": 16,
+        "objects_selected": 16,
+        "unit_rows_reviewed": 32
+      },
+      "official_relationship_conflict": {
+        "candidate_objects": 0,
+        "objects_selected": 0,
+        "unit_rows_reviewed": 0
+      },
+      "source_asymmetry_or_unavailable": {
+        "candidate_objects": 395,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "special_or_limited_assay": {
+        "candidate_objects": 13758,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "target_with_non_target_or_unresolved_sibling": {
+        "candidate_objects": 0,
+        "objects_selected": 0,
+        "unit_rows_reviewed": 0
+      }
+    }
+  },
+  "source_counts": {
+    "archive_responses_checked": 1884,
+    "ena_no_exact_run_rows": 395,
+    "ena_run_rows": 46486,
+    "geo_relations": 37678,
+    "geo_srx": 37666,
+    "ncbi_accession_absent": 3,
+    "ncbi_accession_present": 37663,
+    "srr_multiple_srx_parents": 0
+  },
+  "stage_a_manifest_sha256": "f929ab8398b16f9564ff8aa2be4ecc3f12620b37e28c66ffcbb508ebda75c5d6",
+  "stage_a_selected_raw_sources_reverified": 1000
+}

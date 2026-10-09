@@ -1,0 +1,108 @@
+{
+  "adjudication_unit_count": 39576,
+  "axis_state_counts": {
+    "observation": {
+      "NON_TARGET": 8326,
+      "TARGET": 5345,
+      "UNRESOLVED": 25905
+    },
+    "technology": {
+      "NON_TARGET": 102,
+      "TARGET": 26589,
+      "UNRESOLVED": 12885
+    },
+    "transcriptome": {
+      "NON_TARGET": 12038,
+      "TARGET": 10973,
+      "UNRESOLVED": 16565
+    }
+  },
+  "frozen_population_gse": 1000,
+  "gse_state_counts": {
+    "NON_TARGET": 98,
+    "TARGET": 39,
+    "UNRESOLVED": 863
+  },
+  "gsm_state_counts": {
+    "NON_TARGET": 19961,
+    "TARGET": 1698,
+    "UNRESOLVED": 17901
+  },
+  "input_identities": {
+    "archive_reconciliation_summary_sha256": "5411de40149f423bd93ba7969f98fcd5a245d85808c33a667e6dac181cd777f5",
+    "archive_request_journal_sha256": "938edabfd99ae28aa052e07e67518f3abba2566304c562dcb6878521d643f482",
+    "archive_request_manifest_sha256": "1319d6f11a5bac85e404f967fd66610d4cd51dea78ee352288a034a10e66955a",
+    "archive_source_observations_sha256": "6f732dde6091e4cff7bbbd18c92e0c84aad4afce45394fb25b17a8e0754df2a7",
+    "cohort_sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+    "current_geo_capture_summary_sha256": "3c7723137c1674c24e37d5ef1a738daf0404200c9f6374aa699cb0689a1e1fce",
+    "current_geo_request_journal_sha256": "87849ad0f0095347e9103e4c864bf867eb0cc3ae0bb5757dbb20688bf6debc3a",
+    "current_geo_source_manifest_sha256": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+    "ena_run_metadata_sha256": "fd061b94d19b4a667d46fb8655358150b6d604b3b6c45c16f866654d0443f558",
+    "external_source_roots": {
+      "archive_metadata": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T141000Z/archive_metadata",
+      "current_geo": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T135259Z/geo_family_soft"
+    },
+    "geo_fields_sha256": "c3a02ce5cc42a0fcb6d12c621ac8cfc868985e417e998fe7fff25649cbf24d80",
+    "geo_membership_sha256": "16b7a43900e532b3590e664d0d1072b6924089d10c8bffe75d583bdd619f4248",
+    "geo_reconciliation_sha256": "ce2e0b02c2dbfdd08ee155a76586a0e7a9d45685b87381fcd481f1089ead3b5d",
+    "geo_relations_sha256": "a6382ceb70d475ce46ec6ad9bdfd15c792370a21dc7ccbd3ec0846f02743c170",
+    "scientific_contract_sha256": "49d58573d97ecc4455197e6bd604778a136ad43fcdb8e87dd309c836d9d76677",
+    "stage_a_selected_source_manifest_sha256": "f929ab8398b16f9564ff8aa2be4ecc3f12620b37e28c66ffcbb508ebda75c5d6"
+  },
+  "output_sha256": {
+    "archive_source_evidence.tsv": "6f732dde6091e4cff7bbbd18c92e0c84aad4afce45394fb25b17a8e0754df2a7",
+    "current_geo_source_manifest.tsv": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+    "denominator_report.tsv": "a2ee01ab6416c873a9c4ae784d6df91a68efc726edba792c3ab51df345ab34d9",
+    "evidence_clauses.tsv": "4cc9e68c7791772a8bcdc33f01deda017348ce27627eab095cb033fe2058cac1",
+    "gse_reference.tsv": "58993decdbf3de2e66ddacd5f919fa613c57522b478fadadd82f14c753c88fd9",
+    "gsm_reference.tsv": "a32564074fc69aab8400b6b2e45de00d341609e507baa8defb797e460edcc97e",
+    "relationship_evidence.tsv": "68a86392fc64007f96d2240fbed1a372be0a9681cb8c8ba485616497ada95104",
+    "roster_evidence.tsv": "19b9e34fc052102ab88a266292af16037c588e61eeec91ec03abd455f435af3e",
+    "srx_reference.tsv": "14306fc2d00bc6738c28000cbd35350a22ff4701a30cedaa1cee96686a991145",
+    "unit_reference.tsv": "b72fa0a553ce0e982cacd28a28d1478220d13337302c99020383357db4b6d965"
+  },
+  "reference_schema_version": "1.0.0-stage-b",
+  "source_denominators": {
+    "adjudication_units": 39576,
+    "current_membership_rows": 39560,
+    "declared_but_unparsed_gsm_rows": 0,
+    "distinct_ena_srr": 46486,
+    "distinct_geo_linked_srx": 37666,
+    "distinct_gsm_accessions": 39560,
+    "distinct_qualified_edges": 37666,
+    "ena_no_exact_run_rows": 395,
+    "explicit_empty_or_inconsistent_roster": 0,
+    "frozen_gse": 1000,
+    "geo_relation_observations": 37678,
+    "gse_state_non_target": 98,
+    "gse_state_target": 39,
+    "gse_state_unresolved": 863,
+    "gsm_only_memberships": 1910,
+    "gsm_state_non_target": 19961,
+    "gsm_state_target": 1698,
+    "gsm_state_unresolved": 17901,
+    "ncbi_exact_accession_absent": 3,
+    "observation_non_target": 8326,
+    "observation_target": 5345,
+    "observation_unresolved": 25905,
+    "parsed_but_undeclared_gsm_rows": 0,
+    "qualified_ena_run_edges": 46486,
+    "repeated_relation_observations": 12,
+    "srr_multiple_srx_parents": 0,
+    "srx_multiple_gsm_parents": 0,
+    "technology_non_target": 102,
+    "technology_target": 26589,
+    "technology_unresolved": 12885,
+    "transcriptome_non_target": 12038,
+    "transcriptome_target": 10973,
+    "transcriptome_unresolved": 16565,
+    "unit_state_non_target": 19961,
+    "unit_state_target": 1698,
+    "unit_state_unresolved": 17917
+  },
+  "unit_state_counts": {
+    "NON_TARGET": 19961,
+    "TARGET": 1698,
+    "UNRESOLVED": 17917
+  }
+}
