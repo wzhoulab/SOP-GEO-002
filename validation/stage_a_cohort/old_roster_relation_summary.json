@@ -1,0 +1,20 @@
+{
+  "roster_sha256": "9b180367c7ed6e4ea6eb8d6ceb87597508da8cd337251278996b4b2030c9cee8",
+  "roster_rows": 1000,
+  "retrieval_started_utc": "2026-10-09T02:41:33Z",
+  "retrieval_finished_utc": "2026-10-09T02:52:04Z",
+  "ok": 999,
+  "source_unavailable": 1,
+  "parse_error": 0,
+  "direct_relation_edge_rows": 340,
+  "attempt_log_sha256": "f2c869537e279a9a9fc00c44cf27b193bc2b9a7add1509c88e65539c61074bd7",
+  "source_manifest_sha256": "539e2d4acbdccc61ef2216ff0bf28e452c364d36728ef66a2a5f75fa6341e6f4",
+  "raw_inventory_sha256": "f2ffb0d68334665fec774bf4b6a747294db621b73e5a1bcead638502002c8ec3",
+  "raw_inventory_entries": 999,
+  "raw_bytes_total": 485515090,
+  "raw_source_directory": "/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-cohort-feasibility/stage_a_20261008/old_roster_family_sources_20261009T024127Z",
+  "source_unavailable_accessions": [
+    "GSE301966"
+  ],
+  "retrieval_scope_note": "All 1,000 historical v1.6.1 roster identities were requested in roster order. GSE301966 remains unavailable; it was retained and not dropped. Raw response bytes remain in the external source directory."
+}

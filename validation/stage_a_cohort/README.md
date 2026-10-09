@@ -11,7 +11,14 @@ This directory will contain the frozen selection method, the complete candidate 
 2. `screening_ledger.tsv.gz` for every screened accession, event order, evidence source, disposition, and exclusion/rejection reason.
 3. `candidate_cohort.tsv` for the proposed exact roster and selection position.
 4. `independent_integrity.json` and the checksum file for independently regenerated counts, identities, and family constraints.
-5. `source_inventory.tsv` for the retained pre-Stage feasibility source snapshot. Stage A raw Family SOFT response bytes and the full working inventory are retained under `/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-cohort-feasibility/stage_a_20261008/`, outside Git; its final inventory and restore instructions will be recorded here.
+5. `source_inventory.tsv` for the retained pre-Stage feasibility source snapshot.
+6. `old_roster_relation_source_manifest.tsv`, `old_roster_direct_relation_edges.tsv`, and `old_roster_relation_raw_inventory.tsv` for the old-cohort GEO family evidence. The exact old GSM membership input is `old_cohort_gsm_membership.tsv.gz`.
+
+## Source evidence location
+
+The exact old GSM membership input has SHA-256 `9e99ef75e6a481c42522f36439ce54c3516e1c93224735d939dc2524aecfcb59`. The 1,000 old-roster Family SOFT requests ran in roster order from 2026-10-09 02:41:33Z through 02:52:04Z. The contact-free manifest records 999 parsed responses, zero parse errors, and one unavailable source, GSE301966; that accepted historical identity remains in the roster and is not dropped. The 340 direct relation rows are derived only from each requested old Series `relation` field.
+
+All retrieved raw responses remain outside Git at `/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-cohort-feasibility/stage_a_20261008/old_roster_family_sources_20261009T024127Z/raw_family_soft/`. `old_roster_relation_raw_inventory.tsv` maps every response filename to its byte count and SHA-256. The external directory also contains the response-level attempt log and extraction inputs; the branch contains their contact-free manifests and the exact inventory. Candidate Family SOFT response bytes and their final inventory will be retained under the Stage A evidence root recorded above.
 
 ## Identity and acceptance
 
