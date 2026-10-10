@@ -38,6 +38,7 @@ def parse_dossier(path: Path):
             m = REL_RE.match(line)
             if m:
                 units.append((m.group(1), m.group(3)))
+                anchors.add(f"G:{m.group(1)}.rel_sra:{m.group(2)}")
                 continue
             if NOSRX_RE.match(line):
                 gsm_id = NOSRX_RE.match(line).group(1)
