@@ -181,17 +181,17 @@ def load_ena(path: Path, wanted_srx: set[str]):
     return out
 
 
-def write_dossier(gse, rec, members, rels, facts, status, ena, cohort_row, out_path: Path, generated: str):
+def write_dossier(gse, rec, members, rels, facts, status, ena, cohort_row, out_path: Path, generated: str, snapshot: str = "STAGE_B_CURRENT"):
     lines = []
     add = lines.append
     gsha = rec["sha"]
     add(f"DOSSIER {gse}")
-    add(f"snapshot: STAGE_B_CURRENT")
+    add(f"snapshot: {snapshot}")
     add(f"geo_source_path: {rec['source_path']}")
     add(f"geo_source_sha256: {gsha}")
     add(f"geo_retrieved_utc: {rec['retrieved']}")
     if cohort_row:
-        add(f"stage_a_stratum: {cohort_row['stratum']}  selection_position: {cohort_row['selection_position']}  selection_event_order: {cohort_row['selection_event_order']}")
+        add(f"stage_a_stratum: {cohort_row.get('stratum','')}  selection_position: {cohort_row.get('selection_position','')}  selection_event_order: {cohort_row.get('selection_event_order','')}")
     n_gsm = len(members)
     srx_set = set()
     for (g, gsm), lst in rels.items():
@@ -282,6 +282,13 @@ def main():
     ap.add_argument("--reference-official", default="/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-reference/official")
     ap.add_argument("--stage-b-wt", default="/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-stage-b-wt")
     ap.add_argument("--cohort", default="/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-v1.6.1/validation/stage_a_cohort/candidate_cohort.tsv")
+    ap.add_argument("--geo-fields", default=None, help="override geo_fields.jsonl.gz path")
+    ap.add_argument("--membership", default=None, help="override gsm_membership_observations.tsv path")
+    ap.add_argument("--relations", default=None, help="override qualified_srx_relations.tsv path")
+    ap.add_argument("--status", default=None, help="override sra_accession_status.tsv path (optional)")
+    ap.add_argument("--sra-facts", default=None, help="override experiment_facts.tsv path")
+    ap.add_argument("--ena", default=None, help="override ena_run_metadata.tsv path")
+    ap.add_argument("--cohort-stratum-column", default="stratum", help="column name carrying the stratum in --cohort")
     ap.add_argument("--snapshot", default="STAGE_B_CURRENT")
     ap.add_argument("--out", default=None, help="output dir; default <workroot>/dossiers/original")
     ap.add_argument("--gse", default=None, help="comma-separated subset")
@@ -296,12 +303,13 @@ def main():
     out_root.mkdir(parents=True, exist_ok=True)
 
     geo_snapshot_dir = ref / "20261009T135259Z"
-    geo_fields = geo_snapshot_dir / "geo_parsed" / "geo_fields.jsonl.gz"
-    membership = geo_snapshot_dir / "geo_parsed" / "gsm_membership_observations.tsv"
-    relations = sbwt / "validation/stage_b_reference/owner_return_01/full_cohort/qualified_srx_relations.tsv"
-    status_tsv = sbwt / "validation/stage_b_reference/owner_return_01/full_cohort/sra_accession_status.tsv"
-    sra_facts = ref / "20261010T024431Z/sra_experiment_xml/full_cohort/experiment_facts.tsv"
-    ena_tsv = ref / "20261009T141000Z/archive_metadata_reconciled/ena_run_metadata.tsv"
+    geo_fields = Path(args.geo_fields) if args.geo_fields else geo_snapshot_dir / "geo_parsed" / "geo_fields.jsonl.gz"
+    membership = Path(args.membership) if args.membership else geo_snapshot_dir / "geo_parsed" / "gsm_membership_observations.tsv"
+    relations = Path(args.relations) if args.relations else sbwt / "validation/stage_b_reference/owner_return_01/full_cohort/qualified_srx_relations.tsv"
+    status_tsv = Path(args.status) if args.status else sbwt / "validation/stage_b_reference/owner_return_01/full_cohort/sra_accession_status.tsv"
+    sra_facts = Path(args.sra_facts) if args.sra_facts else ref / "20261010T024431Z/sra_experiment_xml/full_cohort/experiment_facts.tsv"
+    ena_tsv = Path(args.ena) if args.ena else ref / "20261009T141000Z/archive_metadata_reconciled/ena_run_metadata.tsv"
+    status_optional = args.status is not None
 
     wanted = None
     if args.gse:
@@ -340,7 +348,7 @@ def main():
 
     print(f"[4/6] sra facts ({len(wanted_srx)} srx)...", flush=True)
     facts = load_sra_facts(sra_facts, wanted_srx)
-    status = load_sra_status(status_tsv, wanted_srx)
+    status = load_sra_status(status_tsv, wanted_srx) if status_tsv.exists() else {}
 
     print("[5/6] ena...", flush=True)
     ena = load_ena(ena_tsv, wanted_srx)
@@ -357,7 +365,7 @@ def main():
         if rec is None:
             print(f"  SKIP {gse}: no geo fields", flush=True)
             continue
-        body = write_dossier(gse, rec, members[gse], rels, facts, status, ena, cohort.get(gse), out_path, generated)
+        body = write_dossier(gse, rec, members[gse], rels, facts, status, ena, cohort.get(gse), out_path, generated, args.snapshot)
         h = hashlib.sha256(body.encode()).hexdigest()
         n_units = sum(len(rels.get((gse, gsm), [])) or 1 for gsm, *_ in members[gse])
         total_units += n_units
