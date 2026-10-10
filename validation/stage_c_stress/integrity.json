@@ -1,0 +1,35 @@
+{
+  "accepted_stage30_commit": "0a3a544e5e6ade05c7abd333b4bbbb6466f3f8b9",
+  "cohort_path": "validation/stage30_ai_reference/cohort/new_cohort.tsv",
+  "cohort_rows": 1000,
+  "cohort_sha256": "8b7b61d0ca1976e8a8f5bb7763cb5838dedd62bda5ffecfd82cf53dedb6fee4b",
+  "cohort_strata": {
+    "A": 500,
+    "B": 500
+  },
+  "created_utc": "2026-10-10T15:01:37Z",
+  "formal_archive_sha256": "68973d30b491d869484ba02ad326344544e8377936bc0f2675e102439893a677",
+  "formal_release_identity": "3d461d976ca42bc3c28bc7ff70b7dc8a75b2a45b3129adaf56ea4ace8c2e4a8c",
+  "formal_tag": "v1.6.1",
+  "formal_tag_commit": "5034c368bb4957985bf5916e94ad0b3eadc75c7b",
+  "formal_version": "1.6.1",
+  "gse_reference_path": "validation/stage30_ai_reference/reference/gse_reference.tsv",
+  "gse_reference_sha256": "c11d06264d416d596df0e1e81b44873c82d48788c2f2ee04e39ce5fb3b6978d1",
+  "host": {
+    "Rscript": "Rscript (R) version 4.3.1 (2023-06-16)",
+    "java": "",
+    "nextflow": "N E X T F L O W",
+    "platform": "L",
+    "python": "Python 3.13.5",
+    "uname": "Linux 6.18.40.1-microsoft-standard-WSL2 x86_64",
+    "wget": "GNU Wget 1.25.0 built on linux-gnu."
+  },
+  "raw_root": "/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-stage-c-stress/raw",
+  "read_file_transfers_authorized": 0,
+  "roster_rows": 1000,
+  "roster_sha256": "73878a95a707dbf95d08285bebf8ba2ae399343fd4940a6bfcc1ee701874adba",
+  "stage": "SOP-GEO-002 v1.6.2 Stage C installed v1.6.1 target-positive 1,000-GSE zero-reads stress test",
+  "stage_contract": "https://github.com/wzhoulab/SOP-GEO-002/issues/31",
+  "units_cohort_path": "validation/stage30_ai_reference/reference/units_cohort.tsv.gz",
+  "units_cohort_sha256": "a6d6a4d79eb1ffcadbfe152a2200ec236f9923eefe2509135e11048da5102667"
+}
