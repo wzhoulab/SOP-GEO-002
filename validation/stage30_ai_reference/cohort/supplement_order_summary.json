@@ -1,0 +1,26 @@
+{
+  "generated_utc": "2026-10-10T06:04:27Z",
+  "inputs": {
+    "candidate_frames.tsv.gz": "7475fd8c2b91895a1cd2f9de4917b985e3ceab8538cbd7d316d3b9d7197ae60c",
+    "screening_decisions.tsv": "faba4ee1c2a6b02d5c221004d8819c2dabe09f80350ce72252004306799d7e87",
+    "candidate_cohort.tsv": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+    "candidate_pair_conflicts.tsv": "8b4f5d76906632358d740e4e276cf949d56fe8f19d7add04fb451df52c3bc84f",
+    "candidate_old_gsm_overlap_edges.tsv": "688171510704abbb7ec069fe5d1a94d7206b39a0c0510109149aa9ed7797d807",
+    "candidate_old_family_relation_edges.tsv": "f0f3fcc0bef8bf7dd92deb9da6a4d8ff701cbbd68c1808bb01f5617d7ada04cf"
+  },
+  "counts": {
+    "A_pool_total_ordered": 158203,
+    "B_pool_total_ordered": 31725,
+    "A_exclusions": 501,
+    "B_exclusions": 509,
+    "A1_backlog": 1125,
+    "A2_unscreened": 157078,
+    "B1_backlog": 288,
+    "B2_unscreened": 31437
+  },
+  "outputs_sha256": {
+    "supplement_order_A.tsv": "6cb4fd4c7fad7cebf45369f49f92ac0db548ea200a3e6d186c4ff7bbf7ce9c0f",
+    "supplement_order_B.tsv": "0aab399b0c96488a239aa0122a3c0228512e0a50bbbb310a48c54ab385420fe6",
+    "supplement_exclusions.tsv": "a62dddf5e41626dc6609cdfb660c3df4af84ce8da0947194a1b500648bc8f5f7"
+  }
+}
