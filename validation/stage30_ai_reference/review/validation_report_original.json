@@ -5,9 +5,9 @@
   "expected_gse": 1000,
   "expected_units": 39588,
   "state_counts": {
-    "UNRESOLVED": 580,
-    "NON_TARGET": 20569,
-    "TARGET": 18427
+    "NON_TARGET": 20566,
+    "TARGET": 18430,
+    "UNRESOLVED": 580
   },
   "issues": {},
   "outputs": {

@@ -1,0 +1,9 @@
+{
+  "correction_id": "stage30-audit-correction-01",
+  "scope": "GSE240863 GSM7710931/GSM7710933/GSM7710935",
+  "reason": "Independent audit and raw-dossier re-read: m6A RIP-input controls carry no antibody and the m6-RIP branch protocol is SMARTer Stranded Total RNA-Seq Kit v2 (ordinary total-RNA library).",
+  "files": [
+    "$WSL/review/batches/orig_b047.units.tsv",
+    "$WSL/review/batches/orig_b047.gse.tsv"
+  ]
+}

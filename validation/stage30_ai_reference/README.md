@@ -16,7 +16,7 @@ Branch: `work/v1.6.2-ai-reference-cohort-stage-b`, based exactly on the accepted
 - **Sources**: current GEO Family SOFT (original cohort: 2026-10-09 13:52–14:00 UTC snapshot; supplements: the retained 2026-10-09 02:52–02:53 UTC candidate sources), exact-qualified SRA experiment XML, ENA read_run metadata. Raw bytes and hashes retained under the stable WSL root `/home/yangeforever/sop-work/SOP-GEO-002/`.
 - **Calibration**: predeclared 10-GSE pilot (1,271 units; 43/43 unit agreement with the orchestrator's independent manual read) plus amendment 01 (custom/unpublished construction statements stay UNRESOLVED; enum-vs-statement conflicts recorded, ordinary chemistry statements may carry the RNA call).
 - **Review**: 55 deterministic batches for the original 1,000; supplement batches in precommitted pool order. Every batch passed automated schema/coverage/anchor/projection validation (final original aggregation: 0 issues; supplements: 0 issues).
-- **Normalization**: 2,637 evidence citations were translated from dossier-file line numbers to canonical anchor line numbers (report recorded); zero citations remained unresolvable.
+- **Normalization**: 2,639 evidence citations were translated from dossier-file line numbers to canonical anchor line numbers (report recorded); zero citations remained unresolvable.
 
 ## 3. Headline results
 
@@ -41,7 +41,7 @@ Removed: **84** studies → separate diagnostic pool with full member evidence (
 
 - `cohort/new_cohort.tsv`: 1,000 unique GSE, **A 500 = 451 retained + 49 supplements**, **B 500 = 465 retained + 35 supplements**, stable positions, lineage and source hashes per row. SHA-256 `aee6ba6380372e8ccf6245868f0f9c68ffded229794e80f1888b0acc81fb3f1b` (independently rebuilt from frozen inputs — byte-identical).
 - `reference/gse_reference.tsv`: all 1,000 GSE level TARGET by construction; B stratum mixed-branch state: 448 CONFIRMED, 52 UNCONFIRMED (originals retained under their original B selection label; not swapped across strata).
-- `reference/units_cohort.tsv.gz`: 38,520 cohort review units — 19,941 TARGET / 18,372 NON_TARGET / 207 UNRESOLVED sibling units. Sibling uncertainty is retained and separately counted; it never contributes a positive.
+- `reference/units_cohort.tsv.gz`: 38,520 cohort review units — 19,944 TARGET / 18,369 NON_TARGET / 207 UNRESOLVED sibling units. Sibling uncertainty is retained and separately counted; it never contributes a positive.
 - `cohort/replacement_ledger.tsv`: each of the 84 removed originals mapped to its admitted replacement in stratum order. `cohort/diagnostic_pool.tsv`: the 84 removed originals with states and member counts. `reference/units_diagnostic_pool.tsv.gz`: their 3,391 units.
 
 ## 4. Identity and integrity
@@ -49,7 +49,7 @@ Removed: **84** studies → separate diagnostic pool with full member evidence (
 - `reference/manifest.sha256` / `manifest.sha256.json`: hashes of the cohort, reference tables, supplementary ledgers, frozen protocol and order files.
 - Deterministic rebuild: `scripts/build_new_cohort.py` reproduced `new_cohort.tsv` byte-identically from the frozen decisions, orders and indexes.
 - Automated validation: `scripts/aggregate_reviews.py` (schema, full unit coverage, anchor resolvability, axis/state algebra, GSE projection) — 0 issues across the original 1,000 and the supplements.
-- Independent audit (separate reviewer instances, blind to the earlier decisions): stratified random sample + targeted samples (B mixed-branch claims, conflict-bearing rationales, not-public-source and custom-method cases, diagnostic NON_TARGET/UNRESOLVED, rejected supplements); results and any resolved disagreements are recorded with this package.
+- **Independent audit** (separate reviewer instances, blind to the earlier decisions; 53 GSE = 16 stratified random + 25 targeted + 12 boundary-targeted): GSE projections agreed **53/53**, unit states agreed **1,857/1,863 (99.68%)**. One material correction applied (GSE240863, 3 m6A RIP-input units → TARGET after raw-source review); six stricter readings (GSE166972 inputs) resolved in favour of the member-level evidence; remaining axis-only differences (single-cell RNA-axis convention, arrays) have no unit-state impact. Full record: `review/audit_report.md`, `review/audit_comparison.json`, `review/audit_correction_01.json`.
 
 ## 5. Selection bias and limits (read before using)
 
