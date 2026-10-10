@@ -1,0 +1,16 @@
+{
+  "accession_status_sha256": "544f0c0a31195cbf6acdbb202b7a05ae1ff4c93595838b2fa5cc0d7e8046ef3f",
+  "experiment_facts_sha256": "1e5eed775c1bf2be82625977a87c2af7331d7390651933a4820d1763834a5c94",
+  "relation_observation_count": 5627,
+  "relations_sha256": "fe53b90366d5372e9b76b898e3d2db84ab94fd27e4b8541a3ea9efdea2061431",
+  "request_journal_sha256": "d74ed84f72479aa58300b2ded8d0c7085b167c4a5f5ca4549596fb648df50bdc",
+  "status_counts": {
+    "ESearch:EXACT_ACCESSION_ABSENT": 3,
+    "ESearch:EXACT_ACCESSION_PRESENT": 322,
+    "ESearch:NOT_QUERIED": 5302,
+    "EXACT_ACCESSION_NOT_FOUND": 3,
+    "EXACT_EXPERIMENT_NOT_PUBLIC": 322,
+    "EXACT_EXPERIMENT_XML_PRESENT": 5302
+  },
+  "unique_srx_count": 5627
+}
