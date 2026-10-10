@@ -1,0 +1,29 @@
+{
+  "reviewed_gse": 791,
+  "expected_gse": 1000,
+  "gse_states": {
+    "A_NON_TARGET": 30,
+    "A_TARGET": 451,
+    "A_UNRESOLVED": 19,
+    "B_NON_TARGET": 8,
+    "B_TARGET": 273,
+    "B_UNRESOLVED": 10
+  },
+  "unit_states": {
+    "NON_TARGET": 12845,
+    "TARGET": 14738,
+    "UNRESOLVED": 428
+  },
+  "axis_unresolved_units": {
+    "axis_rna": 421,
+    "axis_bulk": 37,
+    "axis_tech": 24
+  },
+  "axis_nontarget_units": {
+    "axis_bulk": 3719,
+    "axis_rna": 10128,
+    "axis_tech": 959
+  },
+  "not_public_source_units": 0,
+  "gsm_only_units": 1749
+}

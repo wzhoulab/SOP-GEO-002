@@ -1,13 +1,13 @@
 {
-  "decision_files": 28,
-  "gse_reviewed": 647,
-  "units_decided": 20572,
+  "decision_files": 39,
+  "gse_reviewed": 791,
+  "units_decided": 28011,
   "expected_gse": 1000,
   "expected_units": 39588,
   "state_counts": {
-    "TARGET": 11315,
-    "UNRESOLVED": 342,
-    "NON_TARGET": 8915
+    "UNRESOLVED": 428,
+    "NON_TARGET": 12845,
+    "TARGET": 14738
   },
   "issues": {},
   "outputs": {
