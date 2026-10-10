@@ -105,10 +105,10 @@ def main() -> None:
             "gsm_accession_count": len({r["gsm_accession"] for r in edge_rows}),
             "experiment_xml_state": xml_state,
             "exact_esearch_state": esearch_state,
-            "exact_experiment_response_sha256": (exact_xml_evidence or {}).get("response_sha256", ""),
-            "exact_experiment_response_path": (exact_xml_evidence or {}).get("response_path", ""),
-            "exact_esearch_response_sha256": (esearch_evidence or {}).get("response_sha256", ""),
-            "exact_esearch_response_path": (esearch_evidence or {}).get("response_path", ""),
+            "exact_experiment_response_sha256": (exact_xml_evidence or {}).get("response_sha256", "NO_RESPONSE_CAPTURED"),
+            "exact_experiment_response_path": (exact_xml_evidence or {}).get("response_path", "NO_RESPONSE_FILE"),
+            "exact_esearch_response_sha256": (esearch_evidence or {}).get("response_sha256", "NO_RESPONSE_CAPTURED"),
+            "exact_esearch_response_path": (esearch_evidence or {}).get("response_path", "NO_RESPONSE_FILE"),
         })
         counts[xml_state] += 1
         counts[f"ESearch:{esearch_state}"] += 1

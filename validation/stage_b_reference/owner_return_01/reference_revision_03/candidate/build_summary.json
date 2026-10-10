@@ -1,0 +1,121 @@
+{
+  "adjudication_unit_count": 39576,
+  "axis_state_counts": {
+    "observation": {
+      "NON_TARGET": 7379,
+      "TARGET": 16741,
+      "UNRESOLVED": 15456
+    },
+    "technology": {
+      "NON_TARGET": 102,
+      "TARGET": 38061,
+      "UNRESOLVED": 1413
+    },
+    "transcriptome": {
+      "NON_TARGET": 11484,
+      "TARGET": 13550,
+      "UNRESOLVED": 14542
+    }
+  },
+  "frozen_population_gse": 1000,
+  "gse_state_counts": {
+    "NON_TARGET": 24,
+    "TARGET": 313,
+    "UNRESOLVED": 663
+  },
+  "gsm_state_counts": {
+    "NON_TARGET": 18611,
+    "TARGET": 7009,
+    "UNRESOLVED": 13940
+  },
+  "input_identities": {
+    "archive_reconciliation_summary_sha256": "5411de40149f423bd93ba7969f98fcd5a245d85808c33a667e6dac181cd777f5",
+    "archive_request_journal_sha256": "938edabfd99ae28aa052e07e67518f3abba2566304c562dcb6878521d643f482",
+    "archive_request_manifest_sha256": "1319d6f11a5bac85e404f967fd66610d4cd51dea78ee352288a034a10e66955a",
+    "archive_source_observations_sha256": "6f732dde6091e4cff7bbbd18c92e0c84aad4afce45394fb25b17a8e0754df2a7",
+    "cohort_sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+    "common_series_scope_sha256": "029a06e8a2ef0fee0513e90613c5cce427df990e9e9d9b19e4246e94f5fbb2ef",
+    "current_geo_capture_summary_sha256": "3c7723137c1674c24e37d5ef1a738daf0404200c9f6374aa699cb0689a1e1fce",
+    "current_geo_request_journal_sha256": "87849ad0f0095347e9103e4c864bf867eb0cc3ae0bb5757dbb20688bf6debc3a",
+    "current_geo_source_manifest_sha256": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+    "ena_run_metadata_sha256": "fd061b94d19b4a667d46fb8655358150b6d604b3b6c45c16f866654d0443f558",
+    "external_source_roots": {
+      "archive_metadata": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T141000Z/archive_metadata",
+      "current_geo": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T135259Z/geo_family_soft",
+      "sra_experiment_xml": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261010T024431Z/sra_experiment_xml/full_cohort"
+    },
+    "geo_fields_sha256": "c3a02ce5cc42a0fcb6d12c621ac8cfc868985e417e998fe7fff25649cbf24d80",
+    "geo_membership_sha256": "16b7a43900e532b3590e664d0d1072b6924089d10c8bffe75d583bdd619f4248",
+    "geo_reconciliation_sha256": "ce2e0b02c2dbfdd08ee155a76586a0e7a9d45685b87381fcd481f1089ead3b5d",
+    "geo_relations_sha256": "a6382ceb70d475ce46ec6ad9bdfd15c792370a21dc7ccbd3ec0846f02743c170",
+    "scientific_contract_sha256": "49d58573d97ecc4455197e6bd604778a136ad43fcdb8e87dd309c836d9d76677",
+    "sra_experiment_capture_summary_sha256": "4e539194da08883ad374ad83a3d43e540dcfbbdd13c8f68c381adfaf22cba013",
+    "sra_experiment_facts_sha256": "6b409d8e10cfe6bba6dc0f0c7f375f6aa700a20df7c85c94effaa38173bc7a5a",
+    "sra_experiment_request_journal_sha256": "99385a765ad4557231aad5238ec2e2fccdb1df121249363a0dd4930cb1b07939",
+    "sra_experiment_status_sha256": "d32bfc0bcb74b6846b2fdf47b45777e8a305c63df9a39726bec20e670c39aeb4",
+    "stage_a_selected_source_manifest_sha256": "f929ab8398b16f9564ff8aa2be4ecc3f12620b37e28c66ffcbb508ebda75c5d6"
+  },
+  "output_sha256": {
+    "archive_source_evidence.tsv": "6f732dde6091e4cff7bbbd18c92e0c84aad4afce45394fb25b17a8e0754df2a7",
+    "common_series_scope.tsv": "029a06e8a2ef0fee0513e90613c5cce427df990e9e9d9b19e4246e94f5fbb2ef",
+    "current_geo_source_manifest.tsv": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+    "denominator_report.tsv": "6361d4eb315db17ad0716adf0a2fad5a2191d208447ceef1d2890c24e298369b",
+    "evidence_clauses.tsv": "885db9457bebb655d002e46d39c0f89f494ac36bf301a97177d40aa72a6c8dc0",
+    "gse_reference.tsv": "83088102351db9c7f6cdd8881a08aaf573a3dd85d837445db96301a7c2f0f709",
+    "gsm_reference.tsv": "8c4d73b723e4849e2964a062bbf71aece3132d39ecb8f165fe43a7383da6208c",
+    "relationship_evidence.tsv": "68a86392fc64007f96d2240fbed1a372be0a9681cb8c8ba485616497ada95104",
+    "roster_evidence.tsv": "19b9e34fc052102ab88a266292af16037c588e61eeec91ec03abd455f435af3e",
+    "sra_experiment_facts.tsv": "dae544a945c632c08ff142c248f3194c27d184c0f47602fb992cb94652ca4d18",
+    "sra_experiment_source_evidence.tsv": "f31fa6abf9ff5eec7e38847c93b8e3911a7c5aa152179cf9ab82209536ee0592",
+    "srx_reference.tsv": "e5b25715ec1d9fae0cfeb4cc4fffe66023bd9171ea52e8b603521a7590391522",
+    "unit_reference.tsv": "ac4ba3e2e38006f88ca0e9f906b3cb859041b1332eb532953ff19c42b2e4fcb7"
+  },
+  "reference_schema_version": "1.0.0-stage-b",
+  "source_denominators": {
+    "adjudication_units": 39576,
+    "current_membership_rows": 39560,
+    "declared_but_unparsed_gsm_rows": 0,
+    "distinct_ena_srr": 46486,
+    "distinct_geo_linked_srx": 37666,
+    "distinct_gsm_accessions": 39560,
+    "distinct_qualified_edges": 37666,
+    "ena_no_exact_run_rows": 395,
+    "explicit_empty_or_inconsistent_roster": 0,
+    "frozen_gse": 1000,
+    "geo_relation_observations": 37678,
+    "gse_state_non_target": 24,
+    "gse_state_target": 313,
+    "gse_state_unresolved": 663,
+    "gsm_only_memberships": 1910,
+    "gsm_state_non_target": 18611,
+    "gsm_state_target": 7009,
+    "gsm_state_unresolved": 13940,
+    "ncbi_exact_accession_absent": 3,
+    "observation_non_target": 7379,
+    "observation_target": 16741,
+    "observation_unresolved": 15456,
+    "parsed_but_undeclared_gsm_rows": 0,
+    "qualified_ena_run_edges": 46486,
+    "repeated_relation_observations": 12,
+    "sra_exact_accession_not_found": 3,
+    "sra_exact_experiment_not_public": 359,
+    "sra_exact_experiment_query_unresolved": 0,
+    "sra_exact_experiment_xml_present": 37304,
+    "srr_multiple_srx_parents": 0,
+    "srx_multiple_gsm_parents": 0,
+    "technology_non_target": 102,
+    "technology_target": 38061,
+    "technology_unresolved": 1413,
+    "transcriptome_non_target": 11484,
+    "transcriptome_target": 13550,
+    "transcriptome_unresolved": 14542,
+    "unit_state_non_target": 18611,
+    "unit_state_target": 7009,
+    "unit_state_unresolved": 13956
+  },
+  "unit_state_counts": {
+    "NON_TARGET": 18611,
+    "TARGET": 7009,
+    "UNRESOLVED": 13956
+  }
+}

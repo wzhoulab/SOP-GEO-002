@@ -1,0 +1,51 @@
+{
+  "all_unit_and_projection_identities_preserved": true,
+  "changed_unit_count": 21829,
+  "cohort_sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+  "gse_projection_changed_rows": 380,
+  "gsm_projection_changed_rows": 7661,
+  "prior_and_revised_gse_count": 1000,
+  "prior_and_revised_unit_count": 39576,
+  "prior_gse_states": {
+    "NON_TARGET": 98,
+    "TARGET": 39,
+    "UNRESOLVED": 863
+  },
+  "prior_reference_manifest_sha256": "82d06410f5cb46a9132600962d22a6d0d3abb53a024196767e554126d8b17158",
+  "revised_gse_states": {
+    "NON_TARGET": 24,
+    "TARGET": 313,
+    "UNRESOLVED": 663
+  },
+  "revised_gse_states_by_selection": {
+    "A": {
+      "NON_TARGET": 10,
+      "TARGET": 141,
+      "UNRESOLVED": 349
+    },
+    "B": {
+      "NON_TARGET": 14,
+      "TARGET": 172,
+      "UNRESOLVED": 314
+    }
+  },
+  "revised_reference_manifest_sha256": "3f8fb0da42d354fd59fb77517ddfffcbd30200c641f84a051e77abc24aa4c1e0",
+  "revised_sra_source_states": {
+    "EXACT_ACCESSION_NOT_FOUND": 3,
+    "EXACT_EXPERIMENT_NOT_PUBLIC": 359,
+    "EXACT_EXPERIMENT_XML_PRESENT": 37304
+  },
+  "unit_axis_changes": {
+    "observation:NON_TARGET->TARGET": 196,
+    "observation:NON_TARGET->UNRESOLVED": 767,
+    "observation:TARGET->UNRESOLVED": 173,
+    "observation:UNRESOLVED->NON_TARGET": 16,
+    "observation:UNRESOLVED->TARGET": 11373,
+    "technology:UNRESOLVED->TARGET": 11472,
+    "transcriptome:NON_TARGET->TARGET": 249,
+    "transcriptome:NON_TARGET->UNRESOLVED": 1086,
+    "transcriptome:UNRESOLVED->NON_TARGET": 781,
+    "transcriptome:UNRESOLVED->TARGET": 2328
+  },
+  "unit_or_axis_change_rows": 36102
+}

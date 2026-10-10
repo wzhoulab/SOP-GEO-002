@@ -1,0 +1,250 @@
+{
+  "archive_metadata": {
+    "capture_id": "20261009T141000Z",
+    "ena_srx_srr_sha256": "fd061b94d19b4a667d46fb8655358150b6d604b3b6c45c16f866654d0443f558",
+    "ncbi_observation_sha256": "6f732dde6091e4cff7bbbd18c92e0c84aad4afce45394fb25b17a8e0754df2a7",
+    "reconciled_root": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T141000Z/archive_metadata_reconciled",
+    "reconciliation_summary_sha256": "5411de40149f423bd93ba7969f98fcd5a245d85808c33a667e6dac181cd777f5",
+    "request_journal_sha256": "938edabfd99ae28aa052e07e67518f3abba2566304c562dcb6878521d643f482",
+    "request_manifest_sha256": "1319d6f11a5bac85e404f967fd66610d4cd51dea78ee352288a034a10e66955a",
+    "source_root": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T141000Z/archive_metadata"
+  },
+  "cohort": {
+    "accepted_stage_a_commit": "c378bde599c0ecdd441f83ff8aa2c6c38b62bbe0",
+    "gse_count": 1000,
+    "path": "validation/stage_a_cohort/candidate_cohort.tsv",
+    "selection_counts": {
+      "A": 500,
+      "B": 500
+    },
+    "sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+    "stage_a_method_sha256": "755565ba07b610417027717e064f1016ea520daaa12e95744260b9bba7b00d8f"
+  },
+  "current_geo": {
+    "capture_id": "20261009T135259Z",
+    "capture_summary_sha256": "3c7723137c1674c24e37d5ef1a738daf0404200c9f6374aa699cb0689a1e1fce",
+    "parsed_root": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T135259Z/geo_parsed",
+    "request_journal_sha256": "87849ad0f0095347e9103e4c864bf867eb0cc3ae0bb5757dbb20688bf6debc3a",
+    "source_manifest_sha256": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+    "source_root": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T135259Z/geo_family_soft",
+    "successful_gse": 1000
+  },
+  "issue": {
+    "acceptance_gate": "1000/1000 original frozen GSEs must have definitive TARGET or NON_TARGET; zero GSE-level UNRESOLVED",
+    "stage": "v1.6.2 Stage B",
+    "url": "https://github.com/wzhoulab/SOP-GEO-002/issues/29"
+  },
+  "method_and_implementation_sha256": {
+    "tests/test_stage_b_reference_science_rules.py": "e99f40d3669dd9351b5711de1215e12b21bdac816135e9a2d227d298767fef7d",
+    "validation/stage_b_reference/adjudication_rubric.md": "643aa5f2352ea4880775fadd14d90891f779d55155e7c124d6e9d98883d41f84",
+    "validation/stage_b_reference/audit_sampling_encoding.md": "cb1a04810f6e901c720e545d9b95b5f9b97e176b257af7095f52476e005450e7",
+    "validation/stage_b_reference/build_reference.py": "d476d72093f18b8dac50b2e8d7132e655553408b283e8c819c3f8fab60d7e526",
+    "validation/stage_b_reference/check_source_inventory.py": "c8670d91147bf052b44ac3c1eb958190c026c7f4753107a85f0c55cd24816474",
+    "validation/stage_b_reference/method_amendment_01.md": "b9448b16a93bfbd8bd62e1eb481b072223ab76fc63f1d6696ee0e7516e438016",
+    "validation/stage_b_reference/method_freeze.md": "fa95bc6f726e3a3b989161766ca54587fbf4197c5986a7bbe374fe7628ab6738",
+    "validation/stage_b_reference/owner_return_01/compare_reference_revisions.py": "f4f706de1033864541aacb9b4683e780516202a0d03d932a4c23a0e028fe85b1",
+    "validation/stage_b_reference/owner_return_01/diagnostic_method_freeze.md": "c3bd23b107b3ab408832b2a63d9dd050d8936c0d2cf2d59c021f275d203e831a",
+    "validation/stage_b_reference/owner_return_01/fetch_sra_experiment_xml.py": "7b49ea84dfe51e1367354297610e5545351fefb4511efe059125caafa3cbb163",
+    "validation/stage_b_reference/owner_return_01/method_amendment_02_sra_experiment_xml.md": "664a94b1eae47c53013269ab2d51bb020d7473435a7927107b9c2766505b8ace",
+    "validation/stage_b_reference/owner_return_01/method_amendment_03_cue_and_branch_scope.md": "99916329e8152677743ab03226ad4c4e4985792effb9a9cfbd180cbac40b4b03",
+    "validation/stage_b_reference/owner_return_01/method_amendment_04_common_series_scope.md": "d0f3572294f59dc590b4f8a78543c64051793057265c5bd6cbefaffce697a964",
+    "validation/stage_b_reference/owner_return_01/method_amendment_05_exact_model_context.md": "24016a9c977707f5f4ae065867c6a9c2e13bc574ec46599822f29f15f6e9e97f",
+    "validation/stage_b_reference/owner_return_01/method_amendment_06_explicit_bulk_organ_phrase.md": "968df323c7acf1af9ab601d6c53f6c8331fbfdc91a42936ba9491b76b51a1035",
+    "validation/stage_b_reference/owner_return_01/prepare_full_cohort_srx_relations.py": "69bac6902fa8d3ea9fa9c5f05127a5b30c2626bd319deeb41bb28e197040fa02",
+    "validation/stage_b_reference/owner_return_01/rebuild_sra_experiment_facts.py": "958aff0c1f6bc238e74dedcd3b66335426955935200f4aa872c5e06c47385fa9",
+    "validation/stage_b_reference/owner_return_01/reference_revision_03/summarize_unresolved_gaps.py": "abfcb283e4eab38c9cfaa22cced61aeb2f2eb134518cb0f0a1f0d93fd5abda38",
+    "validation/stage_b_reference/owner_return_01/scan_series_candidates.py": "e6bdb8907329bb1dce6a07e823aa0f8b3480de1ea5a2a40c3ae4845fb9bbffe1",
+    "validation/stage_b_reference/owner_return_01/summarize_sra_experiment_xml.py": "e690ee97f253c84385bb1f131141eefec7bf2c6e2341fe32bdeae605e2d35a6d",
+    "validation/stage_b_reference/package_reference.py": "f5e03718a74fdf9d94c603cad950e995766a6f3b1f56aed72b585c868effe113",
+    "validation/stage_b_reference/verify_reference.py": "511587b86cc9c6bd8f1dd96aaa0fafb410fbc139050206a5bfcfb34a7b9a8ffc"
+  },
+  "official_source_inventory": {
+    "bytes": 3306983068,
+    "files": 6592,
+    "inventory_command": "python3 validation/stage_b_reference/check_source_inventory.py --root ~/sop-work/SOP-GEO-002/v1.6.2-reference/official --inventory validation/stage_b_reference/owner_return_01/reference_revision_03/support/source_inventory.tsv --verify",
+    "path_in_candidate": "source_inventory.tsv",
+    "path_in_workspace": "validation/stage_b_reference/owner_return_01/reference_revision_03/support/source_inventory.tsv",
+    "scope": "official metadata captures and journals; no FASTQ, reads, or sequence content",
+    "sha256": "a2cbe73274539f6cb78a255cdf482ca0bc2ab886729ab07c505907db2767de08",
+    "stable_external_root": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official",
+    "verification": "PASS; byte-for-byte inventory verification against stable external source root"
+  },
+  "reference_build": {
+    "build_summary_sha256": "43e0c1799d8a872dd0927316d0dd5a6c0df5a8c4397149692444a239e5d3f23e",
+    "builder_sha256": "d476d72093f18b8dac50b2e8d7132e655553408b283e8c819c3f8fab60d7e526",
+    "denominators": {
+      "adjudication_units": 39576,
+      "current_membership_rows": 39560,
+      "declared_but_unparsed_gsm_rows": 0,
+      "distinct_ena_srr": 46486,
+      "distinct_geo_linked_srx": 37666,
+      "distinct_gsm_accessions": 39560,
+      "distinct_qualified_edges": 37666,
+      "ena_no_exact_run_rows": 395,
+      "explicit_empty_or_inconsistent_roster": 0,
+      "frozen_gse": 1000,
+      "geo_relation_observations": 37678,
+      "gse_state_non_target": 24,
+      "gse_state_target": 313,
+      "gse_state_unresolved": 663,
+      "gsm_only_memberships": 1910,
+      "gsm_state_non_target": 18611,
+      "gsm_state_target": 7009,
+      "gsm_state_unresolved": 13940,
+      "ncbi_exact_accession_absent": 3,
+      "observation_non_target": 7379,
+      "observation_target": 16741,
+      "observation_unresolved": 15456,
+      "parsed_but_undeclared_gsm_rows": 0,
+      "qualified_ena_run_edges": 46486,
+      "repeated_relation_observations": 12,
+      "sra_exact_accession_not_found": 3,
+      "sra_exact_experiment_not_public": 359,
+      "sra_exact_experiment_query_unresolved": 0,
+      "sra_exact_experiment_xml_present": 37304,
+      "srr_multiple_srx_parents": 0,
+      "srx_multiple_gsm_parents": 0,
+      "technology_non_target": 102,
+      "technology_target": 38061,
+      "technology_unresolved": 1413,
+      "transcriptome_non_target": 11484,
+      "transcriptome_target": 13550,
+      "transcriptome_unresolved": 14542,
+      "unit_state_non_target": 18611,
+      "unit_state_target": 7009,
+      "unit_state_unresolved": 13956
+    },
+    "input_identities": {
+      "archive_reconciliation_summary_sha256": "5411de40149f423bd93ba7969f98fcd5a245d85808c33a667e6dac181cd777f5",
+      "archive_request_journal_sha256": "938edabfd99ae28aa052e07e67518f3abba2566304c562dcb6878521d643f482",
+      "archive_request_manifest_sha256": "1319d6f11a5bac85e404f967fd66610d4cd51dea78ee352288a034a10e66955a",
+      "archive_source_observations_sha256": "6f732dde6091e4cff7bbbd18c92e0c84aad4afce45394fb25b17a8e0754df2a7",
+      "cohort_sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+      "common_series_scope_sha256": "029a06e8a2ef0fee0513e90613c5cce427df990e9e9d9b19e4246e94f5fbb2ef",
+      "current_geo_capture_summary_sha256": "3c7723137c1674c24e37d5ef1a738daf0404200c9f6374aa699cb0689a1e1fce",
+      "current_geo_request_journal_sha256": "87849ad0f0095347e9103e4c864bf867eb0cc3ae0bb5757dbb20688bf6debc3a",
+      "current_geo_source_manifest_sha256": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+      "ena_run_metadata_sha256": "fd061b94d19b4a667d46fb8655358150b6d604b3b6c45c16f866654d0443f558",
+      "external_source_roots": {
+        "archive_metadata": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T141000Z/archive_metadata",
+        "current_geo": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261009T135259Z/geo_family_soft",
+        "sra_experiment_xml": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261010T024431Z/sra_experiment_xml/full_cohort"
+      },
+      "geo_fields_sha256": "c3a02ce5cc42a0fcb6d12c621ac8cfc868985e417e998fe7fff25649cbf24d80",
+      "geo_membership_sha256": "16b7a43900e532b3590e664d0d1072b6924089d10c8bffe75d583bdd619f4248",
+      "geo_reconciliation_sha256": "ce2e0b02c2dbfdd08ee155a76586a0e7a9d45685b87381fcd481f1089ead3b5d",
+      "geo_relations_sha256": "a6382ceb70d475ce46ec6ad9bdfd15c792370a21dc7ccbd3ec0846f02743c170",
+      "scientific_contract_sha256": "49d58573d97ecc4455197e6bd604778a136ad43fcdb8e87dd309c836d9d76677",
+      "sra_experiment_capture_summary_sha256": "4e539194da08883ad374ad83a3d43e540dcfbbdd13c8f68c381adfaf22cba013",
+      "sra_experiment_facts_sha256": "6b409d8e10cfe6bba6dc0f0c7f375f6aa700a20df7c85c94effaa38173bc7a5a",
+      "sra_experiment_request_journal_sha256": "99385a765ad4557231aad5238ec2e2fccdb1df121249363a0dd4930cb1b07939",
+      "sra_experiment_status_sha256": "d32bfc0bcb74b6846b2fdf47b45777e8a305c63df9a39726bec20e670c39aeb4",
+      "stage_a_selected_source_manifest_sha256": "f929ab8398b16f9564ff8aa2be4ecc3f12620b37e28c66ffcbb508ebda75c5d6"
+    },
+    "output_sha256": {
+      "archive_source_evidence.tsv": "6f732dde6091e4cff7bbbd18c92e0c84aad4afce45394fb25b17a8e0754df2a7",
+      "common_series_scope.tsv": "029a06e8a2ef0fee0513e90613c5cce427df990e9e9d9b19e4246e94f5fbb2ef",
+      "current_geo_source_manifest.tsv": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+      "denominator_report.tsv": "6361d4eb315db17ad0716adf0a2fad5a2191d208447ceef1d2890c24e298369b",
+      "evidence_clauses.tsv": "885db9457bebb655d002e46d39c0f89f494ac36bf301a97177d40aa72a6c8dc0",
+      "gse_reference.tsv": "83088102351db9c7f6cdd8881a08aaf573a3dd85d837445db96301a7c2f0f709",
+      "gsm_reference.tsv": "8c4d73b723e4849e2964a062bbf71aece3132d39ecb8f165fe43a7383da6208c",
+      "relationship_evidence.tsv": "68a86392fc64007f96d2240fbed1a372be0a9681cb8c8ba485616497ada95104",
+      "roster_evidence.tsv": "19b9e34fc052102ab88a266292af16037c588e61eeec91ec03abd455f435af3e",
+      "sra_experiment_facts.tsv": "dae544a945c632c08ff142c248f3194c27d184c0f47602fb992cb94652ca4d18",
+      "sra_experiment_source_evidence.tsv": "f31fa6abf9ff5eec7e38847c93b8e3911a7c5aa152179cf9ab82209536ee0592",
+      "srx_reference.tsv": "e5b25715ec1d9fae0cfeb4cc4fffe66023bd9171ea52e8b603521a7590391522",
+      "unit_reference.tsv": "ac4ba3e2e38006f88ca0e9f906b3cb859041b1332eb532953ff19c42b2e4fcb7"
+    },
+    "reproduction_command": "See validation/stage_b_reference/owner_return_01/reference_revision_03/README.md",
+    "runtime": {
+      "platform": "Linux-6.18.40.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+      "python": "3.13.5",
+      "zlib": "1.2.13"
+    },
+    "states": {
+      "axes": {
+        "observation": {
+          "NON_TARGET": 7379,
+          "TARGET": 16741,
+          "UNRESOLVED": 15456
+        },
+        "technology": {
+          "NON_TARGET": 102,
+          "TARGET": 38061,
+          "UNRESOLVED": 1413
+        },
+        "transcriptome": {
+          "NON_TARGET": 11484,
+          "TARGET": 13550,
+          "UNRESOLVED": 14542
+        }
+      },
+      "gse": {
+        "NON_TARGET": 24,
+        "TARGET": 313,
+        "UNRESOLVED": 663
+      },
+      "gsm": {
+        "NON_TARGET": 18611,
+        "TARGET": 7009,
+        "UNRESOLVED": 13940
+      },
+      "unit": {
+        "NON_TARGET": 18611,
+        "TARGET": 7009,
+        "UNRESOLVED": 13956
+      }
+    }
+  },
+  "reference_identity_definition": "SHA-256 of candidate/manifest.sha256; source_identity.json intentionally does not embed its own enclosing candidate digest.",
+  "reference_schema_version": "1.0.0-stage-b",
+  "reference_status": "STAGE_B_HARD_GATE_FAILED_UNACCEPTED_DIAGNOSTIC_CANDIDATE",
+  "restrictions_observed": [
+    "No modification to accepted Stage A cohort",
+    "No GEO-002 product eligibility output used",
+    "No installed-product stress or pre-transfer test",
+    "No FASTQ/read retrieval",
+    "No changes to v1.6.1 Formal, main, tags, or releases",
+    "No Stage C, PR, merge, or release"
+  ],
+  "returned_candidate_baseline": {
+    "commit": "2bb261a73d5fa93afab85790f08a38db1966c631",
+    "preserved_as": "validation/stage_b_reference/reference/; immutable, returned, not accepted",
+    "reference_sha256": "82d06410f5cb46a9132600962d22a6d0d3abb53a024196767e554126d8b17158"
+  },
+  "review_scope": {
+    "candidate_series_scan_sha256": "e279e2a21e2c01b039cf16457d510a7a2ee2c694c18d1332347c615e71e59867",
+    "common_series_scope_sha256": "029a06e8a2ef0fee0513e90613c5cce427df990e9e9d9b19e4246e94f5fbb2ef",
+    "plan": "validation/stage_b_reference/owner_return_01/reference_revision_03/review_plan.md",
+    "series_review": "validation/stage_b_reference/owner_return_01/reference_revision_03/series_attribution_review.md"
+  },
+  "scientific_contract": {
+    "formal_commit": "5034c368bb4957985bf5916e94ad0b3eadc75c7b",
+    "formal_tag": "v1.6.1",
+    "identity": "SOP-GEO-002 v1.6.1 Current Formal",
+    "path": "docs/scientific_contract.md",
+    "sha256": "49d58573d97ecc4455197e6bd604778a136ad43fcdb8e87dd309c836d9d76677"
+  },
+  "sra_experiment_xml": {
+    "capture_id": "20261010T024431Z",
+    "capture_summary_sha256": "4e539194da08883ad374ad83a3d43e540dcfbbdd13c8f68c381adfaf22cba013",
+    "exact_accession_not_found": 3,
+    "exact_geo_linked_srx_queried": 37666,
+    "explicit_not_public": 359,
+    "fact_rebuild_source_script_sha256": "958aff0c1f6bc238e74dedcd3b66335426955935200f4aa872c5e06c47385fa9",
+    "journal_body_hash_review": {
+      "efetch_rows": 1221,
+      "esearch_rows": 420,
+      "mismatches_after_reconstructing_frozen_parameter_order": 0,
+      "request_rows": 1641
+    },
+    "normalized_facts_sha256": "6b409d8e10cfe6bba6dc0f0c7f375f6aa700a20df7c85c94effaa38173bc7a5a",
+    "request_journal_sha256": "99385a765ad4557231aad5238ec2e2fccdb1df121249363a0dd4930cb1b07939",
+    "source_root": "~/sop-work/SOP-GEO-002/v1.6.2-reference/official/20261010T024431Z/sra_experiment_xml/full_cohort",
+    "status_table_sha256": "d32bfc0bcb74b6846b2fdf47b45777e8a305c63df9a39726bec20e670c39aeb4",
+    "unresolved_queries": 0,
+    "xml_present": 37304
+  },
+  "stage_a_source_manifest_sha256": "f929ab8398b16f9564ff8aa2be4ecc3f12620b37e28c66ffcbb508ebda75c5d6"
+}

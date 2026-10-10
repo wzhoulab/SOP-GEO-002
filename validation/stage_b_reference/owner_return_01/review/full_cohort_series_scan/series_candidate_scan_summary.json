@@ -1,0 +1,11 @@
+{
+  "candidate_categories": {
+    "UNASSIGNED_NO_GSM_OR_LINKED_SRX": 1923
+  },
+  "candidate_clause_count": 1923,
+  "candidate_gse_count": 795,
+  "selected_gse_count": 1000,
+  "selection_frame_sha256": "d842137685d59455024f1373ceef901d1e7b00ea51778cd3659b715bf3dc7834",
+  "series_candidate_clauses_sha256": "e279e2a21e2c01b039cf16457d510a7a2ee2c694c18d1332347c615e71e59867",
+  "verified_current_geo_source_count": 1000
+}

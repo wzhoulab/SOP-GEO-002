@@ -1,0 +1,41 @@
+level	denominator	count	description
+GSE	frozen_gse	1000	Exact accepted Stage A cohort identities; unchanged.
+GSE→GSM	current_membership_rows	39560	Unique current GEO Series/GSM membership rows.
+GSM	distinct_gsm_accessions	39560	Distinct GSM accessions in the current roster.
+GSE→GSM	declared_but_unparsed_gsm_rows	0	GEO-declared GSM without a parsed current SAMPLE entity.
+GSE→GSM	parsed_but_undeclared_gsm_rows	0	Parsed current SAMPLE GSM absent from Series_sample_id.
+GSE→GSM	gsm_only_memberships	1910	Current GSM membership with no qualified exact Sample→SRX edge; retained as GSM_ONLY unit.
+GSM→SRX	geo_relation_observations	37678	Current Sample_relation SRX observations, including repeated exact edge occurrences.
+GSM→SRX	distinct_qualified_edges	37666	Unique (GSE,GSM,SRX) edges, each with exact GEO evidence.
+SRX	distinct_geo_linked_srx	37666	Distinct exact SRX/ERX/DRX values linked by current GEO Sample relations.
+SRX→SRR	qualified_ena_run_edges	46486	Distinct exact ENA (experiment_accession,run_accession) rows; metadata only.
+SRR	distinct_ena_srr	46486	Distinct exact ENA run accessions; no read files queried.
+unit	adjudication_units	39576	Unique GSE/GSM/SRX units plus one GSM_ONLY unit for each unlinked membership.
+GSE	explicit_empty_or_inconsistent_roster	0	Source/membership-limited GSE rows retained in the reference.
+source	ncbi_exact_accession_absent	3	Exact NCBI accession-field query returned zero matches; not a scientific exclusion.
+source	ena_no_exact_run_rows	395	Exact ENA read_run query returned no run rows; not proof that experiment is invalid or non-target.
+source	sra_exact_experiment_xml_present	37304	Exact accession-verified NCBI SRA EXPERIMENT XML packages available; metadata only.
+source	sra_exact_experiment_not_public	359	Exact SRA experiment response explicitly states not public; source limitation, not a scientific exclusion.
+source	sra_exact_accession_not_found	3	Exact SRA accession-field query returned zero; source limitation, not a scientific exclusion.
+source	sra_exact_experiment_query_unresolved	0	Exact SRA experiment package could not be verified after bounded retrieval; source limitation.
+identity	srx_multiple_gsm_parents	0	Contradictory positive GSM parentage for one SRX; unresolved at affected relationships.
+identity	srr_multiple_srx_parents	0	Contradictory ENA SRX parentage for one run; unresolved at affected relationships.
+GSM→SRX	repeated_relation_observations	12	Repeated observations of an existing exact triple; retained as evidence, not duplicate units.
+unit	unit_state_target	7009	Adjudication units.
+GSM	gsm_state_target	7009	Per-GSE GSM membership projections.
+GSE	gse_state_target	313	GSE-level reference projections.
+unit	unit_state_non_target	18611	Adjudication units.
+GSM	gsm_state_non_target	18611	Per-GSE GSM membership projections.
+GSE	gse_state_non_target	24	GSE-level reference projections.
+unit	unit_state_unresolved	13956	Adjudication units.
+GSM	gsm_state_unresolved	13940	Per-GSE GSM membership projections.
+GSE	gse_state_unresolved	663	GSE-level reference projections.
+unit	observation_target	16741	Independent observation axis judgments across adjudication units.
+unit	observation_non_target	7379	Independent observation axis judgments across adjudication units.
+unit	observation_unresolved	15456	Independent observation axis judgments across adjudication units.
+unit	transcriptome_target	13550	Independent transcriptome axis judgments across adjudication units.
+unit	transcriptome_non_target	11484	Independent transcriptome axis judgments across adjudication units.
+unit	transcriptome_unresolved	14542	Independent transcriptome axis judgments across adjudication units.
+unit	technology_target	38061	Independent technology axis judgments across adjudication units.
+unit	technology_non_target	102	Independent technology axis judgments across adjudication units.
+unit	technology_unresolved	1413	Independent technology axis judgments across adjudication units.

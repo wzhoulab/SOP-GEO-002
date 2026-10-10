@@ -1,0 +1,71 @@
+{
+  "distinct_gsm_denominator": 39560,
+  "geo_relation_observation_rows": 37678,
+  "gse_denominator": 1000,
+  "gse_states": {
+    "NON_TARGET": 24,
+    "TARGET": 313,
+    "UNRESOLVED": 663
+  },
+  "gsm_membership_denominator": 39560,
+  "gsm_states": {
+    "NON_TARGET": 18611,
+    "TARGET": 7009,
+    "UNRESOLVED": 13940
+  },
+  "reason_code_occurrences_among_unresolved_gse_member_units": {
+    "ENA_NO_EXACT_RUN_ROWS_SOURCE_LIMITATION": 367,
+    "NCBI_EXACT_ACCESSION_ABSENT_SOURCE_LIMITATION": 3,
+    "OBSERVATION_EXPLICIT_NON_TARGET_EVIDENCE": 4733,
+    "OBSERVATION_INSUFFICIENT_OR_CONFLICTING_EVIDENCE": 12341,
+    "SRA_EXACT_ACCESSION_NOT_FOUND_SOURCE_LIMITATION": 3,
+    "SRA_EXPERIMENT_NOT_PUBLIC_SOURCE_LIMITATION": 331,
+    "TECHNOLOGY_EXPLICIT_NON_TARGET_EVIDENCE": 11,
+    "TECHNOLOGY_INSUFFICIENT_OR_CONFLICTING_EVIDENCE": 1323,
+    "TRANSCRIPTOME_EXPLICIT_NON_TARGET_EVIDENCE": 7061,
+    "TRANSCRIPTOME_INSUFFICIENT_OR_CONFLICTING_EVIDENCE": 13084
+  },
+  "result": "PASS_SUMMARY_ONLY_NO_LABEL_CHANGES",
+  "scope_note": "Axis and source incidences overlap. Source availability states describe evidence gaps and are not scientific exclusions or stand-alone causes of a state.",
+  "selection_strata": {
+    "A": {
+      "NON_TARGET": 10,
+      "TARGET": 141,
+      "UNRESOLVED": 349,
+      "definitive": 151,
+      "gse_denominator": 500
+    },
+    "B": {
+      "NON_TARGET": 14,
+      "TARGET": 172,
+      "UNRESOLVED": 314,
+      "definitive": 186,
+      "gse_denominator": 500
+    }
+  },
+  "srr_edge_denominator_from_build_summary": 46486,
+  "srx_denominator": 37666,
+  "srx_technical_scope_states": {
+    "IN_SCOPE": 6875,
+    "OUT_OF_SCOPE": 6813,
+    "UNRESOLVED": 23978
+  },
+  "unit_denominator": 39576,
+  "unit_states": {
+    "NON_TARGET": 18611,
+    "TARGET": 7009,
+    "UNRESOLVED": 13956
+  },
+  "unresolved_gse_axis_incidence": {
+    "observation": 365,
+    "technology": 24,
+    "transcriptome": 563
+  },
+  "unresolved_gse_count": 663,
+  "unresolved_gse_source_limitation_incidence": {
+    "ena_exact_query_no_run": 16,
+    "gsm_only_memberships": 22,
+    "ncbi_exact_accession_absent": 3,
+    "sra_xml_not_public_or_not_found": 14
+  }
+}

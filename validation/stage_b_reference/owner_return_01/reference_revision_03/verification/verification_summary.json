@@ -1,0 +1,193 @@
+{
+  "archive_request_journal_sha256": "938edabfd99ae28aa052e07e67518f3abba2566304c562dcb6878521d643f482",
+  "archive_request_manifest_sha256": "1319d6f11a5bac85e404f967fd66610d4cd51dea78ee352288a034a10e66955a",
+  "cohort_sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+  "current_geo_accessions_reparsed": 1000,
+  "current_geo_request_journal_sha256": "87849ad0f0095347e9103e4c864bf867eb0cc3ae0bb5757dbb20688bf6debc3a",
+  "current_geo_roster_rows_rebuilt": 39560,
+  "current_geo_source_manifest_sha256": "b69b27689a11e3719b3267cb6bff1c2ac12103aed045aec5ca044af0a5b602f4",
+  "evidence_counts": {
+    "evidence_clauses_checked": 503001,
+    "raw_ena_clauses_checked": 169870,
+    "raw_geo_clauses_checked": 176037,
+    "raw_sra_clauses_checked": 126366,
+    "scoped_absence_records_checked": 30728,
+    "units_with_three_axis_evidence": 39576
+  },
+  "prior_reference_manifest_sha256": "82d06410f5cb46a9132600962d22a6d0d3abb53a024196767e554126d8b17158",
+  "projection_counts": {
+    "axis_states": {
+      "observation": {
+        "NON_TARGET": 7379,
+        "TARGET": 16741,
+        "UNRESOLVED": 15456
+      },
+      "technology": {
+        "NON_TARGET": 102,
+        "TARGET": 38061,
+        "UNRESOLVED": 1413
+      },
+      "transcriptome": {
+        "NON_TARGET": 11484,
+        "TARGET": 13550,
+        "UNRESOLVED": 14542
+      }
+    },
+    "gse_rows": 1000,
+    "gse_states": {
+      "NON_TARGET": 24,
+      "TARGET": 313,
+      "UNRESOLVED": 663
+    },
+    "gsm_rows": 39560,
+    "gsm_states": {
+      "NON_TARGET": 18611,
+      "TARGET": 7009,
+      "UNRESOLVED": 13940
+    },
+    "srx_rows": 37666,
+    "unit_rows": 39576,
+    "unit_states": {
+      "NON_TARGET": 18611,
+      "TARGET": 7009,
+      "UNRESOLVED": 13956
+    }
+  },
+  "reference_evidence_file": "evidence_clauses.tsv.gz",
+  "reference_evidence_uncompressed_sha256": "885db9457bebb655d002e46d39c0f89f494ac36bf301a97177d40aa72a6c8dc0",
+  "reference_manifest_sha256": "5f9628ce6c84cb3d781ea2a1219ee7319f22096a9f809c0e30212219cec53dcd",
+  "result": "PASS",
+  "scientific_audit": {
+    "common_series_scope_rows": 10,
+    "common_series_scope_units_reviewed": 10,
+    "disagreements": [],
+    "independent_science_review_result": "PASS",
+    "random_and_targeted_unit_rows": 338,
+    "random_gse_rows": 104,
+    "scientific_axis_disagreements": 0,
+    "targeted_categories": {
+      "cell_nucleus_or_spatial": {
+        "candidate_objects": 8054,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "geo_roster_discrepancy": {
+        "candidate_objects": 0,
+        "objects_selected": 0,
+        "unit_rows_reviewed": 0
+      },
+      "gsm_without_linked_experiment": {
+        "candidate_objects": 1910,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "long_read": {
+        "candidate_objects": 102,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "mandatory_gse193945_ribo_total_rna_siblings": {
+        "candidate_objects": 2,
+        "objects_selected": 2,
+        "unit_rows_reviewed": 2
+      },
+      "mixed_assay_gse": {
+        "candidate_objects": 179,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 40
+      },
+      "multi_srx_gsm": {
+        "candidate_objects": 16,
+        "objects_selected": 16,
+        "unit_rows_reviewed": 32
+      },
+      "newly_resolved_observation": {
+        "candidate_objects": 11389,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "newly_resolved_technology": {
+        "candidate_objects": 11472,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "newly_resolved_transcriptome": {
+        "candidate_objects": 3109,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "official_relationship_conflict": {
+        "candidate_objects": 0,
+        "objects_selected": 0,
+        "unit_rows_reviewed": 0
+      },
+      "persistent_unresolved_observation": {
+        "candidate_objects": 15456,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "persistent_unresolved_technology": {
+        "candidate_objects": 1413,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "persistent_unresolved_transcriptome": {
+        "candidate_objects": 14542,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "prior_binary_changed_observation": {
+        "candidate_objects": 1136,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "prior_binary_changed_technology": {
+        "candidate_objects": 0,
+        "objects_selected": 0,
+        "unit_rows_reviewed": 0
+      },
+      "prior_binary_changed_transcriptome": {
+        "candidate_objects": 1335,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "source_asymmetry_or_unavailable": {
+        "candidate_objects": 395,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "special_or_limited_assay": {
+        "candidate_objects": 11488,
+        "objects_selected": 20,
+        "unit_rows_reviewed": 20
+      },
+      "target_with_non_target_or_unresolved_sibling": {
+        "candidate_objects": 0,
+        "objects_selected": 0,
+        "unit_rows_reviewed": 0
+      }
+    }
+  },
+  "source_counts": {
+    "archive_responses_checked": 1884,
+    "ena_no_exact_run_rows": 395,
+    "ena_run_rows": 46486,
+    "geo_relations": 37678,
+    "geo_srx": 37666,
+    "ncbi_accession_absent": 3,
+    "ncbi_accession_present": 37663,
+    "srr_multiple_srx_parents": 0
+  },
+  "sra_source_counts": {
+    "exact_geo_linked_srx": 37666,
+    "sra_experiment_facts_checked": 348938,
+    "sra_responses_checked": 1641,
+    "sra_xml_states": {
+      "EXACT_ACCESSION_NOT_FOUND": 3,
+      "EXACT_EXPERIMENT_NOT_PUBLIC": 359,
+      "EXACT_EXPERIMENT_XML_PRESENT": 37304
+    }
+  },
+  "stage_a_manifest_sha256": "f929ab8398b16f9564ff8aa2be4ecc3f12620b37e28c66ffcbb508ebda75c5d6",
+  "stage_a_selected_raw_sources_reverified": 1000
+}

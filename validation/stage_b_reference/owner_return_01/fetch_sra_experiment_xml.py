@@ -12,6 +12,7 @@ import csv
 import datetime as dt
 import gzip
 import hashlib
+import http.client
 import json
 import pathlib
 import re
@@ -55,7 +56,7 @@ def read_tsv(path: pathlib.Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle, delimiter="\t"))
 
 
-def post_form(endpoint: str, params: dict[str, str], timeout: int = 120) -> tuple[int | None, bytes, str]:
+def post_form(endpoint: str, params: dict[str, str], timeout: int = 120) -> tuple[int | None, bytes, str, str]:
     body = urllib.parse.urlencode(params).encode("ascii")
     request = urllib.request.Request(endpoint, data=body, headers={
         "Content-Type": "application/x-www-form-urlencoded",
@@ -64,11 +65,21 @@ def post_form(endpoint: str, params: dict[str, str], timeout: int = 120) -> tupl
     })
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.status, response.read(), body.decode("ascii")
+            try:
+                return response.status, response.read(), body.decode("ascii"), ""
+            except http.client.IncompleteRead as exc:
+                return None, bytes(exc.partial), body.decode("ascii"), f"IncompleteRead: {exc}"
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read(), body.decode("ascii")
-    except (urllib.error.URLError, TimeoutError) as exc:
-        return None, str(exc).encode("utf-8", errors="replace"), body.decode("ascii")
+        try:
+            response_body = exc.read()
+            detail = ""
+        except http.client.IncompleteRead as incomplete:
+            response_body = bytes(incomplete.partial)
+            detail = f"IncompleteRead on HTTP {exc.code}: {incomplete}"
+        return exc.code, response_body, body.decode("ascii"), detail
+    except (urllib.error.URLError, TimeoutError, http.client.HTTPException, OSError) as exc:
+        partial = bytes(getattr(exc, "partial", b""))
+        return None, partial, body.decode("ascii"), f"{type(exc).__name__}: {exc}"
 
 
 def save_gzip(path: pathlib.Path, data: bytes) -> None:
@@ -103,11 +114,13 @@ def exact_experiment_facts(experiment: ET.Element) -> list[tuple[str, str]]:
     facts.append(("EXPERIMENT/@accession", experiment.get("accession", "")))
     facts.extend(_text(experiment, "TITLE"))
     design = experiment.find("DESIGN")
-    facts.extend(_text(design, "DESIGN_DESCRIPTION"))
+    facts.extend(("DESIGN/DESIGN_DESCRIPTION", "".join(node.itertext()).strip())
+                 for node in (design.findall("DESIGN_DESCRIPTION") if design is not None else []))
     descriptor = design.find("LIBRARY_DESCRIPTOR") if design is not None else None
     for field in ("LIBRARY_NAME", "LIBRARY_STRATEGY", "LIBRARY_SOURCE", "LIBRARY_SELECTION",
                   "LIBRARY_CONSTRUCTION_PROTOCOL"):
-        facts.extend(_text(descriptor, field))
+        facts.extend((f"DESIGN/LIBRARY_DESCRIPTOR/{field}", "".join(node.itertext()).strip())
+                     for node in (descriptor.findall(field) if descriptor is not None else []))
     if descriptor is not None:
         for node in descriptor.findall("LIBRARY_LAYOUT"):
             children = [child.tag for child in list(node)]
@@ -132,9 +145,15 @@ class Journal:
         self.requests_path = root / "request_journal.jsonl"
         self.facts_path = root / "experiment_facts.tsv"
         self.fact_seen: set[str] = set()
+        self.attempt_counts: Counter[str] = Counter()
         if self.facts_path.exists():
             for row in read_tsv(self.facts_path):
                 self.fact_seen.add(row["srx_accession"].upper())
+        if self.requests_path.exists():
+            with self.requests_path.open(encoding="utf-8") as handle:
+                for line in handle:
+                    if line.strip():
+                        self.attempt_counts[json.loads(line)["request_id"]] += 1
         self.fact_handle = self.facts_path.open("a", newline="", encoding="utf-8")
         self.fact_writer = csv.DictWriter(self.fact_handle, fieldnames=FACT_FIELDS, delimiter="\t", lineterminator="\n")
         if self.facts_path.stat().st_size == 0:
@@ -145,6 +164,10 @@ class Journal:
         with self.requests_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row, sort_keys=True) + "\n")
             handle.flush()
+
+    def next_attempt_number(self, request_id: str) -> int:
+        self.attempt_counts[request_id] += 1
+        return self.attempt_counts[request_id]
 
     def record_facts(self, accession: str, experiment: ET.Element, response_sha: str,
                      response_path: str, retrieved_utc: str, batch_id: str) -> None:
@@ -168,7 +191,7 @@ def fetch_and_log(endpoint: str, params: dict[str, str], out_dir: pathlib.Path,
         if request_id != "first":
             time.sleep(MIN_DELAY_SECONDS * attempt)
         started = utc_now()
-        status, body, _ = post_form(endpoint, params)
+        status, body, _, error_detail = post_form(endpoint, params)
         completed = utc_now()
         response_sha = sha256(body)
         parsed_state = "NOT_XML"
@@ -176,10 +199,13 @@ def fetch_and_log(endpoint: str, params: dict[str, str], out_dir: pathlib.Path,
         if source_kind == "efetch":
             packages, parsed_state = experiment_packages(body)
         suffix = "xml" if source_kind == "efetch" else "json"
-        relative = pathlib.Path(source_kind) / f"{request_id}_attempt_{attempt:02d}.{suffix}.gz"
+        attempt_number = journal.next_attempt_number(request_id)
+        relative = pathlib.Path(source_kind) / f"{request_id}_attempt_{attempt_number:02d}.{suffix}.gz"
         save_gzip(out_dir / relative, body)
         journal.record_request({
             "request_id": request_id,
+            "request_attempt_number": attempt_number,
+            "retry_index": attempt,
             "request_kind": source_kind,
             "endpoint": endpoint,
             "retrieved_started_utc": started,
@@ -193,6 +219,7 @@ def fetch_and_log(endpoint: str, params: dict[str, str], out_dir: pathlib.Path,
             "response_bytes": len(body),
             "response_path": relative.as_posix(),
             "parse_state": parsed_state,
+            "transport_error": error_detail,
             "experiment_accessions": {k: len(v) for k, v in sorted(packages.items())},
         })
         final = (status, body, response_sha, relative.as_posix(), parsed_state)

@@ -14,8 +14,9 @@ import sys
 
 BUILDER_FILES = [
     "archive_source_evidence.tsv", "current_geo_source_manifest.tsv", "denominator_report.tsv",
-    "evidence_clauses.tsv", "gse_reference.tsv", "gsm_reference.tsv", "relationship_evidence.tsv",
-    "roster_evidence.tsv", "srx_reference.tsv", "unit_reference.tsv",
+    "common_series_scope.tsv", "evidence_clauses.tsv", "gse_reference.tsv", "gsm_reference.tsv", "relationship_evidence.tsv",
+    "roster_evidence.tsv", "sra_experiment_facts.tsv", "sra_experiment_source_evidence.tsv",
+    "srx_reference.tsv", "unit_reference.tsv",
 ]
 MAX_GITHUB_FILE_BYTES = 100 * 1024 * 1024
 
@@ -74,8 +75,8 @@ def main() -> int:
     try:
         for name in BUILDER_FILES:
             source = args.build_output / name
-            if name == "evidence_clauses.tsv":
-                target = args.output / "evidence_clauses.tsv.gz"
+            if name in {"evidence_clauses.tsv", "sra_experiment_facts.tsv"}:
+                target = args.output / ("evidence_clauses.tsv.gz" if name == "evidence_clauses.tsv" else "sra_experiment_facts.tsv.gz")
                 deterministic_gzip(source, target)
                 if digest(source) != expected[name]:
                     raise ValueError("source evidence TSV changed during deterministic packaging")

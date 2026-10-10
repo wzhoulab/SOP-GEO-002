@@ -1,6 +1,6 @@
 # Issue #29 corrective diagnostic checkpoint
 
-**Status:** complete for the precommitted diagnostic sample; corrective full-cohort rebuild is authorized by the current Issue #29 direction and is continuing. This report is not a reference candidate or Owner acceptance.
+**Checkpoint status at the time of this record:** complete for the precommitted diagnostic sample; the corrective full-cohort rebuild was then authorized and continuing. That work is now recorded in [the final Stage B revision 03 report](reference_revision_03/README.md). This checkpoint remains diagnostic evidence, not a reference candidate or Owner acceptance.
 **Frozen sample method commit:** `0c8e16cffd26bbb67971d6863be1634f91e8b54`.
 **Frozen 1,000-row sample-frame commit:** `79f3c1a945f0033f484219b6531badd083062981`.
 **Exact-SRX query-set and retrieval-code commit:** `e92b85a4c4f799013413e173e5da6cc2f43f2326`.
