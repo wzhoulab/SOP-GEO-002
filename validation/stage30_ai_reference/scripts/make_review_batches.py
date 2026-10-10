@@ -19,6 +19,7 @@ def main() -> int:
     ap.add_argument("--cohort", default="/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-v1.6.1/validation/stage_a_cohort/candidate_cohort.tsv")
     ap.add_argument("--out", default="/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-stage30-wt/validation/stage30_ai_reference/review/batches")
     ap.add_argument("--target-units", type=int, default=800)
+    ap.add_argument("--prefix", default="orig")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -47,7 +48,7 @@ def main() -> int:
 
     index_rows = []
     for i, (members, units) in enumerate(batches, 1):
-        batch_id = f"orig_b{i:03d}"
+        batch_id = f"{args.prefix}_b{i:03d}"
         path = out / f"{batch_id}.manifest.tsv"
         with open(path, "w", newline="") as fh:
             w = csv.writer(fh, delimiter="\t")
