@@ -1,0 +1,20 @@
+{
+  "retained": {
+    "A": 451,
+    "B": 465
+  },
+  "admitted": {
+    "A": 49,
+    "B": 35
+  },
+  "diagnostic": 84,
+  "reviewed_supplements": 135,
+  "needed": {
+    "A": 49,
+    "B": 35
+  },
+  "shortfall": {
+    "A": 0,
+    "B": 0
+  }
+}

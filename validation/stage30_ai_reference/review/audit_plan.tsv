@@ -1,0 +1,54 @@
+gse_accession	kind	stratum	gse_state	dossier_path	reasons
+GSE242985	RANDOM	A	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE242985.txt	
+GSE337810	RANDOM	A	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE337810.txt	
+GSE130650	RANDOM	A	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE130650.txt	
+GSE141985	RANDOM	A	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE141985.txt	
+GSE227679	RANDOM	A	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE227679.txt	
+GSE244777	RANDOM	A	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE244777.txt	
+GSE218791	RANDOM	A	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE218791.txt	
+GSE84458	RANDOM	A	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/supplement/A_20261010T061907Z/GSE84458.txt	
+GSE135791	RANDOM	B	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE135791.txt	
+GSE209616	RANDOM	B	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE209616.txt	
+GSE295127	RANDOM	B	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE295127.txt	
+GSE224737	RANDOM	B	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE224737.txt	
+GSE146800	RANDOM	B	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE146800.txt	
+GSE312233	RANDOM	B	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE312233.txt	
+GSE151837	RANDOM	B	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE151837.txt	
+GSE173384	RANDOM	B	TARGET	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE173384.txt	
+GSE74465	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE74465.txt	MIXED_CONFIRMED
+GSE229668	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE229668.txt	MIXED_CONFIRMED
+GSE266169	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE266169.txt	MIXED_CONFIRMED
+GSE166972	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE166972.txt	CONFLICT_NOTE,MIXED_CONFIRMED
+GSE83764	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE83764.txt	MIXED_CONFIRMED
+GSE196718	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE196718.txt	MIXED_CONFIRMED
+GSE325898	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE325898.txt	CONFLICT_NOTE,MIXED_CONFIRMED
+GSE248052	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE248052.txt	MIXED_CONFIRMED
+GSE212047	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE212047.txt	MIXED_CONFIRMED
+GSE296593	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE296593.txt	MIXED_CONFIRMED
+GSE224702	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE224702.txt	MIXED_CONFIRMED
+GSE140997	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE140997.txt	MIXED_CONFIRMED
+GSE240863	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE240863.txt	MIXED_CONFIRMED
+GSE148185	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE148185.txt	MIXED_CONFIRMED
+GSE277004	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE277004.txt	MIXED_CONFIRMED
+GSE185701	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE185701.txt	MIXED_CONFIRMED
+GSE180762	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE180762.txt	MIXED_CONFIRMED
+GSE121984	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE121984.txt	MIXED_CONFIRMED
+GSE57227	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE57227.txt	MIXED_CONFIRMED
+GSE229879	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE229879.txt	MIXED_CONFIRMED
+GSE155608	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/supplement/B_20261010T062424Z/GSE155608.txt	MIXED_CONFIRMED
+GSE79432	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE79432.txt	MIXED_CONFIRMED
+GSE130209	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE130209.txt	MIXED_CONFIRMED
+GSE76909	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE76909.txt	MIXED_CONFIRMED
+GSE226663	TARGETED			/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE226663.txt	MIXED_CONFIRMED
+GSE199825	DIAGNOSTIC_NON_TARGET				GSE_NON_TARGET
+GSE151820	DIAGNOSTIC_NON_TARGET				GSE_NON_TARGET
+GSE41154	DIAGNOSTIC_NON_TARGET				GSE_NON_TARGET
+GSE266954	DIAGNOSTIC_NON_TARGET				GSE_NON_TARGET
+GSE135461	DIAGNOSTIC_NON_TARGET				GSE_NON_TARGET
+GSE220983	DIAGNOSTIC_UNRESOLVED				GSE_UNRESOLVED
+GSE304956	DIAGNOSTIC_UNRESOLVED				GSE_UNRESOLVED
+GSE239366	DIAGNOSTIC_UNRESOLVED				GSE_UNRESOLVED
+GSE139001	SUPPLEMENT_REJECTED				REJECTED:GSE_NON_TARGET
+GSE219911	SUPPLEMENT_REJECTED				REJECTED:GSE_NON_TARGET
+GSE330399	SUPPLEMENT_REJECTED				REJECTED:GSE_NON_TARGET
+GSE274351	SUPPLEMENT_REJECTED				REJECTED:GSE_NON_TARGET

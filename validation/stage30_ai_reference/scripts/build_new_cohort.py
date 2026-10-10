@@ -87,10 +87,14 @@ def main() -> int:
 
     supp_dec = {}
     if args.supplement_decisions:
-        for gpath in glob.glob(str(Path(args.supplement_decisions) / "*.gse.tsv")):
-            for row in read_tsv_rows(gpath):
-                supp_dec[row["gse"]] = row
-    supp_index = parse_dossier_index(args.supplement_index) if args.supplement_index else {}
+        for d in args.supplement_decisions.split(","):
+            for gpath in glob.glob(str(Path(d) / "*.gse.tsv")):
+                for row in read_tsv_rows(gpath):
+                    supp_dec[row["gse"]] = row
+    supp_index = {}
+    if args.supplement_index:
+        for ipath in args.supplement_index.split(","):
+            supp_index.update(parse_dossier_index(ipath))
 
     order_files = (args.supplement_orders or "").split(",") if args.supplement_orders else []
     supplement_order = {"A": [], "B": []}
@@ -133,13 +137,26 @@ def main() -> int:
                 admitted_family[s] |= fam
 
     needed = {"A": 500 - len(retained["A"]), "B": 500 - len(retained["B"])}
+    reviewed_pool_orders = {}
+    for s in ("A", "B"):
+        orders = [int(r["pool_order"]) for r in supplement_order[s] if r["gse_accession"] in supp_dec]
+        reviewed_pool_orders[s] = max(orders) if orders else 0
     for s in ("A", "B"):
         if needed[s] <= 0:
             continue
         for row in supplement_order[s]:
-            if len(admitted[s]) >= needed[s]:
+            if int(row["pool_order"]) > reviewed_pool_orders[s]:
                 break
             gse = row["gse_accession"]
+            if len(admitted[s]) >= needed[s]:
+                d = supp_dec.get(gse)
+                if d and d["gse_state"] == "TARGET" and (s == "A" or d.get("mixed_branch_state") == "CONFIRMED"):
+                    supp_ledger.append({**row, "decision": "QUALIFIED_NOT_NEEDED"})
+                elif d:
+                    supp_ledger.append({**row, "decision": f"REJECTED:GSE_{d['gse_state']}" + (f":MIXED_{d.get('mixed_branch_state','')}" if s == "B" and d["gse_state"] == "TARGET" else "")})
+                else:
+                    supp_ledger.append({**row, "decision": "NOT_REVIEWED"})
+                continue
             d = supp_dec.get(gse)
             if not d:
                 supp_ledger.append({**row, "decision": "NOT_REVIEWED"})

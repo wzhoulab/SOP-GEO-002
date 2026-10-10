@@ -97,6 +97,13 @@ def main() -> int:
                 if p in anchors:
                     new_parts.append(p)
                     continue
+                if p.endswith(":None"):
+                    gsm_part = p.split(".")[0][2:] if p.startswith("G:") else ""
+                    rel_anchor = f"G:{gsm_part}.rel"
+                    if rel_anchor in anchors:
+                        new_parts.append(rel_anchor)
+                        changed += 1
+                        continue
                 m = UNIT_ANCHOR_RE.fullmatch(p)
                 if not m:
                     new_parts.append(p)

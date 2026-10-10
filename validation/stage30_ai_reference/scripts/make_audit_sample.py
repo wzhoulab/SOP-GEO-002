@@ -30,6 +30,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--random-per-stratum", type=int, default=8)
     ap.add_argument("--targeted-max", type=int, default=25)
+    ap.add_argument("--extra-tsv", default=None, help="extra worklist rows: gse_accession, kind, reasons")
     args = ap.parse_args()
 
     idx = {r["gse_accession"]: r for r in csv.DictReader(open(args.index), delimiter="\t")}
@@ -45,7 +46,7 @@ def main() -> int:
     # random sample within stratum (A/B) x gse_state
     buckets = defaultdict(list)
     for row in gse_rows:
-        buckets[(row.get("stratum", "?"), row["gse_state"])].append(row["gse"])
+        buckets[(row.get("stratum", "?"), row["gse_state"])].append(row.get("gse") or row["gse_accession"])
     for key in sorted(buckets):
         sample = rng.sample(sorted(buckets[key]), min(args.random_per_stratum, len(buckets[key])))
         for g in sample:
@@ -54,7 +55,7 @@ def main() -> int:
     # targeted: GSE-level non-target/unresolved, mixed-branch claims, conflicts, not-public
     targeted = {}
     for row in gse_rows:
-        g = row["gse"]
+        g = row.get("gse") or row["gse_accession"]
         if row["gse_state"] != "TARGET":
             targeted.setdefault(g, []).append(f"GSE_{row['gse_state']}")
         if row.get("mixed_branch_state") == "CONFIRMED":
@@ -71,7 +72,10 @@ def main() -> int:
     for g in keys[: args.targeted_max]:
         plan["targeted"].append({"gse_accession": g, "reasons": sorted(set(targeted[g]))})
 
-    plan["counts"] = {"random": len(plan["random"]), "targeted": len(plan["targeted"]), "gse_total": len(gse_rows)}
+    extra_rows = []
+    if args.extra_tsv:
+        extra_rows = list(csv.DictReader(open(args.extra_tsv), delimiter="\t"))
+    plan["counts"] = {"random": len(plan["random"]), "targeted": len(plan["targeted"]), "extra": len(extra_rows), "gse_total": len(gse_rows)}
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(plan, indent=2) + "\n")
@@ -84,6 +88,9 @@ def main() -> int:
         for row in plan["targeted"]:
             g = row["gse_accession"]
             w.writerow([g, "TARGETED", "", "", idx.get(g, {}).get("dossier_path", ""), ",".join(row["reasons"])])
+        for row in extra_rows:
+            g = row["gse_accession"]
+            w.writerow([g, row.get("kind", "EXTRA"), "", "", idx.get(g, {}).get("dossier_path", ""), row.get("reasons", "")])
     print(json.dumps(plan["counts"]))
     return 0
 

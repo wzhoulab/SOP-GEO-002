@@ -1,0 +1,24 @@
+{
+  "stage": "SOP-GEO-002 Issue #30 AI reference and replenished cohort",
+  "cohort_rows": 1000,
+  "cohort_units": 38520,
+  "supplement_reviewed_units": 4621,
+  "diagnostic_pool_units": 3391,
+  "sha256": {
+    "cohort/new_cohort.tsv": "aee6ba6380372e8ccf6245868f0f9c68ffded229794e80f1888b0acc81fb3f1b",
+    "cohort/replacement_ledger.tsv": "e414fcbe68a372aac7f31e05a81d83dc9d16b228653b457a4b707fcc284ee1da",
+    "cohort/diagnostic_pool.tsv": "59f05032cbd0d6c94c90012eaf39af0b9a89060c1e987dbe2bca1223fb0ec8a7",
+    "cohort/supplement_screening_ledger.tsv": "e4dc4436c6049403fc118d06ed8fb2d7addb02934dd2fa60e6cc826e39f19fb9",
+    "reference/gse_reference.tsv": "ada6e2645bd639371618f50840e3824f65f0326e6c2bbec5647af613ccebd1f4",
+    "reference/units_cohort.tsv.gz": "eecd8ab01315f8967f066bf699cbd8e923976d030a6b6b8b0e69b39a7fa8d31f",
+    "reference/units_supplement_reviewed.tsv.gz": "a1945c2a911490da8746c197ac70ae5a00fd815bec3df83326a72a183db1ae57",
+    "reference/units_diagnostic_pool.tsv.gz": "ba9c00dbae50affdb0495490bc1868b8294cea290a2dd238262a9adbf05df30b",
+    "reference/dossier_index_cohort.tsv": "895a330511fb38afc11a5f9d0fe899f90661ad9bff55c229a412025795b434cf",
+    "method_freeze/method_freeze.md": "1f56072225f628f6031845cd03659e93343ce01e589bf3abc3ba3dd009592d20",
+    "method_freeze/method_freeze.json": "9c726b84ab7b1d72a5232c400906059bd1e80561e39c45b458be4985d37857cb",
+    "method_freeze/reviewer_brief.md": "004c0a3ca5f9f673da8373c27c1bf9f8af420a0aa8b133c753a524b27375baea",
+    "cohort/supplement_order_A.tsv": "6cb4fd4c7fad7cebf45369f49f92ac0db548ea200a3e6d186c4ff7bbf7ce9c0f",
+    "cohort/supplement_order_B.tsv": "0aab399b0c96488a239aa0122a3c0228512e0a50bbbb310a48c54ab385420fe6",
+    "cohort/supplement_exclusions.tsv": "a62dddf5e41626dc6609cdfb660c3df4af84ce8da0947194a1b500648bc8f5f7"
+  }
+}

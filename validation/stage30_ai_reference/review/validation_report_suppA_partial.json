@@ -1,0 +1,17 @@
+{
+  "decision_files": 2,
+  "gse_reviewed": 64,
+  "units_decided": 1281,
+  "expected_gse": 1000,
+  "expected_units": 39588,
+  "state_counts": {
+    "UNRESOLVED": 6,
+    "NON_TARGET": 510,
+    "TARGET": 765
+  },
+  "issues": {},
+  "outputs": {
+    "units": "/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-stage30-wt/validation/stage30_ai_reference/review/units_suppA_partial.tsv.gz",
+    "gse": "/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-stage30-wt/validation/stage30_ai_reference/review/gse_suppA_partial.tsv"
+  }
+}
