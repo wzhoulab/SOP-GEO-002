@@ -564,6 +564,14 @@ def main():
     execution['journal_attempt_rows'] = len(journal)
     execution['attempts_over_1_per_gse'] = len(journal) - len(latest)
     execution['read_file_transfers_authorized'] = sum(int(row['read_file_transfers_authorized']) for row in journal)
+    # Issue #31 requires both the first-attempt and the selected-final outcome.
+    first_attempt = {}
+    for row in journal:
+        first_attempt.setdefault(row['gse_accession'], row)
+    for label, source in (('first_attempt', first_attempt), ('selected_final', latest)):
+        for row in source.values():
+            execution[f'{label}_stage_' + (row['last_record_stage'] or 'none')] += 1
+            execution[f'{label}_validation_' + (row['metadata_validation_state'] or 'none')] += 1
 
     metrics = {'stage': integrity['stage'], 'stage_contract': integrity['stage_contract'],
                'product': {'version': integrity['formal_version'], 'release_identity': integrity['formal_release_identity'],
