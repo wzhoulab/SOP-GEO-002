@@ -197,12 +197,35 @@ def _observation_key(row):
             row.get('ended_utc') or row.get('started_utc') or '')
 
 
+def select_todo(targets, completed, attempts, max_attempts):
+    """Pending work for an automatic pass.
+
+    A GSE is pending when its latest observation is incomplete (no exit code or
+    a capture error) and it has fewer retained attempts than the predeclared
+    bound.  Exhausted GSEs stay explicitly accounted for by their retained
+    journal rows instead of being silently retried forever.
+    """
+    todo = []
+    for item in targets:
+        gse = item['gse_accession']
+        row = completed.get(gse)
+        incomplete = row is None or not row['entry_exit_code'] or row['capture_error']
+        if incomplete and attempts.get(gse, 0) < max_attempts:
+            todo.append(item)
+        elif incomplete:
+            print(f'{gse} attempts exhausted ({attempts.get(gse, 0)}); retained as an explicit bounded failure',
+                  flush=True)
+    return todo
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--home', required=True, type=pathlib.Path)
     parser.add_argument('--raw-root', required=True, type=pathlib.Path)
     parser.add_argument('--limit', type=int, default=0)
     parser.add_argument('--timeout', type=int, default=172800)
+    parser.add_argument('--max-attempts', type=int, default=3,
+                        help='Bound on retained attempts per GSE for automatic passes (default 3)')
     parser.add_argument('--output', type=pathlib.Path, default=HERE / 'execution_results.tsv')
     parser.add_argument('--gse', action='append', default=[],
                         help='Run only this accepted GSE; repeat for focused rechecks')
@@ -244,16 +267,15 @@ def main():
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     completed = {}
+    attempts = {}
     if output.is_file():
         with output.open(encoding='utf-8', newline='') as handle:
             for item in csv.DictReader(handle, delimiter='\t'):
+                attempts[item['gse_accession']] = attempts.get(item['gse_accession'], 0) + 1
                 previous = completed.get(item['gse_accession'])
                 if previous is None or _observation_key(item) >= _observation_key(previous):
                     completed[item['gse_accession']] = item
-    todo = targets if args.rerun else [item for item in targets if
-        item['gse_accession'] not in completed or
-        not completed[item['gse_accession']]['entry_exit_code'] or
-        completed[item['gse_accession']]['capture_error']]
+    todo = targets if args.rerun else select_todo(targets, completed, attempts, args.max_attempts)
     if args.limit:
         todo = todo[:args.limit]
     for item in todo:

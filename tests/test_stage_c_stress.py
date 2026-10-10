@@ -71,6 +71,18 @@ class RunnerSafety(unittest.TestCase):
                      capture_error='', ended_utc='2026-10-10T09:30:00Z', started_utc='2026-10-10T09:00:00Z')
         self.assertGreater(RUNNER._observation_key(valid), RUNNER._observation_key(failed))
 
+    def test_select_todo_bounds_retained_attempts(self):
+        targets = [{'gse_accession': 'GSE1'}, {'gse_accession': 'GSE2'}, {'gse_accession': 'GSE3'}]
+        completed = {'GSE1': {'entry_exit_code': '2', 'capture_error': ''},
+                     'GSE2': {'entry_exit_code': '', 'capture_error': 'ENTRY_TIMEOUT'},
+                     'GSE3': {'entry_exit_code': '0', 'capture_error': ''}}
+        attempts = {'GSE2': 3}
+        todo = RUNNER.select_todo(targets, completed, attempts, max_attempts=3)
+        self.assertEqual([item['gse_accession'] for item in todo], [])
+        attempts = {'GSE2': 1}
+        todo = RUNNER.select_todo(targets, completed, attempts, max_attempts=3)
+        self.assertEqual([item['gse_accession'] for item in todo], ['GSE2'])
+
     def test_capture_refuses_read_payloads(self):
         with tempfile.TemporaryDirectory() as folder:
             candidate = pathlib.Path(folder) / '.GSE1.candidate.x'
