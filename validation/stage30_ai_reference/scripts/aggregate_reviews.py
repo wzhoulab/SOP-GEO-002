@@ -40,7 +40,9 @@ def parse_dossier(path: Path):
                 units.append((m.group(1), m.group(3)))
                 continue
             if NOSRX_RE.match(line):
-                units.append((NOSRX_RE.match(line).group(1), "NO_SRX"))
+                gsm_id = NOSRX_RE.match(line).group(1)
+                units.append((gsm_id, "NO_SRX"))
+                anchors.add(f"G:{gsm_id}.rel")
                 continue
             m = SERIES_ANCHOR_RE.match(line)
             if m:

@@ -13,8 +13,8 @@
     "issue29_revision03_reference_sha256": "5f9628ce6c84cb3d781ea2a1219ee7319f22096a9f809c0e30212219cec53dcd"
   },
   "protocol_files": {
-    "method_freeze.md": "4863cbe88afc46b33c139be00727b8a3debf655be0fb6f1198730910ffa1c48b",
-    "reviewer_brief.md": "53809b24de2f13aae809eb486f78769b1332a4048a476177da93d061d62c24f1"
+    "method_freeze.md": "1f56072225f628f6031845cd03659e93343ce01e589bf3abc3ba3dd009592d20",
+    "reviewer_brief.md": "004c0a3ca5f9f673da8373c27c1bf9f8af420a0aa8b133c753a524b27375baea"
   },
   "supplement_order": {
     "supplement_order_A.tsv": "6cb4fd4c7fad7cebf45369f49f92ac0db548ea200a3e6d186c4ff7bbf7ce9c0f",
@@ -25,6 +25,8 @@
   "notes": [
     "Supplement order and retention/replacement rules frozen before any supplement outcome.",
     "Reviewer evidence-sufficiency guidance is part of the frozen uniform interpretation recorded in method_freeze.md section B.",
-    "Rejected Issue #29 reference labels are not evidence and are not shown to reviewers."
-  ]
+    "Rejected Issue #29 reference labels are not evidence and are not shown to reviewers.",
+    "Amendment 01 recorded: custom/unpublished method statements and enum-vs-statement conflicts (pilot calibration; no axis/state semantics changed)."
+  ],
+  "amendment_01_utc": "2026-10-10T06:16:25Z"
 }

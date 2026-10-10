@@ -100,3 +100,10 @@ The reviewer output is parsed and checked (schema, unit coverage, anchor resolva
 ## I. Prohibited
 
 No GEO-002 product outputs or classifier conclusions as evidence; no Stage B generated labels as anchors; no FASTQ/read download or pre-transfer; no change to the v1.6.1 contract; no quota weakening; no fabricated or UNRESOLVED-as-positive admissions; no Stage C, merge, release, or Formal change.
+
+## J. Amendment 01 (2026-10-10, recorded before mass review)
+
+Pilot calibration (`review/pilot_calibration_report.md`) confirmed the procedure and tightened two evidence-interpretation points without changing axes, states or the GSE projection:
+
+1. **Custom/unpublished methods.** A library-construction statement whose measurement endpoint is not established (e.g. "direct RNA-seq method based on RNA 3' linker ligation, unpublished") does not establish `axis_rna`; the unit stays UNRESOLVED unless ordinary broad RNA-seq construction is evident from the unit's own facts.
+2. **Enum-vs-statement conflicts.** When deposited enum fields (library_strategy/library_selection) conflict with a member-level method statement, the conflict is recorded in the rationale. A member-level statement naming an ordinary chemistry (poly(A), rRNA depletion, a standard named kit) may support TARGET when the Series design separates the branches (e.g. a "riboZ RNA-Seq" member alongside a separately labeled small-RNA branch).
