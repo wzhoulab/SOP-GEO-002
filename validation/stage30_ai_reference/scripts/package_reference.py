@@ -141,6 +141,34 @@ def main() -> int:
             idx = dossier_index.get(r["gse_accession"], {})
             w.writerow([r["gse_accession"], idx.get("dossier_path", ""), idx.get("dossier_sha256", ""), idx.get("gsm_count", ""), idx.get("srx_count", ""), idx.get("geo_source_sha256", ""), idx.get("review_unit_count", "")])
 
+    # B-stratum scientific denominators (selection stratum vs confirmed mixed assay)
+    import gzip as _gzip
+    b_rows = [r for r in ref_rows if r["stratum"] == "B"]
+    b_mixed = {}
+    for r in b_rows:
+        b_mixed[r["mixed_branch_state"] or "UNSET"] = b_mixed.get(r["mixed_branch_state"] or "UNSET", 0) + 1
+    b_gse_set = {r["gse_accession"] for r in b_rows}
+    cohort_states = {"TARGET": 0, "NON_TARGET": 0, "UNRESOLVED": 0}
+    sib_units = 0
+    sib_unit_states = {"TARGET": 0, "NON_TARGET": 0, "UNRESOLVED": 0}
+    with _gzip.open(out / "units_cohort.tsv.gz", "rt") as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+            cohort_states[row["unit_state"]] = cohort_states.get(row["unit_state"], 0) + 1
+            if row["gse"] in b_gse_set:
+                sib_units += 1
+                sib_unit_states[row["unit_state"]] = sib_unit_states.get(row["unit_state"], 0) + 1
+    denominators = {
+        "b_selection_stratum_gse": len(b_rows),
+        "b_mixed_state_counts": b_mixed,
+        "b_independently_confirmed_mixed_assay_denominator": b_mixed.get("CONFIRMED", 0),
+        "b_mixed_unconfirmed_gse": b_mixed.get("UNCONFIRMED", 0),
+        "cohort_unit_states": cohort_states,
+        "b_stratum_member_units": sib_units,
+        "b_stratum_unit_states": sib_unit_states,
+        "note": "B is a GEO selection stratum. The independently confirmed mixed-assay denominator is the CONFIRMED count; member-level mixed/other-assay specificity uses the evidenced non-target sibling units above, not the full B stratum by assumption.",
+    }
+    (out / "b_stratum_denominators.json").write_text(json.dumps(denominators, indent=2) + "\n")
+
     manifest = {
         "stage": "SOP-GEO-002 Issue #30 AI reference and replenished cohort",
         "cohort_rows": len(cohort),
@@ -157,6 +185,7 @@ def main() -> int:
             "reference/units_supplement_reviewed.tsv.gz": sha256_file(out / "units_supplement_reviewed.tsv.gz"),
             "reference/units_diagnostic_pool.tsv.gz": sha256_file(out / "units_diagnostic_pool.tsv.gz"),
             "reference/dossier_index_cohort.tsv": sha256_file(out / "dossier_index_cohort.tsv"),
+            "reference/b_stratum_denominators.json": sha256_file(out / "b_stratum_denominators.json"),
             "method_freeze/method_freeze.md": sha256_file(Path(f"{WT}/method_freeze.md")),
             "method_freeze/method_freeze.json": sha256_file(Path(f"{WT}/method_freeze.json")),
             "method_freeze/reviewer_brief.md": sha256_file(Path(f"{WT}/reviewer_brief.md")),

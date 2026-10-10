@@ -1,0 +1,33 @@
+{
+  "generated_utc": "2026-10-10T13:40:02Z",
+  "cohort_rows": 1000,
+  "roster_gse": 1000,
+  "dossier_missing": [],
+  "total_membership_gsm": 38504,
+  "gsm_only_members": 38504,
+  "shared_gsm_pair_count": 1,
+  "shared_gsm_pairs": [
+    {
+      "gse_a": "GSE84458",
+      "stratum_a": "A",
+      "lineage_a": "SUPPLEMENT_ADMITTED",
+      "gse_b": "GSE84460",
+      "stratum_b": "B",
+      "lineage_b": "ORIGINAL_RETAINED",
+      "shared_gsm_count": 15,
+      "shared_gsm_sample": "GSM2236623;GSM2236624;GSM2236625;GSM2236626;GSM2236627;GSM2236628;GSM2236629;GSM2236630;GSM2236631;GSM2236632;GSM2236633;GSM2236634;GSM2236635;GSM2236636;GSM2236637",
+      "direct_family_edge": "YES"
+    }
+  ],
+  "direct_family_pair_count": 1,
+  "direct_family_pairs": [
+    {
+      "gse_a": "GSE84458",
+      "gse_b": "GSE84460",
+      "relation_recorded_a_to_b": "YES",
+      "relation_recorded_b_to_a": "YES",
+      "shared_gsm_count": 15,
+      "in_shared_pair_list": "YES"
+    }
+  ]
+}

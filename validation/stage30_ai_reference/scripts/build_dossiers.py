@@ -152,7 +152,13 @@ def load_sra_facts(path: Path, wanted_srx: set[str]):
             srx = row[idx["srx_accession"]]
             if srx not in wanted_srx:
                 continue
-            key = XML_FIELDS.get(row[idx["field_path"]])
+            field_path = row[idx["field_path"]]
+            key = XML_FIELDS.get(field_path)
+            if not key and field_path.endswith("/INSTRUMENT_MODEL") and field_path.startswith("PLATFORM/"):
+                # The SRA extractor records the platform-specific dynamic path
+                # PLATFORM/<PLATFORM_TYPE>/INSTRUMENT_MODEL; map it to the same
+                # INSTRUMENT anchor used for the dossier (exact-SRX scoped).
+                key = "INSTRUMENT"
             if not key:
                 continue
             facts.setdefault(srx, {}).setdefault(key, []).append((row[idx["value"]], row[idx["response_sha256"]]))
@@ -295,6 +301,7 @@ def main():
     ap.add_argument("--gse", default=None, help="comma-separated subset")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--skip-existing", action="store_true")
+    ap.add_argument("--truncate-scale", type=int, default=1, help="multiplier for field caps; >1 keeps more original text")
     args = ap.parse_args()
 
     work = Path(args.workroot)
@@ -356,6 +363,9 @@ def main():
 
     print("[6/6] writing dossiers...", flush=True)
     generated = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    global CAPS
+    if args.truncate_scale != 1:
+        CAPS = {k: v * args.truncate_scale for k, v in CAPS.items()}
     index_rows = []
     total_units = 0
     for gse in sorted(members.keys()):
