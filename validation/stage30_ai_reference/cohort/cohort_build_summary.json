@@ -1,20 +1,21 @@
 {
   "retained": {
     "A": 451,
-    "B": 465
+    "B": 466
   },
   "admitted": {
     "A": 49,
-    "B": 35
+    "B": 34
   },
-  "diagnostic": 84,
+  "diagnostic": 83,
   "reviewed_supplements": 135,
   "needed": {
     "A": 49,
-    "B": 35
+    "B": 34
   },
   "shortfall": {
     "A": 0,
     "B": 0
-  }
+  },
+  "admitted_gsm_total": 38447
 }

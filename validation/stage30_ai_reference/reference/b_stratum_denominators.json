@@ -1,0 +1,21 @@
+{
+  "b_selection_stratum_gse": 500,
+  "b_mixed_state_counts": {
+    "CONFIRMED": 448,
+    "UNCONFIRMED": 52
+  },
+  "b_independently_confirmed_mixed_assay_denominator": 448,
+  "b_mixed_unconfirmed_gse": 52,
+  "cohort_unit_states": {
+    "TARGET": 19927,
+    "NON_TARGET": 18346,
+    "UNRESOLVED": 190
+  },
+  "b_stratum_member_units": 27397,
+  "b_stratum_unit_states": {
+    "TARGET": 9095,
+    "NON_TARGET": 18112,
+    "UNRESOLVED": 190
+  },
+  "note": "B is a GEO selection stratum. The independently confirmed mixed-assay denominator is the CONFIRMED count; member-level mixed/other-assay specificity uses the evidenced non-target sibling units above, not the full B stratum by assumption."
+}

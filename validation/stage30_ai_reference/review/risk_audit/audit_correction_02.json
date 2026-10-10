@@ -1,0 +1,9 @@
+{
+  "correction_id": "stage30-risk-audit-correction-02",
+  "scope": "GSE166327 GSM5068576..GSM5068581",
+  "change": "axis_rna UNRESOLVED -> TARGET; unit_state UNRESOLVED -> TARGET",
+  "reason": "Full (untruncated) construction text: 'For sample 11-sample 16 ... NEBNext rRNA Depletion Kit ... NEB Next Ultra RNA Library Prep Kit for Illumina'; instrument HiSeq X Ten. The reviewed dossier truncated this paragraph.",
+  "decided_boundary_not_adopted": {
+    "GSE304956": "risk reviewer proposed 71 units UNRESOLVED->TARGET on '1 ug total RNA used for sequencing (AGRF)'; retained UNRESOLVED because no library-construction chemistry is stated anywhere, consistent with the frozen sufficiency rule and similar cases (GSE236299, GSE162294, GSE124197, GSE161307)."
+  }
+}

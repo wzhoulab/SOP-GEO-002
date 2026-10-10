@@ -1,0 +1,184 @@
+{
+  "sampled": 25,
+  "match": 25,
+  "mismatch": 0,
+  "detail": [
+    {
+      "srx": "SRX5554404",
+      "facts": "Illumina HiSeq 3000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 3000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00289_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX18850312",
+      "facts": "Illumina NovaSeq 6000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina NovaSeq 6000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00094_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX3237488",
+      "facts": "NextSeq 500",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>NextSeq 500</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00238_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX18959400",
+      "facts": "NextSeq 500",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>NextSeq 500</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00102_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX6095707",
+      "facts": "Illumina HiSeq 4000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 4000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00294_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX26099084",
+      "facts": "Illumina HiSeq 4000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 4000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00180_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX8149331",
+      "facts": "Illumina HiSeq 4000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 4000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00340_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX6413057",
+      "facts": "Illumina HiSeq 4000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 4000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00295_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX22290594",
+      "facts": "HiSeq X Ten",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>HiSeq X Ten</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00143_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX15369007",
+      "facts": "NextSeq 500",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>NextSeq 500</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00063_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX29715406",
+      "facts": "Illumina NovaSeq 6000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina NovaSeq 6000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00219_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX23203841",
+      "facts": "Illumina NovaSeq 6000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina NovaSeq 6000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00152_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX5279606",
+      "facts": "Illumina HiSeq 4000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 4000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00284_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX28152016",
+      "facts": "Illumina NovaSeq 6000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina NovaSeq 6000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00196_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX14460940",
+      "facts": "Illumina HiSeq 2500",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 2500</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00051_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX23274317",
+      "facts": "Illumina NovaSeq 6000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina NovaSeq 6000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00152_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX14732656",
+      "facts": "NextSeq 500",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>NextSeq 500</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00055_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX6492557",
+      "facts": "Illumina HiSeq 2500",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 2500</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00297_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX10570908",
+      "facts": "Illumina HiSeq 3000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 3000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00019_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX379571",
+      "facts": "Illumina HiSeq 2000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 2000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00265_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX2004160",
+      "facts": "Illumina HiSeq 2000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina HiSeq 2000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00117_attempt_02.xml.gz"
+    },
+    {
+      "srx": "SRX17591661",
+      "facts": "Illumina NovaSeq 6000",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>Illumina NovaSeq 6000</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00079_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX14967231",
+      "facts": "HiSeq X Ten",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>HiSeq X Ten</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00058_attempt_02.xml.gz"
+    },
+    {
+      "srx": "SRX6493318",
+      "facts": "NextSeq 500",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>NextSeq 500</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00305_attempt_01.xml.gz"
+    },
+    {
+      "srx": "SRX7865935",
+      "facts": "NextSeq 500",
+      "xml_platform": "<PLATFORM><ILLUMINA><INSTRUMENT_MODEL>NextSeq 500</INSTRUMENT_MODEL></ILLUMINA></PLATFORM>",
+      "match": true,
+      "response": "efetch/efetch_batch_00330_attempt_01.xml.gz"
+    }
+  ],
+  "note": "Seeded sample of exact SRX with PLATFORM/<type>/INSTRUMENT_MODEL facts; each was compared against its own experiment block in the retained raw efetch XML. 25/25 match; no sibling propagation.",
+  "source": "$WSL reference 20261010T024431Z/sra_experiment_xml/full_cohort/experiment_facts.tsv + efetch responses"
+}

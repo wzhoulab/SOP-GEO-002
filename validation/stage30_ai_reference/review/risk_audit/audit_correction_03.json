@@ -1,0 +1,47 @@
+{
+  "correction_id": "stage30-risk-audit-correction-03",
+  "accepted": {
+    "GSE57700": {
+      "units": 11,
+      "change": "11 units axis_rna UNRESOLVED->TARGET",
+      "reason": "Full extract ends with 'For mRNA deep sequencing analysis, total RNA was isolated by TRIzol ... mRNA with a poly (A) tail was purified and subjected to sequencing library construction' (truncated tail)."
+    },
+    "GSE131809": {
+      "units": 8,
+      "change": "8 RNA units axis_rna UNRESOLVED->TARGET; GSE UNRESOLVED->TARGET (now retained in B)",
+      "reason": "Full extract: 'Total RNA was poly-A selected using the NEBNext Poly(A) mRNA Magnetic Isolation Module' for the *-RNA members."
+    },
+    "GSE335778": {
+      "units": 8,
+      "change": "8 snRNA units axes corrected (bulk TARGET->NON_TARGET, rna NON_TARGET->UNRESOLVED); state unchanged NON_TARGET",
+      "reason": "Single-nucleus partitioning belongs on the bulk axis; the snRNA library method is not stated (UNRESOLVED), consistent with the contract axis definitions."
+    }
+  },
+  "not_adopted": {
+    "GSE304956": {
+      "units": 71,
+      "proposed": "UNRESOLVED->TARGET",
+      "reason": "Full text still names no library construction (only AGRF sequencing from 1 ug total RNA); consistent with GSE236299/GSE162294/GSE124197/GSE161307."
+    },
+    "GSE85252": {
+      "units": 4,
+      "proposed": "NON_TARGET->TARGET",
+      "reason": "dRNA-seq (+TEX 5'-end/TSS) remains a specialised 5'-end assay; frozen reading retained for consistency."
+    },
+    "GSE342477": {
+      "units": 9,
+      "proposed": "UNRESOLVED->NON_TARGET",
+      "reason": "Contradictory GEO bulk prep vs exact-SRX single-cell facts remain an unresolved conflict per the contract."
+    },
+    "GSE182381": {
+      "units": 4,
+      "proposed": "axis_rna TARGET->NON_TARGET",
+      "reason": "Single-cell RNA-axis convention retained (exclusion on bulk axis); unit state unchanged either way."
+    },
+    "GSE225809": {
+      "units": 2,
+      "proposed": "axis changes",
+      "reason": "Perturb-seq convention + barcode amplicon bulk-axis reading; unit states unchanged."
+    }
+  }
+}

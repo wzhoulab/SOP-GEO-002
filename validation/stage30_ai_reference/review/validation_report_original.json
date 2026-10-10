@@ -6,8 +6,8 @@
   "expected_units": 39588,
   "state_counts": {
     "NON_TARGET": 20566,
-    "TARGET": 18430,
-    "UNRESOLVED": 580
+    "TARGET": 18455,
+    "UNRESOLVED": 555
   },
   "issues": {},
   "outputs": {
