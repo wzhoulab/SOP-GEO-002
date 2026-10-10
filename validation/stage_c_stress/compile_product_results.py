@@ -288,6 +288,19 @@ def require_inputs(root=HERE, repo=REPO):
     return integrity
 
 
+def classify_compilation_failure(run, failure):
+    """Distinguish an honest capture gap from an integrity/content failure.
+
+    Stage C must be able to report capture-unavailable GSEs explicitly (Issue
+    #31 lists capture error among the valid states), while a retained archive
+    that fails its checksum or a product record that fails schema/identity
+    assertions still blocks the freeze until the responsible object is resolved.
+    """
+    if not run['entry_exit_code'] or run['capture_error'] or not run['raw_archive']:
+        return 'CAPTURE_UNAVAILABLE', 'Execution capture unresolved: ' + run['capture_error']
+    return 'INTEGRITY_FAILURE', type(failure).__name__ + ':' + str(failure)
+
+
 def latest_invocations(invocations):
     """Select the latest retained observation by recorded completion time.
 
@@ -335,7 +348,7 @@ def main():
     expected_gses = {row['gse_accession'] for row in cohort}
     if set(latest) != expected_gses:
         raise ValueError('Installed-product journal does not account for exactly all 1,000 GSEs')
-    datasets, members, files, errors = [], [], [], []
+    datasets, members, files, errors, unavailable = [], [], [], [], []
     for scope in cohort:
         gse = scope['gse_accession']
         run = latest[gse]
@@ -355,8 +368,9 @@ def main():
             member_rows = current_members(gse, records, run)
             file_rows = pretransfer_files(gse, records, run)
         except (OSError, ValueError, RuntimeError, KeyError, TypeError, tarfile.TarError, UnicodeError) as failure:
-            error = type(failure).__name__ + ':' + str(failure)
-            errors.append((gse, error))
+            kind, message = classify_compilation_failure(run, failure)
+            error = kind + ':' + message
+            (unavailable if kind == 'CAPTURE_UNAVAILABLE' else errors).append((gse, error))
         members.extend(member_rows)
         files.extend(file_rows)
         counts = collections.Counter(row['product_target_state'] for row in member_rows)
@@ -387,10 +401,13 @@ def main():
             product_file_references_sha256=sha_file(HERE / 'file_references.tsv'),
             product_execution_results_sha256=journal_hash,
             product_gse_count=len(datasets), product_member_count=len(members),
-            product_file_reference_rows=len(files), product_invocation_rows=len(invocations))
+            product_file_reference_rows=len(files), product_invocation_rows=len(invocations),
+            product_capture_unavailable_gse=len(unavailable),
+            product_capture_unavailable=';'.join(gse for gse, _ in unavailable))
         (HERE / 'integrity.json').write_text(json.dumps(integrity, indent=2, sort_keys=True) + '\n')
     print(json.dumps({'gse': len(datasets), 'member_relationships': len(members), 'file_reference_rows': len(files),
-                      'compilation_errors': errors, 'frozen': args.freeze}))
+                      'compilation_errors': errors, 'capture_unavailable_gse': [gse for gse, _ in unavailable],
+                      'frozen': args.freeze}))
 
 
 if __name__ == '__main__':

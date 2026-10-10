@@ -143,6 +143,15 @@ class ProductProjection(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'differs from approved set'):
             COMPILE.pretransfer_files('GSE1', records, self.execution())
 
+    def test_compilation_failure_classification_distinguishes_capture_gap(self):
+        captured = dict(entry_exit_code='2', capture_error='', raw_archive='stopped/x.tar.gz')
+        kind, _ = COMPILE.classify_compilation_failure(captured, ValueError('retained archive checksum mismatch'))
+        self.assertEqual(kind, 'INTEGRITY_FAILURE')
+        timed_out = dict(entry_exit_code='', capture_error='ENTRY_TIMEOUT', raw_archive='')
+        kind, message = COMPILE.classify_compilation_failure(timed_out, ValueError('Execution capture unresolved'))
+        self.assertEqual(kind, 'CAPTURE_UNAVAILABLE')
+        self.assertIn('ENTRY_TIMEOUT', message)
+
     def test_compiler_refuses_a_tampered_roster(self):
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
