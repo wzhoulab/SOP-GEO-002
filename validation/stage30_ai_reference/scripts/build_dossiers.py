@@ -243,7 +243,8 @@ def write_dossier(gse, rec, members, rels, facts, status, ena, cohort_row, out_p
     for srx in sorted(srx_set):
         st = status.get(srx)
         if st:
-            add(f"X:{srx}.STATUS| {st['experiment_xml_state']} | esearch={st['exact_esearch_state']} | efetch_sha={st['exact_experiment_response_sha256'][:12]}")
+            sha = st.get("exact_experiment_response_sha256") or ""
+            add(f"X:{srx}.STATUS| {st.get('experiment_xml_state','UNKNOWN')} | esearch={st.get('exact_esearch_state','')} | efetch_sha={sha[:12]}")
         f = facts.get(srx)
         if f:
             for key in ("TITLE", "STRATEGY", "SOURCE", "SELECTION", "LAYOUT", "NAME", "INSTRUMENT"):

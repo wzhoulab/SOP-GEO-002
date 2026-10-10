@@ -118,9 +118,47 @@ def main() -> int:
     # 2. extract
     subprocess.run([sys.executable, str(SCRIPTS / "extract_geo_soft.py"), "--candidates", str(cand_tsv), "--out", str(snap / "geo_parsed"), "--snapshot", "STAGE30_SUPP"], check=True)
     relations = snap / "geo_parsed" / "qualified_srx_relations.tsv"
-    # 3. archive facts
-    subprocess.run([sys.executable, str(SCRIPTS / "fetch_sra_experiment_xml.py"), "--relations", str(relations), "--output-root", str(snap / "sra_experiment_xml")], check=True)
+    # 3a. split SRX (NCBI) from ERX/DRX (ENA-only) accessions
+    srx_rows = []
+    all_accessions = set()
+    with open(relations) as fh:
+        rd = csv.DictReader(fh, delimiter="\t")
+        header = rd.fieldnames
+        for row in rd:
+            acc = row["srx_accession"].upper()
+            all_accessions.add(acc)
+            if acc.startswith("SRX"):
+                srx_rows.append(row)
+    srx_relations = snap / "geo_parsed" / "qualified_srx_relations_srx_only.tsv"
+    with open(srx_relations, "w", newline="") as fh:
+        w = csv.DictWriter(fh, delimiter="\t", fieldnames=header)
+        w.writeheader()
+        w.writerows(srx_rows)
+    # 3b. exact SRA XML for SRX; ENA for all accessions
+    if srx_rows:
+        subprocess.run([sys.executable, str(SCRIPTS / "fetch_sra_experiment_xml.py"), "--relations", str(srx_relations), "--output-root", str(snap / "sra_experiment_xml")], check=True)
+    else:
+        (snap / "sra_experiment_xml").mkdir(exist_ok=True)
+        (snap / "sra_experiment_xml" / "experiment_facts.tsv").write_text("srx_accession\tfield_path\tvalue\tresponse_sha256\tresponse_path\tretrieved_utc\tbatch_id\n")
     subprocess.run([sys.executable, str(SCRIPTS / "fetch_ena_read_run.py"), "--relations", str(relations), "--output-root", str(snap / "ena")], check=True)
+    # 3c. status file: XML present / unresolved (SRX) or ENA-only accession
+    facts_present = set()
+    facts_path = snap / "sra_experiment_xml" / "experiment_facts.tsv"
+    if facts_path.exists():
+        with open(facts_path) as fh:
+            rd = csv.DictReader(fh, delimiter="\t")
+            for row in rd:
+                facts_present.add(row["srx_accession"].upper())
+    with open(snap / "sra_accession_status.tsv", "w", newline="") as fh:
+        w = csv.writer(fh, delimiter="\t")
+        w.writerow(["srx_accession", "experiment_xml_state"])
+        for acc in sorted(all_accessions):
+            if acc in facts_present:
+                w.writerow([acc, "EXACT_EXPERIMENT_XML_PRESENT"])
+            elif acc.startswith("SRX"):
+                w.writerow([acc, "EXACT_XML_UNAVAILABLE"])
+            else:
+                w.writerow([acc, "NON_NCBI_ACCESSION_ENA_ONLY"])
     # 4. dossiers
     cohort = snap / "cohort.tsv"
     with open(cohort, "w", newline="") as fh:
@@ -135,6 +173,7 @@ def main() -> int:
         "--geo-fields", str(snap / "geo_parsed" / "geo_fields.jsonl.gz"),
         "--membership", str(snap / "geo_parsed" / "gsm_membership_observations.tsv"),
         "--relations", str(relations),
+        "--status", str(snap / "sra_accession_status.tsv"),
         "--sra-facts", str(snap / "sra_experiment_xml" / "experiment_facts.tsv"),
         "--ena", str(snap / "ena" / "ena_run_metadata.tsv"),
         "--snapshot", "STAGE30_SUPP",
