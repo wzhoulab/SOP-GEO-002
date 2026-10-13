@@ -231,6 +231,21 @@ class ReferenceJoin(unittest.TestCase):
         self.assertEqual(counts['paired_determinate_denominator'], 3)
         self.assertEqual(counts['reference_unresolved_members'], 1)
 
+    def test_target_exclusion_breakdown_keeps_predicates_distinct(self):
+        # Owner review 6135698430: "at least one excluded" must not imply "all excluded".
+        per_gse = {
+            'GSE_full': {'correct_target_units': 0, 'excluded_target_units': 5,
+                         'unavailable_target_units': 0, 'unresolved_target_units': 0, 'unassessed_target_units': 0},
+            'GSE_partial': {'correct_target_units': 0, 'excluded_target_units': 3,
+                            'unavailable_target_units': 0, 'unresolved_target_units': 2, 'unassessed_target_units': 0},
+            'GSE_recognized': {'correct_target_units': 1, 'excluded_target_units': 2,
+                               'unavailable_target_units': 0, 'unresolved_target_units': 0, 'unassessed_target_units': 0},
+        }
+        with_excluded, fully_excluded, open_units = COMPARE.target_exclusion_breakdown(per_gse)
+        self.assertEqual(with_excluded, {'GSE_full', 'GSE_partial'})
+        self.assertEqual(fully_excluded, {'GSE_full'})
+        self.assertEqual(open_units, 2)
+
 
 if __name__ == '__main__':
     unittest.main()

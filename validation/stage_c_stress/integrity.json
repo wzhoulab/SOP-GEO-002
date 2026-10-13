@@ -9,9 +9,34 @@
   },
   "comparison_frozen_utc": "2026-10-13T00:43:40.263042+00:00",
   "comparison_member_comparison_sha256": "4054d71d4675081c0c25929f15211e363b846daa34b8f2355b3c621ffa50f536",
-  "comparison_metrics_sha256": "2f35f28de166ff1c06aace0443c610367edea65bb32dd452e4c07ec630e93553",
+  "comparison_metrics_revision": 2,
+  "comparison_metrics_sha256": "1e3a8411c03bcaae6685759162444899fa6d3ed48c71c60e3231ec98e82304be",
   "comparison_ownership_sha256": "cfa863888bc7c7b083afda2862a07d9fe56d3a2f22662295ab7cf244e7063206",
   "comparison_product_only_sha256": "5ecc0c4dd21aceec614c12518ed6ea38a01bc62f8da5ceb5e708204899b3dc20",
+  "comparison_revision_history": [
+    {
+      "current_raw_observations_untouched": true,
+      "files_rewritten": {
+        "comparison_member_comparison_sha256": "4054d71d4675081c0c25929f15211e363b846daa34b8f2355b3c621ffa50f536",
+        "comparison_metrics_sha256": "1e3a8411c03bcaae6685759162444899fa6d3ed48c71c60e3231ec98e82304be",
+        "comparison_ownership_sha256": "cfa863888bc7c7b083afda2862a07d9fe56d3a2f22662295ab7cf244e7063206",
+        "comparison_product_only_sha256": "5ecc0c4dd21aceec614c12518ed6ea38a01bc62f8da5ceb5e708204899b3dc20"
+      },
+      "prior": {
+        "comparison_frozen_utc": "2026-10-13T00:43:40.263042+00:00",
+        "comparison_member_comparison_sha256": "4054d71d4675081c0c25929f15211e363b846daa34b8f2355b3c621ffa50f536",
+        "comparison_metrics_revision": null,
+        "comparison_metrics_sha256": "2f35f28de166ff1c06aace0443c610367edea65bb32dd452e4c07ec630e93553",
+        "comparison_ownership_sha256": "cfa863888bc7c7b083afda2862a07d9fe56d3a2f22662295ab7cf244e7063206",
+        "comparison_product_only_sha256": "5ecc0c4dd21aceec614c12518ed6ea38a01bc62f8da5ceb5e708204899b3dc20",
+        "comparison_row_count": 38463
+      },
+      "prior_baseline_commit": "e479c2af4498bc1d45eea2cba676a915aeda697f",
+      "reason": "Owner review 6135698430: split GSE target-exclusion predicates (43 any-excluded / 38 all-excluded / 5 with 61 open target units); clarify safety headline 159 approved runs vs 129 frozen expected-set units (211 objects / 12 GSEs); supersedes derived metrics of commit e479c2af4498bc1d45eea2cba676a915aeda697f",
+      "revised_utc": "2026-10-13T01:10:00.593988+00:00",
+      "revision": 2
+    }
+  ],
   "comparison_row_count": 38463,
   "created_utc": "2026-10-10T15:01:37Z",
   "formal_archive_sha256": "68973d30b491d869484ba02ad326344544e8377936bc0f2675e102439893a677",
@@ -19,6 +44,7 @@
   "formal_tag": "v1.6.1",
   "formal_tag_commit": "5034c368bb4957985bf5916e94ad0b3eadc75c7b",
   "formal_version": "1.6.1",
+  "fully_excluded_target_gse": 38,
   "gse_reference_path": "validation/stage30_ai_reference/reference/gse_reference.tsv",
   "gse_reference_sha256": "c11d06264d416d596df0e1e81b44873c82d48788c2f2ee04e39ce5fb3b6978d1",
   "host": {
@@ -48,5 +74,7 @@
   "stage": "SOP-GEO-002 v1.6.2 Stage C installed v1.6.1 target-positive 1,000-GSE zero-reads stress test",
   "stage_contract": "https://github.com/wzhoulab/SOP-GEO-002/issues/31",
   "units_cohort_path": "validation/stage30_ai_reference/reference/units_cohort.tsv.gz",
-  "units_cohort_sha256": "a6d6a4d79eb1ffcadbfe152a2200ec236f9923eefe2509135e11048da5102667"
+  "units_cohort_sha256": "a6d6a4d79eb1ffcadbfe152a2200ec236f9923eefe2509135e11048da5102667",
+  "unrecognized_with_excluded_target_gse": 43,
+  "unrecognized_with_open_target_gse": 5
 }

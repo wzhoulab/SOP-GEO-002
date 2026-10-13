@@ -7,7 +7,7 @@
 
 ## 1. Run summary
 
-**Outcome: COMPLETE measurement of all 1,000 accepted GSEs with zero read-file transfers — supported target recognition is 56.7% of GSEs, with 159 confirmed non-target units (211 expected FASTQ objects) reaching the frozen pre-transfer scope.**
+**Outcome: COMPLETE measurement of all 1,000 accepted GSEs with zero read-file transfers — supported target recognition is 56.7% of GSEs; 159 confirmed non-target member units were falsely called TARGET and had product-approved runs, and 129 of those units entered supported frozen expected-artifact sets (211 expected FASTQ objects across 12 GSEs). No read was transferred.**
 
 All 1,000 independently reference-confirmed target-bearing GSEs were invoked through the **real installed v1.6.1 command** from an isolated Stage-owned HOME. The harness answered only `A`/All at the eligible-GSM selection and `Q`/Quit after capturing the pre-transfer candidate at the authorization prompt; `read_file_transfers_authorized=0` for every attempt and no FASTQ/SRA/read payload exists anywhere in the Stage evidence.
 
@@ -83,7 +83,7 @@ Product observation stages: `identity_resolution` 438, `metadata_preflight` 561,
 
 ### 6.2 Primary metrics (fixed reference denominators)
 
-**GSE correct target recognition — 1,000 GSEs.** 567 correct (56.7%; A 295/500 = 59.0%, B 272/500 = 54.4%). 571 GSEs had at least one product TARGET call; 4 GSEs called TARGET only on non-reference-target (non-target) members; 429 GSEs made no TARGET call; 43 GSEs had every reference target member incorrectly called NON_TARGET.
+**GSE correct target recognition — 1,000 GSEs.** 567 correct (56.7%; A 295/500 = 59.0%, B 272/500 = 54.4%). 571 GSEs had at least one product TARGET call; 4 GSEs called TARGET only on non-reference-target (non-target) members; 429 GSEs made no TARGET call; 43 GSEs were unrecognized with at least one reference TARGET member definitively excluded and none correctly recognized — in **38** of them every reference TARGET member was definitively excluded, while **5** also left 61 reference TARGET members product-UNRESOLVED (no unavailable/unassessed target members in these GSEs). The stricter "every member excluded" statement is not implied by the 43-GSE predicate and is reported separately.
 
 **Target-member coverage — 19,927 TARGET units.** Correct TARGET 11,271 (56.6%); incorrectly NON_TARGET 1,102; product UNRESOLVED 7,542; unavailable 12. GSM-only target units (383): 224 correct, 10 incorrect, 149 unresolved. Paired-determinate sensitivity 91.1% (11,271 / 12,373 paired determinate).
 
@@ -97,7 +97,7 @@ Product observation stages: `identity_resolution` 438, `metadata_preflight` 561,
 
 **Supported pre-transfer reachability — 1,000 GSEs.** 433 supported frozen non-empty expected sets; 120 stopped for review; 8 FAILURE; 438 identity/selection stops; 1 discovery failure. Among the 567 recognized GSEs: 429 supported (75.7%), 128 preflight-without-supported-set, 10 not reached.
 
-**Unsafe scope propagation.** 159 confirmed non-target units had product-approved runs (159 SRRs); 129 of those units (211 expected FASTQ objects, 12 GSEs) entered supported frozen expected sets; no UNRESOLVED-unit approvals; no product-only member relations.
+**Unsafe scope propagation.** 159 confirmed non-target units were falsely called TARGET and had product-approved runs (159 approved SRRs); 129 of those 159 units entered supported frozen expected sets (the remaining 30 approved units did not reach the frozen set), corresponding to **211 expected FASTQ objects across 12 GSEs**; no UNRESOLVED-unit approvals; no product-only member relations; no read was transferred.
 
 ### 6.3 Evidence-derived discrepancy ownership
 

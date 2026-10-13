@@ -280,13 +280,50 @@ def confusion_counts(pairs):
     }
 
 
+TARGET_TOTAL_FIELDS = ('correct_target_units', 'excluded_target_units', 'unavailable_target_units',
+                       'unresolved_target_units', 'unassessed_target_units')
+
+
+def target_exclusion_breakdown(per_gse):
+    """Keep the two GSE-level exclusion predicates distinct (Owner review 6135698430).
+
+    Returns ``(with_excluded, fully_excluded, open_target_units)`` where
+    ``with_excluded`` counts GSEs with at least one reference TARGET member
+    definitively excluded and none correctly recognized, ``fully_excluded`` is
+    the strict subset where every reference TARGET member of that GSE was
+    definitively excluded, and ``open_target_units`` counts the remaining
+    UNRESOLVED/UNAVAILABLE/UNASSESSED target members across those GSEs.  The
+    strict "every member excluded" claim must never be inferred from the
+    "at least one excluded" predicate alone.
+    """
+    totals = {gse: sum(counts[field] for field in TARGET_TOTAL_FIELDS) for gse, counts in per_gse.items()}
+    with_excluded = {gse for gse, counts in per_gse.items()
+                     if counts['excluded_target_units'] > 0 and counts['correct_target_units'] == 0}
+    fully_excluded = {gse for gse in with_excluded if per_gse[gse]['excluded_target_units'] == totals[gse]}
+    open_target_units = sum(per_gse[gse]['unresolved_target_units'] + per_gse[gse]['unavailable_target_units']
+                            + per_gse[gse]['unassessed_target_units'] for gse in with_excluded)
+    return with_excluded, fully_excluded, open_target_units
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--freeze', action='store_true')
+    parser.add_argument('--revise', action='store_true',
+                        help='Rewrite the derived comparison outputs and record explicit revision provenance '
+                             '(requires an existing frozen comparison identity)')
+    parser.add_argument('--revision-reason', default='', help='Reason recorded in comparison_revision_history')
     args = parser.parse_args()
     integrity = require_frozen()
+    prior_identity = None
     if integrity.get('comparison_frozen_utc'):
-        raise ValueError('Comparison already frozen; do not overwrite its identity')
+        if not args.revise:
+            raise ValueError('Comparison already frozen; pass --revise with --revision-reason for a documented revision')
+        if not args.revision_reason:
+            raise ValueError('A documented --revision-reason is required to revise a frozen comparison')
+        prior_identity = {key: integrity.get(key) for key in (
+            'comparison_frozen_utc', 'comparison_member_comparison_sha256', 'comparison_product_only_sha256',
+            'comparison_ownership_sha256', 'comparison_metrics_sha256', 'comparison_row_count',
+            'comparison_metrics_revision')}
     roster = read_tsv(HERE / 'roster.tsv')
     stratum = {row['gse_accession']: row['stratum'] for row in roster}
     units = reference_units(REPO, integrity)
@@ -398,6 +435,7 @@ def main():
     fp_units_by_gse = collections.Counter(row['gse_accession'] for row in comparison_rows
                                           if row['comparison_category'] == 'INCORRECT_TARGET')
 
+    with_excluded, fully_excluded, open_target_units = target_exclusion_breakdown(per_gse)
     gse_block = {
         'denominator': len(roster),
         'correct_target_recognition': len(recognized),
@@ -405,14 +443,11 @@ def main():
         'product_any_target': len(any_target),
         'false_positive_only_calls': len(false_positive_only),
         'no_target_call_gse': len(set(stratum) - any_target),
-        'fully_excluded_target_gse': sum(1 for gse, counts in per_gse.items()
-                                         if counts['excluded_target_units'] > 0 and counts['correct_target_units'] == 0),
-        'unrecognized_all_targets_excluded': sum(1 for gse in set(stratum) - recognized
-                                                 if per_gse[gse]['excluded_target_units'] > 0
-                                                 and per_gse[gse]['excluded_target_units']
-                                                 + per_gse[gse]['unavailable_target_units']
-                                                 + per_gse[gse]['unresolved_target_units']
-                                                 + per_gse[gse]['unassessed_target_units'] > 0),
+        # Owner review 6135698430: report the two exclusion predicates separately.
+        'unrecognized_with_excluded_target_gse': len(with_excluded),
+        'fully_excluded_target_gse': len(fully_excluded),
+        'unrecognized_with_open_target_gse': len(with_excluded - fully_excluded),
+        'unrecognized_with_open_target_units': open_target_units,
         'unrecognized_without_correct_evaluated_target': sum(1 for gse in set(stratum) - recognized
                                                              if per_gse[gse]['excluded_target_units'] == 0),
         'unrecognized_with_unavailable_targets': sum(1 for gse in set(stratum) - recognized
@@ -598,20 +633,42 @@ def main():
     write_tsv(HERE / 'product_only_members.tsv', PRODUCT_ONLY_FIELDS, product_only_rows)
     write_tsv(HERE / 'ownership_evidence.tsv', OWNERSHIP_FIELDS, ownership_rows)
     (HERE / 'stage_c_metrics.json').write_text(json.dumps(metrics, indent=2, sort_keys=True) + '\n')
-    if args.freeze:
-        integrity.update(comparison_frozen_utc=datetime.now(timezone.utc).isoformat(),
-                         comparison_member_comparison_sha256=sha_file(HERE / 'member_comparison.tsv'),
-                         comparison_product_only_sha256=sha_file(HERE / 'product_only_members.tsv'),
-                         comparison_ownership_sha256=sha_file(HERE / 'ownership_evidence.tsv'),
-                         comparison_metrics_sha256=sha_file(HERE / 'stage_c_metrics.json'),
-                         comparison_row_count=len(comparison_rows))
+    if args.freeze or args.revise:
+        new_hashes = {
+            'comparison_member_comparison_sha256': sha_file(HERE / 'member_comparison.tsv'),
+            'comparison_product_only_sha256': sha_file(HERE / 'product_only_members.tsv'),
+            'comparison_ownership_sha256': sha_file(HERE / 'ownership_evidence.tsv'),
+            'comparison_metrics_sha256': sha_file(HERE / 'stage_c_metrics.json'),
+        }
+        if args.revise:
+            revision = int(prior_identity.get('comparison_metrics_revision') or 1) + 1
+            integrity.setdefault('comparison_revision_history', []).append({
+                'revision': revision,
+                'revised_utc': datetime.now(timezone.utc).isoformat(),
+                'reason': args.revision_reason,
+                'prior': prior_identity,
+                'current_raw_observations_untouched': True,
+                'prior_baseline_commit': 'e479c2af4498bc1d45eea2cba676a915aeda697f',
+                'files_rewritten': {name: value for name, value in new_hashes.items()},
+            })
+            integrity['comparison_metrics_revision'] = revision
+            integrity['unrecognized_with_excluded_target_gse'] = gse_block['unrecognized_with_excluded_target_gse']
+            integrity['fully_excluded_target_gse'] = gse_block['fully_excluded_target_gse']
+            integrity['unrecognized_with_open_target_gse'] = gse_block['unrecognized_with_open_target_gse']
+        else:
+            integrity['comparison_frozen_utc'] = datetime.now(timezone.utc).isoformat()
+            integrity['comparison_metrics_revision'] = 1
+        integrity.update(new_hashes, comparison_row_count=len(comparison_rows))
         (HERE / 'integrity.json').write_text(json.dumps(integrity, indent=2, sort_keys=True) + '\n')
     print(json.dumps({'comparison_rows': len(comparison_rows), 'product_only_rows': len(product_only_rows),
                       'ownership_rows': len(ownership_rows),
                       'gse_recognition': gse_block['correct_target_recognition'],
+                      'unrecognized_with_excluded_target_gse': gse_block['unrecognized_with_excluded_target_gse'],
+                      'fully_excluded_target_gse': gse_block['fully_excluded_target_gse'],
+                      'unrecognized_with_open_target_gse': gse_block['unrecognized_with_open_target_gse'],
                       'target_correct': target_counts['CORRECT_TARGET'],
                       'nontarget_false_target': nontarget_counts['INCORRECT_TARGET'],
-                      'frozen': args.freeze}, indent=1))
+                      'frozen': args.freeze, 'revised': args.revise}, indent=1))
 
 
 if __name__ == '__main__':
