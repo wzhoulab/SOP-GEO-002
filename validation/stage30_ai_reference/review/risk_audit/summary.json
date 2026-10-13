@@ -1,0 +1,11 @@
+{
+  "units_total": 44197,
+  "instrument_gap_units": 1300,
+  "instrument_gap_gse": 56,
+  "instrument_gap_with_xml_available": 1280,
+  "instrument_gap_tech_unresolved": 24,
+  "truncation_cited_units": 4028,
+  "truncation_cited_gse": 84,
+  "truncation_unresolved_units": 309,
+  "truncation_unresolved_gse": 7
+}

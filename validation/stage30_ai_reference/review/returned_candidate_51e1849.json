@@ -1,0 +1,23 @@
+{
+  "returned_candidate": {
+    "commit": "51e184923ed3705e9b6ab669807c9a6f3b55d338",
+    "branch": "work/v1.6.2-ai-reference-cohort-stage-b",
+    "returned_utc": "2026-10-10",
+    "owner_review_comments": [
+      "6097766095",
+      "6098047717"
+    ],
+    "sha256": {
+      "cohort/new_cohort.tsv": "aee6ba6380372e8ccf6245868f0f9c68ffded229794e80f1888b0acc81fb3f1b",
+      "reference/gse_reference.tsv": "87617fad409fa08483245cd28677a79016d07bef9315dbe3d97e69a16ecfd12c",
+      "reference/units_cohort.tsv.gz": "68975d3181bda8b2cf38067cb01e1f0ad34e3e8759b0152f32808cbf90738318"
+    },
+    "verified_defects": [
+      "GSE84458 (A supplement) shared all 15 target GSM/SRX units with GSE84460 (B retained) and was its directly linked SubSeries; cross-stratum independence check was missing.",
+      "84 SUPPLEMENT_ADMITTED rows had empty geo_source_sha256 in cohort/new_cohort.tsv (builder wrote empty literal).",
+      "build_dossiers.py did not map dynamic PLATFORM/<type>/INSTRUMENT_MODEL facts to X:<SRX>.INSTRUMENT anchors.",
+      "Long method fields were truncated in the AI dossiers for 249 cohort GSEs (20,149 truncated field lines)."
+    ],
+    "preservation": "The exact files remain in git history at commit 51e1849; this record is the returned-identity reference and must not be overwritten."
+  }
+}

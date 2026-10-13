@@ -1,0 +1,6 @@
+gse_accession	stratum	selection_event_order	review_unit_count	dossier_path	dossier_sha256	geo_source_sha256
+GSE17312	B	3366	633	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE17312.txt	d6039200bb8fba482c08255d9f738120968d1d1b6cb622d70880ec56b6b9661a	0c1d9e293e2b1688bc3eb521e787f57fd20e83af15f9ec7a510bc44f1de14485
+GSE283643	B	3368	24	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE283643.txt	7ef56eab2a5fa5f1fd11f44d63f00a3f455f6d5942daa38d4724c79173130eb5	a0104a59b921576702279c2806e27cf00a3eff86873195cd22d7c450a9ead938
+GSE41154	B	3398	12	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE41154.txt	e17e3311de5965cda578af8bafdc9a6577c7b8ac37895f7136acaeaee0c9272a	f9cc337c5d717954be5958adacf2c3c2c2e842bd18e4c3ba86e196b8ce1085d6
+GSE229668	B	3404	30	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE229668.txt	78b8f62d3cb58fdfd497ca03ffc30b70215b628c55224c3af06b4e8710143110	44923ea227198ea0653561fe31662d589ec9f5686dd5292e3b89850c929177d6
+GSE224300	B	3416	69	/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/dossiers/original/GSE224300.txt	5ae92ef774bf03d8a2e02a386facd9eb19cfcdd1d092b39d1062aa98827933b6	bd2f2f5b2adbd5ae5628fe6bd1993014443af26f90ea565225343ef64b313716

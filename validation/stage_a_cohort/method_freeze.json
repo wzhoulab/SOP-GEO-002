@@ -1,0 +1,88 @@
+{
+  "record": "SOP-GEO-002 v1.6.2 Issue #28 Stage A selection-method freeze",
+  "state": "FROZEN_BEFORE_NEW_CANDIDATE_SCREENING",
+  "frozen_utc": "2026-10-09T02:40:52Z",
+  "authority": "https://github.com/wzhoulab/SOP-GEO-002/issues/28",
+  "baseline": {
+    "formal_tag": "v1.6.1",
+    "formal_commit": "5034c368bb4957985bf5916e94ad0b3eadc75c7b",
+    "stage_branch_base": "d83b31f7c42099260e2904ee9da6a47dcd76f21c",
+    "project_agents_sha256": "a3a12f1984aae1123b076c83e6899b781654954a44773a76d8662312e691d424",
+    "scientific_contract_sha256": "49d58573d97ecc4455197e6bd604778a136ad43fcdb8e87dd309c836d9d76677",
+    "accepted_validation_readme_sha256": "91e095e700ba3d6196a79776a532fa6836ea949cee223e179978fbde0a37e67d",
+    "historical_cohort_rows": 1000,
+    "historical_cohort_sha256": "9b180367c7ed6e4ea6eb8d6ceb87597508da8cd337251278996b4b2030c9cee8"
+  },
+  "source_snapshot": {
+    "path": "/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-cohort-feasibility",
+    "run_id": "20261008T052411Z",
+    "source": "NCBI GEO DataSets, Entrez E-utilities db=gds; GEO Series Family SOFT",
+    "esearch_interval_utc": ["2026-10-08T05:24:11Z", "2026-10-08T05:27:11Z"],
+    "snapshot_inventory_path": "source_inventory.tsv",
+    "snapshot_inventory_sha256": "ab37494a577515ed9303bbf9ffab3e54f989205f390577306716dde9d6cf31f0",
+    "input_sha256": {
+      "metadata/query_uid_accession_membership.tsv.gz": "00f90c250049528f243ab72f5f42ab788fe3beb1e0df6d3ea2643b554d86083a",
+      "metadata/uid_to_gse_crosswalk.tsv": "77c0d4d5538a3e4bf7ca9d2f66e0b1c452469e4a45ce51ae71c9d5adbf0a8d46",
+      "metadata/query_summary.tsv": "f1eac3ca1c8d4e3c3b2cf22e2cd0809c35357bd395efe881efcd119bd480b681",
+      "metadata/regeneration_manifest.json": "12ee2dd62fa4e7d629a150ad242042ae47ac08d5401701b98f19387687acbc38",
+      "metadata/accepted_v1.6.1_gse_gsm_membership.tsv.gz": "9e99ef75e6a481c42522f36439ce54c3516e1c93224735d939dc2524aecfcb59",
+      "inputs/v1.6.1_accepted_cohort_manifest.tsv": "9b180367c7ed6e4ea6eb8d6ceb87597508da8cd337251278996b4b2030c9cee8"
+    },
+    "observed_query_translations_and_warnings_are_frozen_from": "metadata/query_summary.tsv"
+  },
+  "denominator": {"A": 500, "B": 500, "total_unique_gse": 1000, "C_in_principal_cohort": 0},
+  "frames": {
+    "A": {"query_ids": ["Q1", "Q2", "Q3", "Q4"], "accession_union_before_old_exclusion": 164134, "accession_union_after_old_exclusion": 163187},
+    "B": {"query_ids": ["Q5", "Q6"], "accession_union_before_old_exclusion": 35503, "accession_union_after_old_exclusion": 35141},
+    "cross_frame_accessions_before_old_exclusion": 35503,
+    "cross_frame_accessions_after_old_exclusion": 35141,
+    "union_after_old_exclusion": 163187,
+    "old_accession_exclusion_count_in_union": 947,
+    "conditioning": "Target-enriched selection conditional on the frozen GEO query frames and source snapshot; not a random sample of all GEO."
+  },
+  "ordering": {
+    "seed": "SOP-GEO-002-issue28-stage-a-20261009",
+    "digest": "SHA-256(seed + NUL + frame name + NUL + uppercase GSE accession)",
+    "within_frame_order": "ascending lowercase hexadecimal digest, then accession",
+    "event_schedule": "interleave one next A rank then one next B rank, starting with A",
+    "cross_frame_duplicate": "retain both ranks and membership; retrieve/adjudicate once; consider for a quota only at the event matching its exclusive evidence label",
+    "new_cohort_conflict_priority": "earliest matching-stratum event in the frozen interleaved schedule"
+  },
+  "allowed_fields": {
+    "series": ["title", "summary", "overall_design", "type", "relation", "sample_id"],
+    "gsm": ["title", "source_name_ch1", "characteristics_ch1", "molecule_ch1", "extract_protocol_ch1", "growth_protocol_ch1", "treatment_protocol_ch1", "label_ch1", "label_protocol_ch1", "hyb_protocol", "library_strategy", "library_source", "library_selection", "instrument_model", "platform_id", "organism_ch1"],
+    "provenance": ["entity accession", "source URL/status/time/byte count/SHA-256", "source line number per retained field"],
+    "excluded_from_selection_evidence": ["contact/submitter fields", "publication-only claims", "downstream-analysis text", "supplementary-file availability", "GEO-002 product/reference output", "SRA/ENA run metadata"]
+  },
+  "categories": {
+    "A": "direct current GSM evidence supports ordinary conventional broad RNA-seq and bulk/population material; no other actual measurement branch evidenced in the uniformly reviewed fields of this GSE",
+    "B": "the same GSE has direct current GSM evidence for ordinary conventional broad RNA-seq and at least one distinct actual assay branch assigned to GSMs or explicitly to the current Series design",
+    "C": "specific positive current RNA-sequencing candidate evidence with a genuine unresolved/conflicting Series/GSM method or member-assignment fact; separate from principal denominator",
+    "OTHER": "available internally consistent GEO Series/GSM evidence does not establish an ordinary conventional bulk RNA-seq candidate",
+    "UNASSESSABLE": "source/identity/membership cannot be evaluated; never relabel as C"
+  },
+  "independence": {
+    "old_roster": "exclude all exact accession matches; exclude any observed shared GSM with any old GSE; exclude any directly documented GEO SuperSeries/SubSeries relationship with any old GSE",
+    "within_candidate": "no selected pair may share a confirmed GSM or a directly documented GEO SuperSeries/SubSeries relation",
+    "family_edge_sources": "official Family SOFT relation field on either endpoint; retain exact source accession/text/hash",
+    "transitive_closure": false,
+    "not_authoritative_edges": ["shared BioProject/BioSample", "similar titles", "file names", "research similarity"],
+    "mandatory_regression": "GSE334980 must be excluded because 60 of its 62 GSM overlap old-cohort children GSE334922/GSE334923"
+  },
+  "retrieval": {
+    "endpoint_template": "https://ftp.ncbi.nlm.nih.gov/geo/series/{geo_group}/{GSE}/soft/{GSE}_family.soft.gz",
+    "max_attempts": 3,
+    "timeout_seconds": 60,
+    "retryable": ["HTTP 429", "HTTP 5xx", "network/timeout error"],
+    "terminal": ["HTTP 404", "HTTP 410", "other permanent HTTP 4xx", "invalid gzip", "Series identity mismatch"],
+    "backoff_seconds": [2, 4],
+    "minimum_interrequest_seconds": 0.4,
+    "source_failure_action": "record every attempt and UNASSESSABLE disposition; continue only in frozen order"
+  },
+  "prohibitions": ["no SRA/ENA full eligibility adjudication", "no GEO-002 eligibility engine", "no product outcome-based sampling", "no FASTQ/read transfer", "no query expansion after candidate outcomes", "no threshold/quota reduction", "no reference construction", "no 1000-GSE product pressure test", "no merge/tag/release"],
+  "frozen_procedure_code_sha256": {
+    "validation/stage_a_cohort/scripts/build_candidate_frames.py": "3b70ef8af2b5741af4e81c98df53747184c0c0ece1443479c55ed3c69b8732fd",
+    "validation/stage_a_cohort/scripts/fetch_old_family_relations.py": "ef3906b7c9afaf0727d4315338a536ba78da929c0b46c2297c5869671ebf5596"
+  },
+  "reproducibility_scripts": ["validation/stage_a_cohort/scripts/build_candidate_frames.py", "validation/stage_a_cohort/scripts/fetch_old_family_relations.py", "validation/stage_a_cohort/scripts/screen_candidates.py", "validation/stage_a_cohort/scripts/verify_cohort.py"]
+}

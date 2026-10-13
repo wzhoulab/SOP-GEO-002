@@ -1,15 +1,21 @@
-# SOP-GEO-002 v1.6.1 scientific contract
+# SOP-GEO-002 v1.6.2 scientific contract
 
-This is the Current Formal v1.6.1 contract: the accepted v1.6.0 contract
+This is the Current Formal v1.6.2 contract: the accepted v1.6.0 contract
 (v1.5.1 with the Stage A frozen G1–G5, R1–R3 and fetchngs 1.13 changes, accepted
 under [issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21), qualified
 by Stage C, and released through
 [issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23)) carried forward
 unchanged. v1.6.1, closed out under
 [issue #26](https://github.com/wzhoulab/SOP-GEO-002/issues/26) from the accepted
-[issue #25](https://github.com/wzhoulab/SOP-GEO-002/issues/25) Stage, is a
+[issue #25](https://github.com/wzhoulab/SOP-GEO-002/issues/25) Stage, was a
 contract-preserving patch: implementation-defect corrections and the accepted
-1,000-GSE validation evidence only. No scientific rule, admission axis,
+1,000-GSE validation evidence only. v1.6.2, closed out under
+[issue #32](https://github.com/wzhoulab/SOP-GEO-002/issues/32) from the accepted
+second-round [issue #30](https://github.com/wzhoulab/SOP-GEO-002/issues/30)
+reference/cohort and [issue #31](https://github.com/wzhoulab/SOP-GEO-002/issues/31)
+installed-product stress test, is an evidence, documentation and
+version/packaging closeout with **no scientific change**; this contract is
+carried forward unchanged. No scientific rule, admission axis,
 population, identity authority, expected-artifact semantics or supported
 acquisition route was altered.
 It replaces GEO-only preliminary-result lock-in with scoped member/library

@@ -1,0 +1,30 @@
+{
+  "worklist_units": 4365,
+  "worklist_gse": 94,
+  "kinds": {
+    "CITED_TRUNCATED_METHOD": {
+      "units": 4028,
+      "gse": 84
+    },
+    "INSTRUMENT_CONFLICT": {
+      "units": 15,
+      "gse": 3
+    },
+    "INSTRUMENT_RESOLVES": {
+      "units": 4,
+      "gse": 1
+    },
+    "NO_METHOD_TRUNCATED": {
+      "units": 22,
+      "gse": 2
+    },
+    "TECH_UNRESOLVED": {
+      "units": 24,
+      "gse": 4
+    },
+    "UNRESOLVED_TRUNCATED": {
+      "units": 324,
+      "gse": 9
+    }
+  }
+}

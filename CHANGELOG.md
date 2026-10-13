@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.6.2 — 2026-10-13
+
+Validation evidence, documentation and version/packaging closeout over v1.6.1;
+closed out under
+[issue #32](https://github.com/wzhoulab/SOP-GEO-002/issues/32) from the
+accepted second-round Stage [issue #30](https://github.com/wzhoulab/SOP-GEO-002/issues/30)
+(reference/cohort) and [issue #31](https://github.com/wzhoulab/SOP-GEO-002/issues/31)
+(installed-product stress test). **No scientific behavior, contract, supported
+acquisition route or platform scope changes**: the runtime, science, config and
+controlled vendor payloads are byte-identical to the exact v1.6.1 release.
+
+- **Principal new validation evidence:** the second independently accepted,
+  target-positive 1,000-GSE cohort and member reference (38,463 units =
+  19,927 TARGET / 18,346 NON_TARGET / 190 UNRESOLVED; A500/B500; 448
+  mixed-confirmed / 52 mixed-unconfirmed) plus the full zero-reads stress test
+  measured with the **exact installed v1.6.1 Formal** — 1,000/1,000
+  observations, GSE correct target recognition 567/1,000, all-target coverage
+  11,271/19,927 (paired-determinate sensitivity 91.1%), non-target false
+  approvals 159/18,346 (paired-determinate specificity 99.05%), and the
+  disclosed pre-transfer risk that 129 of those units entered frozen expected
+  sets (211 expected FASTQ objects in 12 GSEs) with zero reads transferred.
+- **Validation navigation:** `validation/README.md` is now the single
+  first-reading entry for the v1.6.2 evidence; the first-round v1.6.0-measured /
+  v1.6.1-corrected evidence is retained with its original identity under a
+  clearly marked historical section.
+- **Known unfixed problems are disclosed, not repaired:** the 159 false
+  non-target approvals above and the first-round 232 confirmed product-defect
+  relationships (154 sibling task leak, 47 special RNA assays, 31 sibling
+  technology conflicts) remain recorded. This release makes **no** cohort-wide
+  v1.6.2 installed-product performance claim.
+- **Version/packaging reconciliation:** `VERSION`, the versioned R engine
+  filename, the launcher/build/installed manifest version projection,
+  Quick Start, this changelog, the installation/runtime guide and the
+  maintainer instruction file now read v1.6.2; the archive
+  `SOP-GEO-002-v1.6.2.tar.gz` and its `.sha256` sidecar are published from the
+  verified release tree. Existing runs and historical results keep their
+  original product identities and are not rerun or relabelled.
+
 ## 1.6.1 — 2026-10-08
 
 Contract-preserving patch release over v1.6.0, closed out under

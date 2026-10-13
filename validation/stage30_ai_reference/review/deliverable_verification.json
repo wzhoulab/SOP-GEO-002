@@ -1,0 +1,86 @@
+{
+  "checks": [
+    {
+      "check": "cohort_rows",
+      "ok": true,
+      "detail": "rows=1000"
+    },
+    {
+      "check": "cohort_unique",
+      "ok": true,
+      "detail": "unique=1000"
+    },
+    {
+      "check": "cohort_A500_B500",
+      "ok": true,
+      "detail": "A=500 B=500"
+    },
+    {
+      "check": "cohort_source_hashes_valid",
+      "ok": true,
+      "detail": "invalid=[]"
+    },
+    {
+      "check": "cohort_source_hashes_match_index",
+      "ok": true,
+      "detail": "mismatch=[]"
+    },
+    {
+      "check": "cohort_rows_have_target_units",
+      "ok": true,
+      "detail": "empty=[]"
+    },
+    {
+      "check": "gse_reference_rows",
+      "ok": true,
+      "detail": "rows=1000"
+    },
+    {
+      "check": "gse_reference_all_target",
+      "ok": true,
+      "detail": "non_target=[]"
+    },
+    {
+      "check": "reference_hashes_match_cohort",
+      "ok": true,
+      "detail": "mismatch=[]"
+    },
+    {
+      "check": "unit_counts_match_reference",
+      "ok": true,
+      "detail": "mismatch=[]"
+    },
+    {
+      "check": "replacement_ledger_targets_admitted",
+      "ok": true,
+      "detail": "bad=[]"
+    },
+    {
+      "check": "screening_admitted_equals_cohort_supplements",
+      "ok": true,
+      "detail": "ledger=83 cohort=83"
+    },
+    {
+      "check": "GSE84458_rejected",
+      "ok": true,
+      "detail": "REJECTED:SHARED_GSM:GSM2236623,GSM2236624,GSM2236625"
+    },
+    {
+      "check": "manifest_verifies",
+      "ok": true,
+      "detail": "bad=[]"
+    },
+    {
+      "check": "independence_no_shared_gsm",
+      "ok": true,
+      "detail": "pairs=0"
+    },
+    {
+      "check": "independence_no_family_pairs",
+      "ok": true,
+      "detail": "pairs=0"
+    }
+  ],
+  "failures": [],
+  "passed": true
+}

@@ -1,0 +1,15 @@
+{
+  "audit_gse": 53,
+  "audit_units": 1863,
+  "unit_states": {
+    "AGREE": 1857,
+    "DISAGREE": 6
+  },
+  "gse_states": {
+    "AGREE": 53
+  },
+  "axis_disagreements": {
+    "axis_rna": 27
+  },
+  "disagreement_rows": 27
+}

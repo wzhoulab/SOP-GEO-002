@@ -1,0 +1,32 @@
+{
+  "stage": "SOP-GEO-002 Issue #30",
+  "freeze_utc": "2026-10-10T06:06:39Z",
+  "branch": "work/v1.6.2-ai-reference-cohort-stage-b",
+  "base_commit": "c378bde599c0ecdd441f83ff8aa2c6c38b62bbe0",
+  "authorities": {
+    "scientific_contract": "v1.6.1 tag 5034c368bb4957985bf5916e94ad0b3eadc75c7b docs/scientific_contract.md",
+    "identity_resolution": "v1.6.1 docs/identity_resolution.md",
+    "geo_discovery": "v1.6.1 docs/geo_discovery.md",
+    "stage_a_cohort_sha256": "0735b73ce01b3ace85f5fd78ba63dc665e37692cefdcd449277fed91e6857b36",
+    "stage_a_commit": "c378bde599c0ecdd441f83ff8aa2c6c38b62bbe0",
+    "issue29_candidate_reference_sha256": "82d06410f5cb46a9132600962d22a6d0d3abb53a024196767e554126d8b17158",
+    "issue29_revision03_reference_sha256": "5f9628ce6c84cb3d781ea2a1219ee7319f22096a9f809c0e30212219cec53dcd"
+  },
+  "protocol_files": {
+    "method_freeze.md": "1f56072225f628f6031845cd03659e93343ce01e589bf3abc3ba3dd009592d20",
+    "reviewer_brief.md": "004c0a3ca5f9f673da8373c27c1bf9f8af420a0aa8b133c753a524b27375baea"
+  },
+  "supplement_order": {
+    "supplement_order_A.tsv": "6cb4fd4c7fad7cebf45369f49f92ac0db548ea200a3e6d186c4ff7bbf7ce9c0f",
+    "supplement_order_B.tsv": "0aab399b0c96488a239aa0122a3c0228512e0a50bbbb310a48c54ab385420fe6",
+    "supplement_exclusions.tsv": "a62dddf5e41626dc6609cdfb660c3df4af84ce8da0947194a1b500648bc8f5f7",
+    "supplement_order_summary.json": "af1e8cfe6166f631883ceef5bec2c16b7a6efad070c4ba557ec71947e29b0936"
+  },
+  "notes": [
+    "Supplement order and retention/replacement rules frozen before any supplement outcome.",
+    "Reviewer evidence-sufficiency guidance is part of the frozen uniform interpretation recorded in method_freeze.md section B.",
+    "Rejected Issue #29 reference labels are not evidence and are not shown to reviewers.",
+    "Amendment 01 recorded: custom/unpublished method statements and enum-vs-statement conflicts (pilot calibration; no axis/state semantics changed)."
+  ],
+  "amendment_01_utc": "2026-10-10T06:16:25Z"
+}

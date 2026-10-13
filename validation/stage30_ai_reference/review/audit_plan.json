@@ -1,0 +1,245 @@
+{
+  "seed": "SOP-GEO-002-issue30-audit-20261010",
+  "random": [
+    {
+      "gse_accession": "GSE242985",
+      "stratum": "A",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE337810",
+      "stratum": "A",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE130650",
+      "stratum": "A",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE141985",
+      "stratum": "A",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE227679",
+      "stratum": "A",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE244777",
+      "stratum": "A",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE218791",
+      "stratum": "A",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE84458",
+      "stratum": "A",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE135791",
+      "stratum": "B",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE209616",
+      "stratum": "B",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE295127",
+      "stratum": "B",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE224737",
+      "stratum": "B",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE146800",
+      "stratum": "B",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE312233",
+      "stratum": "B",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE151837",
+      "stratum": "B",
+      "gse_state": "TARGET"
+    },
+    {
+      "gse_accession": "GSE173384",
+      "stratum": "B",
+      "gse_state": "TARGET"
+    }
+  ],
+  "targeted": [
+    {
+      "gse_accession": "GSE74465",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE229668",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE266169",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE166972",
+      "reasons": [
+        "CONFLICT_NOTE",
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE83764",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE196718",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE325898",
+      "reasons": [
+        "CONFLICT_NOTE",
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE248052",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE212047",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE296593",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE224702",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE140997",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE240863",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE148185",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE277004",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE185701",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE180762",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE121984",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE57227",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE229879",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE155608",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE79432",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE130209",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE76909",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    },
+    {
+      "gse_accession": "GSE226663",
+      "reasons": [
+        "MIXED_CONFIRMED"
+      ]
+    }
+  ],
+  "counts": {
+    "random": 16,
+    "targeted": 25,
+    "extra": 12,
+    "gse_total": 1000
+  }
+}

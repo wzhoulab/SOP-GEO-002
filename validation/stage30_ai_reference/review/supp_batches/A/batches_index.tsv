@@ -1,0 +1,6 @@
+batch_id	manifest_path	gse_count	review_unit_count
+suppA_b001	validation/stage30_ai_reference/review/supp_batches/A/suppA_b001.manifest.tsv	30	633
+suppA_b002	validation/stage30_ai_reference/review/supp_batches/A/suppA_b002.manifest.tsv	34	648
+suppA_b003	validation/stage30_ai_reference/review/supp_batches/A/suppA_b003.manifest.tsv	23	698
+suppA_b004	validation/stage30_ai_reference/review/supp_batches/A/suppA_b004.manifest.tsv	28	687
+suppA_b005	validation/stage30_ai_reference/review/supp_batches/A/suppA_b005.manifest.tsv	5	87

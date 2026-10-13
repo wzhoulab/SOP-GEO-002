@@ -1,0 +1,25 @@
+{
+  "files": [
+    {
+      "file": "/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/review/supp_batches/A/suppA_b001.units.tsv",
+      "rewritten": 0,
+      "sha256_before": "ac94ec1ab976c92a008dfb8d19039c929e9550a6c55135ddb6b8468c04066d13",
+      "sha256_after": "ac94ec1ab976c92a008dfb8d19039c929e9550a6c55135ddb6b8468c04066d13"
+    },
+    {
+      "file": "/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/review/supp_batches/A/suppA_b002.units.tsv",
+      "rewritten": 0,
+      "sha256_before": "f15fba9f213c0c6b933b935369f68fdeba5e5a3477879a374d0d6347c3c7ec0a",
+      "sha256_after": "f15fba9f213c0c6b933b935369f68fdeba5e5a3477879a374d0d6347c3c7ec0a"
+    },
+    {
+      "file": "/home/yangeforever/sop-work/SOP-GEO-002/v1.6.2-ai-reference/review/supp_batches/A/suppA_b003.units.tsv",
+      "rewritten": 0,
+      "sha256_before": "9b7b52fdebf9d5325b5af975b9a855643a3ca0ea2aed231e97dba1a1d442f758",
+      "sha256_after": "f834ad54566611344eb3fbbdb8fcd27ca46c230a77ce05508a747c7cebf546ce"
+    }
+  ],
+  "total_rewritten": 0,
+  "unresolved": [],
+  "unresolved_count": 0
+}
