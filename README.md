@@ -1,4 +1,4 @@
-# SOP-GEO-002 v1.6.1
+# SOP-GEO-002 v1.6.2
 
 SOP-GEO-002 accepts one public GEO Series accession (`GSE<number>`), identifies
 member libraries that meet its **bulk RNA-seq, conventional broad-transcriptome,
@@ -8,23 +8,22 @@ library metadata, a result README, and a BRS-001 producer handoff for complete
 physical sequencing units. It does not perform sequencing, QC, alignment,
 quantification, or downstream BRS intake.
 
-**Current Formal:** SOP-GEO-002 v1.6.1, published as
-[SOP-GEO-002 v1.6.1](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.6.1).
-The official bundle and checksum are `SOP-GEO-002-v1.6.1.tar.gz` and its
-matching `.sha256` sidecar. v1.6.0 and earlier remain immutable historical
+**Current Formal:** SOP-GEO-002 v1.6.2, published as
+[SOP-GEO-002 v1.6.2](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.6.2).
+The official bundle and checksum are `SOP-GEO-002-v1.6.2.tar.gz` and its
+matching `.sha256` sidecar. v1.6.1 and earlier remain immutable historical
 releases. The [scientific contract](docs/scientific_contract.md) defines the
-exact scope; [CHANGELOG](CHANGELOG.md) explains the v1.6.1 changes. Updating
+exact scope; [CHANGELOG](CHANGELOG.md) explains the v1.6.2 changes. Updating
 software does not alter existing results or automatically rerun earlier studies.
 
-v1.6.1 is a contract-preserving patch over v1.6.0. It corrects recognized
-scientific implementation defects (end-tag libraries, ordinary strand-specific
-cDNA read as a restricted capture, BGI DNA-nanoball construction read as native
-circRNA enrichment, RiboLace and antibody-based m5C capture recognition, and
-member-scoped identity precedence over shared-protocol sibling branches) and
-replaces the current validation evidence with the accepted 1,000-GSE stress
-test, its independently reconstructed reference, and the evidence-qualified
-discrepancy ownership record. The frozen scientific contract, supported
-acquisition route, and platform scope are unchanged.
+v1.6.2 is an evidence, documentation and version/packaging closeout over
+v1.6.1: it makes the second-round, independently accepted target-positive
+1,000-GSE reference and the full stress test measured with the exact installed
+v1.6.1 Formal the principal validation evidence, and reconciles the validation
+navigation, version identity and user documentation. It changes **no**
+scientific behavior, contract, supported acquisition route or platform scope,
+and it does not repair the known unfixed defects disclosed in the validation
+evidence.
 
 ## Scope and host requirements
 
@@ -55,29 +54,36 @@ qualification for the unchanged runtime, packaging and acquisition components.
 Its changed scientific module was verified through the focused installed
 v1.6.1 Candidate runs recorded in `validation/candidate_focused_execution.tsv`
 and the release-closeout install/upgrade checks; no fresh macOS arm64
-re-execution of the v1.6.1-specific corrections is claimed. The portable
+re-execution of the v1.6.1-specific corrections is claimed. The v1.6.2 release
+changes only validation evidence, documentation, version and packaging
+metadata, so the unchanged runtime, science and acquisition components inherit
+that same qualification; the v1.6.1 → v1.6.2 install/upgrade route is
+focused-verified on WSL2 x86_64 as recorded in the v1.6.2 release closeout.
+The portable
 archive is a packaging format, not evidence of universal platform support.
 Native Linux is not established as a separate supported profile, and native
 Windows, Rosetta-only x86 execution and universal portable-host support are not
 claimed. See the exact identities and limits in the
-[v1.6.1 release closeout record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.1/validation/v1.6.1_release_closeout.md),
+[v1.6.2 release closeout record](validation/v1.6.2_release_closeout.md),
 the historical
+[v1.6.1 release closeout record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.1/validation/v1.6.1_release_closeout.md),
+the
 [v1.6.0 release closeout record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_release_closeout.md)
 and the
 [v1.6.0 Stage C qualification record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_stage_c_qualification.md).
 
 ## Quick Start
 
-Download `SOP-GEO-002-v1.6.1.tar.gz` and its matching `.sha256` sidecar from
-the official [v1.6.1 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.6.1).
+Download `SOP-GEO-002-v1.6.2.tar.gz` and its matching `.sha256` sidecar from
+the official [v1.6.2 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.6.2).
 Use these product assets, not GitHub's automatically generated source archive.
-With both files in `~/Downloads/SOP-GEO-002-v1.6.1/`:
+With both files in `~/Downloads/SOP-GEO-002-v1.6.2/`:
 
 ```bash
-cd ~/Downloads/SOP-GEO-002-v1.6.1
-sha256sum -c SOP-GEO-002-v1.6.1.tar.gz.sha256
-tar -xzf SOP-GEO-002-v1.6.1.tar.gz
-cd SOP-GEO-002-v1.6.1
+cd ~/Downloads/SOP-GEO-002-v1.6.2
+sha256sum -c SOP-GEO-002-v1.6.2.tar.gz.sha256
+tar -xzf SOP-GEO-002-v1.6.2.tar.gz
+cd SOP-GEO-002-v1.6.2
 ./SOP-GEO-002 --install
 cd ~
 export PATH="$HOME/.local/bin:$PATH"
@@ -86,7 +92,7 @@ SOP-GEO-002 --doctor
 SOP-GEO-002 GSE203518
 ```
 
-`SOP-GEO-002 --version` prints exactly `SOP-GEO-002 1.6.1`. This install path
+`SOP-GEO-002 --version` prints exactly `SOP-GEO-002 1.6.2`. This install path
 is for a new installation. If an earlier release is already installed, use the
 upgrade instructions below. The example GSE is a real study, not a promise of a
 fixed current size. Review eligible GSMs and select the required subset;
@@ -139,20 +145,22 @@ component outcomes, including `CHANGED` or unavailable checks.
 
 ## Upgrade from an earlier release, and uninstall
 
-The directly qualified current route is an installed v1.6.0 → exact v1.6.1
+The directly qualified current route is an installed v1.6.1 → exact v1.6.2
 archive, exercised through the installed command for this release:
 
 ```bash
 cd ~
-SOP-GEO-002 --upgrade --from "$HOME/Downloads/SOP-GEO-002-v1.6.1/SOP-GEO-002-v1.6.1.tar.gz"
+SOP-GEO-002 --upgrade --from "$HOME/Downloads/SOP-GEO-002-v1.6.2/SOP-GEO-002-v1.6.2.tar.gz"
 SOP-GEO-002 --version
 ```
 
-The historical v1.5.1 → v1.6.0 route remains the documented step for older
-installations; see the v1.6.0 release record for its platform evidence. Older
+The historical v1.6.0 → v1.6.1 route is recorded in the v1.6.1 release
+closeout, and the v1.5.1 → v1.6.0 route remains the documented step for older
+installations (see the v1.6.0 release record for its platform evidence). Older
 releases follow their already qualified historical steps rather than an
 untested direct jump. From v1.5.0, first upgrade to v1.5.1 with the installed
-command, then apply the v1.6.0 upgrade, then the v1.6.1 upgrade above. From
+command, then apply the v1.6.0 upgrade, then the installed v1.6.1 upgrade, then
+the v1.6.2 upgrade above. From
 v1.2.0, first download, verify and extract the v1.5.1 archive **without running
 `--install` over the old installation**, and invoke the extracted v1.5.1 entry
 by absolute path while in Home:
@@ -171,7 +179,7 @@ archive upgrades through the installed command are historical release-closeout
 evidence. After migration, use the installed command for future upgrades.
 Same-version identical content returns already current; different content at
 the same version and downgrades are refused. Direct migration from other old
-versions to v1.6.1 is not newly qualified here.
+versions to v1.6.2 is not newly qualified here.
 
 Installation deploys one stable command and versioned product files under
 `~/.local/bin` and `~/.local/share/SOP-GEO-002`. Uninstall requires one Y/N
@@ -186,13 +194,19 @@ command or guarantee of recovery after power loss. See the
 
 - [Discovery](docs/geo_discovery.md), [identity resolution](docs/identity_resolution.md),
   [delivery](docs/download_delivery.md) and [architecture](docs/architecture_decisions.md).
-- [Validation navigation](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.1/validation/README.md):
-  the accepted 1,000-GSE stress test measured against the exact installed
-  v1.6.0 Formal product, the independently reconstructed reference and its
-  limits, the evidence-qualified discrepancy ownership, the focused installed
-  v1.6.1 Candidate verification, the v1.6.1 release closeout, and the
-  historical v1.6.0 and earlier release records.
-- The 1,000-GSE cohort contains member decisions, declared file references and
+- [Validation navigation](validation/README.md): the second-round, accepted
+  target-positive 1,000-GSE reference and the full stress test measured with
+  the exact installed v1.6.1 Formal (fixed-denominator metrics, the corrected
+  43/38/5 exclusion subtypes, and the disclosed non-target false-approval and
+  frozen-set risk with zero read transfers), together with the first-round
+  v1.6.0-measured evidence, its v1.6.1 corrections, the v1.6.1 release
+  closeout, and the historical v1.6.0 and earlier release records.
+- The second-round evidence covers 1,000/1,000 installed observations and
+  performed no read-file transfer; 159 confirmed non-target member units were
+  nevertheless approved (129 of them entering frozen expected sets, 211
+  expected FASTQ objects in 12 GSEs), and this known risk is **not repaired**
+  by this release. The first-round 1,000-GSE cohort contains member decisions,
+  declared file references and
   the measured comparison. It performed no read-file transfers. 232
   evidence-qualified product-defect rows remain unfixed, 42 known reference
   labels are incorrect inside the intentionally retained frozen reference,
