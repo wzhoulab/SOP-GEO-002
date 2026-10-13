@@ -1,0 +1,239 @@
+{
+  "accepted_reference": {
+    "cohort_sha256": "8b7b61d0ca1976e8a8f5bb7763cb5838dedd62bda5ffecfd82cf53dedb6fee4b",
+    "commit": "0a3a544e5e6ade05c7abd333b4bbbb6466f3f8b9",
+    "gse_reference_sha256": "c11d06264d416d596df0e1e81b44873c82d48788c2f2ee04e39ce5fb3b6978d1",
+    "units_cohort_sha256": "a6d6a4d79eb1ffcadbfe152a2200ec236f9923eefe2509135e11048da5102667"
+  },
+  "comparison_rows": 38463,
+  "execution": {
+    "accounted_gse": 1000,
+    "attempts_over_1_per_gse": 0,
+    "auth_false": 557,
+    "auth_true": 443,
+    "exit_0": 443,
+    "exit_1": 8,
+    "exit_2": 549,
+    "first_attempt_stage_geo_discovery": 1,
+    "first_attempt_stage_identity_resolution": 438,
+    "first_attempt_stage_metadata_preflight": 561,
+    "first_attempt_validation_FAILURE": 8,
+    "first_attempt_validation_PASS": 433,
+    "first_attempt_validation_STOPPED_FOR_REVIEW": 120,
+    "first_attempt_validation_none": 439,
+    "journal_attempt_rows": 1000,
+    "read_file_transfers_authorized": 0,
+    "selected_final_stage_geo_discovery": 1,
+    "selected_final_stage_identity_resolution": 438,
+    "selected_final_stage_metadata_preflight": 561,
+    "selected_final_validation_FAILURE": 8,
+    "selected_final_validation_PASS": 433,
+    "selected_final_validation_STOPPED_FOR_REVIEW": 120,
+    "selected_final_validation_none": 439,
+    "stage_geo_discovery": 1,
+    "stage_identity_resolution": 438,
+    "stage_metadata_preflight": 561
+  },
+  "gse_recognition": {
+    "by_stratum": {
+      "A": {
+        "correct_target_recognition": 295,
+        "denominator": 500
+      },
+      "B": {
+        "correct_target_recognition": 272,
+        "denominator": 500
+      }
+    },
+    "correct_target_recognition": 567,
+    "correct_target_recognition_rate": {
+      "denominator": 1000,
+      "numerator": 567,
+      "value": 0.567
+    },
+    "denominator": 1000,
+    "false_positive_only_calls": 4,
+    "fully_excluded_target_gse": 43,
+    "no_target_call_gse": 429,
+    "product_any_target": 571,
+    "unrecognized_all_targets_excluded": 43,
+    "unrecognized_with_unavailable_targets": 1,
+    "unrecognized_without_correct_evaluated_target": 390
+  },
+  "mixed_assay_cohorts": {
+    "confirmed_mixed_assay_gse": {
+      "correct_target_recognition": 243,
+      "denominator": 448,
+      "non_target_sibling_false_inclusion_gse": 16,
+      "non_target_sibling_false_inclusion_units": 152
+    },
+    "mixed_unconfirmed_gse": {
+      "correct_target_recognition": 29,
+      "denominator": 52,
+      "non_target_sibling_false_inclusion_gse": 0,
+      "non_target_sibling_false_inclusion_units": 0
+    }
+  },
+  "non_target_protection": {
+    "counts": {
+      "CORRECT_NON_TARGET": 16577,
+      "INCORRECT_TARGET": 159,
+      "PRODUCT_UNAVAILABLE": 924,
+      "PRODUCT_UNRESOLVED": 686
+    },
+    "denominator": 18346,
+    "incorrect_target_rate": {
+      "denominator": 18346,
+      "numerator": 159,
+      "value": 0.008666739343726153
+    },
+    "paired_determinate_specificity": {
+      "denominator": 16736,
+      "numerator": 16577,
+      "value": 0.9904995219885278
+    }
+  },
+  "paired_determinate_confusion": {
+    "FN": 1102,
+    "FP": 159,
+    "TN": 16577,
+    "TP": 11271,
+    "accuracy": {
+      "denominator": 29109,
+      "numerator": 27848,
+      "value": 0.9566800645848363
+    },
+    "all_reference_members": 37337,
+    "all_reference_target_recognition": {
+      "denominator": 19915,
+      "numerator": 11271,
+      "value": 0.5659553100677881
+    },
+    "excluded_reference_target_without_product_state": 12,
+    "npv": {
+      "denominator": 17679,
+      "numerator": 16577,
+      "value": 0.9376661575880989
+    },
+    "paired_determinate_coverage": {
+      "denominator": 37337,
+      "numerator": 29109,
+      "value": 0.7796287864584728
+    },
+    "paired_determinate_denominator": 29109,
+    "precision_ppv": {
+      "denominator": 11430,
+      "numerator": 11271,
+      "value": 0.9860892388451443
+    },
+    "product_unassessed_with_determinate_reference": 0,
+    "product_unresolved_with_determinate_reference": 8228,
+    "reference_determinate_members": 37337,
+    "reference_unresolved_members": 0,
+    "sensitivity_recall": {
+      "denominator": 12373,
+      "numerator": 11271,
+      "value": 0.9109351006223227
+    },
+    "specificity": {
+      "denominator": 16736,
+      "numerator": 16577,
+      "value": 0.9904995219885278
+    },
+    "state_cells": {
+      "NON_TARGET": {
+        "NON_TARGET": 16577,
+        "TARGET": 159,
+        "UNASSESSED": 0,
+        "UNRESOLVED": 686
+      },
+      "TARGET": {
+        "NON_TARGET": 1102,
+        "TARGET": 11271,
+        "UNASSESSED": 0,
+        "UNRESOLVED": 7542
+      },
+      "UNRESOLVED": {
+        "NON_TARGET": 0,
+        "TARGET": 0,
+        "UNASSESSED": 0,
+        "UNRESOLVED": 0
+      }
+    }
+  },
+  "pretransfer_reachability": {
+    "correctly_recognized_gse_counts": {
+      "NOT_REACHED_PREFLIGHT": 10,
+      "PREFLIGHT_WITHOUT_SUPPORTED_NONEMPTY_SET": 128,
+      "SUPPORTED_FROZEN_NONEMPTY_EXPECTED_SET": 429
+    },
+    "correctly_recognized_gse_denominator": 567,
+    "counts": {
+      "NOT_REACHED_PREFLIGHT_DISCOVERY": 1,
+      "NOT_REACHED_PREFLIGHT_IDENTITY": 438,
+      "PREFLIGHT_OTHER_STATE": 8,
+      "PREFLIGHT_STOPPED_FOR_REVIEW": 120,
+      "SUPPORTED_FROZEN_NONEMPTY_EXPECTED_SET": 433
+    },
+    "denominator": 1000
+  },
+  "product": {
+    "archive_sha256": "68973d30b491d869484ba02ad326344544e8377936bc0f2675e102439893a677",
+    "release_identity": "3d461d976ca42bc3c28bc7ff70b7dc8a75b2a45b3129adaf56ea4ace8c2e4a8c",
+    "tag": "v1.6.1",
+    "version": "1.6.1"
+  },
+  "product_only_member_rows": 0,
+  "reference_unit_state_totals": {
+    "NON_TARGET": 18346,
+    "TARGET": 19927,
+    "UNRESOLVED": 190
+  },
+  "reference_unresolved_units": {
+    "counts": {
+      "PRODUCT_NON_TARGET_ON_UNRESOLVED_REFERENCE": 47,
+      "PRODUCT_UNRESOLVED": 143
+    },
+    "denominator": 190
+  },
+  "stage": "SOP-GEO-002 v1.6.2 Stage C installed v1.6.1 target-positive 1,000-GSE zero-reads stress test",
+  "stage_contract": "https://github.com/wzhoulab/SOP-GEO-002/issues/31",
+  "target_member_coverage": {
+    "counts": {
+      "CORRECT_TARGET": 11271,
+      "INCORRECT_NON_TARGET": 1102,
+      "PRODUCT_UNAVAILABLE": 12,
+      "PRODUCT_UNRESOLVED": 7542
+    },
+    "denominator": 19927,
+    "gsm_only_counts": {
+      "CORRECT_TARGET": 224,
+      "INCORRECT_NON_TARGET": 10,
+      "PRODUCT_UNRESOLVED": 149
+    },
+    "gsm_only_denominator": 383,
+    "paired_determinate_sensitivity": {
+      "denominator": 12373,
+      "numerator": 11271,
+      "value": 0.9109351006223227
+    },
+    "srx_linked_counts": {
+      "CORRECT_TARGET": 11047,
+      "INCORRECT_NON_TARGET": 1092,
+      "PRODUCT_UNAVAILABLE": 12,
+      "PRODUCT_UNRESOLVED": 7393
+    },
+    "srx_linked_denominator": 19544
+  },
+  "unsafe_scope_propagation": {
+    "non_target_approved_srr_count": 159,
+    "non_target_units_in_approved_links": 159,
+    "non_target_units_in_frozen_expected_set": 129,
+    "non_target_units_with_approved_runs": 159,
+    "product_only_member_rows": 0,
+    "product_only_member_rows_in_expected_set": 0,
+    "product_only_member_rows_with_approved_runs": 0,
+    "unresolved_units_in_frozen_expected_set": 0,
+    "unresolved_units_with_approved_runs": 0
+  }
+}
