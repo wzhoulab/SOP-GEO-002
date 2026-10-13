@@ -1,7 +1,144 @@
-# SOP-GEO-002 v1.6.1 validation evidence — 1,000-GSE stress test and reference reconstruction
+# SOP-GEO-002 validation evidence — v1.6.2 first-reading navigation
 
-This is the single first-reading entry point for the v1.6.1 scientific
-validation evidence in this repository tree. It is the primary scientific
+This is the single first-reading entry point for the accepted scientific
+validation evidence assembled for the v1.6.2 release. The **principal v1.6.2
+deliverable is the second-round, target-positive 1,000-GSE stress test measured
+with the exact installed v1.6.1 Formal** and its independently accepted
+reference. The first-round whole-cohort evidence (measured with installed
+v1.6.0, with v1.6.1 contract-preserving corrections) is retained below as
+historical evidence with its original identity. The v1.6.2 release itself is an
+evidence/documentation and version/packaging closeout: it contains no scientific
+implementation change, and it does not repair the known unfixed defects
+disclosed here.
+
+## Where to start — v1.6.2 evidence map
+
+| Evidence object | First reading | Exact identity / status |
+|---|---|---|
+| Second-round accepted reference and cohort (Stage #30) | [stage30_ai_reference/README.md](stage30_ai_reference/README.md) | Owner-accepted at commit `0a3a544e5e6ade05c7abd333b4bbbb6466f3f8b9`; acceptance comment [#6098392805](https://github.com/wzhoulab/SOP-GEO-002/issues/30#issuecomment-6098392805). The file's “PROPOSED” header reflects its pre-acceptance writing; the Owner acceptance comment is the final authority. |
+| Installed-v1.6.1 target-positive stress test (Stage #31, Stage C) | [stage_c_stress/README.md](stage_c_stress/README.md) | Scientifically accepted and closed; final branch `work/v1.6.2-stage-c-installed-stress` at `0dc393a46e32c450fac52f299ab9fa602600b4c8`; final acceptance comment [#6135896418](https://github.com/wzhoulab/SOP-GEO-002/issues/31#issuecomment-6135896418). |
+| Stage C frozen metrics and comparison | [stage_c_stress/stage_c_metrics.json](stage_c_stress/stage_c_metrics.json), [stage_c_stress/member_comparison.tsv](stage_c_stress/member_comparison.tsv) | Metrics revision 2 (`1e3a8411c03bcaae6685759162444899fa6d3ed48c71c60e3231ec98e82304be`, preserving prior `2f35f28d…`); member comparison `4054d71d4675081c0c25929f15211e363b846daa34b8f2355b3c621ffa50f536`. |
+| Stage C frozen-input and revision integrity | [stage_c_stress/integrity.json](stage_c_stress/integrity.json) | Binds the accepted #30 cohort/reference SHA-256, the exact installed v1.6.1 identity, and the derived-metric revision history. |
+| Stage C durable raw evidence | `~/sop-work/SOP-GEO-002/v1.6.2-stage-c-stress/raw` (recorded as `raw_root` in `stage_c_stress/integrity.json`) | 1,000 hash-verified installed observations and entry logs on local WSL storage; **not** a public GitHub release asset. |
+| First-round evidence (historical) | This file, sections below; [v1.6.1_release_closeout.md](v1.6.1_release_closeout.md) | Measured with the exact installed **v1.6.0**; v1.6.1 corrections verified through focused installed runs (Issue #25, closeout Issue #26). |
+| v1.6.2 release identities and qualification | [v1.6.2_release_closeout.md](v1.6.2_release_closeout.md) (created during this closeout Stage) | Records the final v1.6.2 archive/tag identities, payload-equivalence proof, lifecycle qualification and publication readback. |
+
+## Second round (principal v1.6.2 evidence) — installed v1.6.1 target-positive stress test
+
+**What was measured.** All **1,000** independently reference-confirmed
+target-bearing GSEs accepted under Issue #30 were invoked once each through the
+**real installed v1.6.1 Formal** (official archive SHA-256
+`68973d30b491d869484ba02ad326344544e8377936bc0f2675e102439893a677`, installed
+release identity `3d461d976ca42bc3c28bc7ff70b7dc8a75b2a45b3129adaf56ea4ace8c2e4a8c`)
+from an isolated Stage-owned HOME. The harness answered only `A`/All at the
+eligible-GSM selection and `Q`/Quit after capturing the pre-transfer candidate;
+**`read_file_transfers_authorized = 0` in all 1,000 observations and no FASTQ /
+SRA / read payload exists in the evidence**. 0 capture errors; exit codes 0:443,
+2 (product stop):549, 1 (product FAILURE):8. This evidence was accepted and the
+Stage closed under Issue #31; it is **not** a v1.6.2-installed measurement.
+
+**Accepted reference.** Issue #30 accepted 1,000 distinct TARGET-bearing GSEs
+(A500/B500) and **38,463 current member/library units = 19,927 TARGET / 18,346
+NON_TARGET / 190 UNRESOLVED**; B is a GEO selection stratum with **448**
+independently mixed-confirmed and **52** mixed-unconfirmed GSEs. Accepted bytes:
+`cohort/new_cohort.tsv` `8b7b61d0…`, `reference/gse_reference.tsv` `c11d0626…`,
+`reference/units_cohort.tsv.gz` `a6d6a4d7…`.
+
+**Measured outcomes (fixed reference denominators; paired figures are
+conditional on the paired-determinate subset).**
+
+| Metric | Value | Denominator / note |
+|---|---|---|
+| GSE correct target recognition | **567 / 1,000** (A 295, B 272) | ≥1 exact reference TARGET member correctly recognized |
+| Target-member coverage | 11,271 correct / 1,102 incorrectly NON_TARGET / 7,542 product-UNRESOLVED / 12 unavailable | 19,927 TARGET units; paired-determinate sensitivity 91.1% (11,271/12,373) |
+| Non-target protection | **159 false product TARGET** / 16,577 correct / 686 unresolved / 924 unavailable | 18,346 NON_TARGET units; paired-determinate specificity 99.05% (16,577/16,736) |
+| Reference UNRESOLVED | 47 product NON_TARGET / 143 product UNRESOLVED | 190 units; never treated as true negatives |
+| Confirmed mixed-assay cohort | 243 recognized; 152 non-target sibling units falsely TARGET in 16 GSEs | 448 CONFIRMED (the 52 mixed-UNCONFIRMED GSEs must never be described as confirmed mixed studies) |
+| Paired-determinate confusion | TP 11,271 / FN 1,102 / TN 16,577 / FP 159 | denominator 29,109; PPV 98.6%, accuracy 95.7% |
+| Supported pre-transfer reachability | 433 frozen non-empty / 120 preflight review / 8 FAILURE / 438 identity stop / 1 GEO discovery failure | sums to 1,000 |
+
+**Corrected GSE exclusion subtypes (metric revision 2).** Of the unrecognized
+GSEs, **43** had at least one reference TARGET member definitively excluded and
+none correctly recognized; **38** of those had **all** reference TARGET members
+definitively excluded; the other **5** retained **61** product-UNRESOLVED TARGET
+members. The stricter all-excluded statement must not be inferred from the
+43-GSE predicate.
+
+**Non-target safety propagation — disclosed, unfixed in v1.6.2.**
+**159** confirmed NON_TARGET member units were falsely called TARGET and had
+product-approved runs (159 approved SRRs). **129 of those 159 units** entered
+supported **frozen expected-artifact sets**, corresponding to **211 expected
+FASTQ objects across 12 GSEs** (the remaining 30 approved units did not reach
+the frozen set). **Zero reads were transferred.** This is a material unresolved
+product risk in the pre-transfer planning scope; the v1.6.2 version/packaging
+closeout does not remediate it and no v1.6.2 cohort-wide performance claim is
+made.
+
+**Evidence-qualified root causes** (member-level evidence; representative rather
+than exhaustive review — see `stage_c_stress/README.md` §6.4 and
+[ownership_evidence.tsv](stage_c_stress/ownership_evidence.tsv)):
+
+- missed special/limited-RNA task exclusion (159 units / 18 GSEs; e.g. Rpb3-FLAG
+  RNA-IP in GSE138898) — the false-approval and frozen-set risk above;
+- sibling / shared-protocol task leakage (723+ units: 411 ribosome-profiling,
+  312 shared-named-protocol, plus small-RNA/interaction/end-tag/nascent);
+- observation-axis false exclusion on shared or negative series text (410 units
+  / 6 GSEs; e.g. a bulk library set to `cell_resolved` in GSE107493);
+- fail-closed abstention dominates missed coverage (7,542 TARGET units in 423
+  GSEs; 321 also cite temporary ENA source failure);
+- source/execution gaps: one GSE (GSE15292) failed GEO roster discovery
+  temporarily (936 member units unavailable, **not** biological negatives) and
+  8 GSEs recorded fetchngs-metadata preflight FAILURE with no frozen set.
+
+**How this evidence must and must not be read.** It is a **target-positive,
+conditional benchmark**: it measures recognition, coverage, wrong-inclusion and
+pre-transfer reachability given independently confirmed target-bearing series.
+It does **not** estimate GEO-wide target prevalence, unbiased GSE specificity or
+a random-survey accuracy. Fixed reference denominators and paired-determinate
+denominators are reported separately and must not be conflated. The first-round
+cohort, product version and denominators are different; the two rounds must not
+be juxtaposed as a version performance improvement. Product UNRESOLVED, missing
+rows and source failures are not biological negatives.
+
+## Forward handoff for v1.7.0 (concise; unimplemented and not authorized)
+
+The two accepted rounds jointly define the forward scientific agenda. Any
+v1.7.0 work requires separate Owner authorization; nothing below is
+implemented, approved or implied by the v1.6.2 evidence/documentation closeout.
+
+1. **Improve confirmed target recognition while retaining sibling exclusion and
+   pre-transfer safety.** The second round shows the product abstains on 7,542
+   reference TARGET units and determinately excludes 1,102 more, while the 159
+   false non-target approvals (129 of them inside frozen expected sets) mark
+   the safety edge that must not regress. Recognition changes must be judged on
+   both sides.
+2. **Distinguish fail-closed abstention from determinate error.** Abstention
+   (evidence-insufficient / review-required / unresolved SRX scope) and
+   determinate exclusion have different causes, evidence and remedies; reports
+   must keep them separate.
+3. **Regression-test against both independent reference sets after separately
+   authorized development.** The first-round corrected reference (30,328 member
+   answers; 232 confirmed unfixed defects, 42 known reference errors) and the
+   accepted Stage #30 reference (38,463 units; 448 mixed-confirmed) remain
+   different, fallible authorities and must both be used, never merged or
+   substituted.
+4. **Known unfixed disclosures remain in force**: the 159 false non-target
+   approvals / 129 frozen-set units / 211 expected objects (second round) and
+   the 232 confirmed first-round defects (154 sibling task leak, 47 special RNA
+   assays, 31 sibling technology conflicts), plus 42 known reference errors and
+   the retained source/identity gaps listed below.
+
+## Historical first-round evidence (v1.6.0 measured / v1.6.1 corrections, retained)
+
+The following sections are the retained v1.6.1-era first-reading narrative for
+the first-round evidence. They are preserved for identity and chronology; the
+measurements below are of the **exact installed v1.6.0 Formal**, and the v1.6.1
+corrections were verified through focused installed runs, not a new whole-cohort
+run.
+
+At the v1.6.1 release this was the single first-reading entry point for that
+release's scientific validation evidence; it is retained here as historical
+narrative. It is the primary scientific
 deliverable of the v1.6.1 patch release: it retains the accepted Issue #25
 1,000-GSE stress test, the independently reconstructed reference and its
 limits, the evidence-qualified discrepancy ownership, the focused installed
@@ -326,7 +463,14 @@ Candidate rows; GSE207643 completes the same accepted 24-SRR approved set from
 the Candidate's transient upstream ENA-observation stop to `PASS` with 44
 expected files, confirming the corrected m5C-capture path end-to-end.
 
-## Evidence-to-next-action handoff (v1.6.2 and v1.7.0 planning)
+## Evidence-to-next-action handoff (v1.6.2 and v1.7.0 planning) — superseded historical planning
+
+> Superseded: this table was written before the second round and is retained for
+> chronology. Its “v1.6.2 (future, not authorized)” row — the independently
+> locked target-enriched cohort — was subsequently delivered and accepted as
+> Stage #30/#31 (see the second-round section above). The current forward
+> handoff is the **Forward handoff for v1.7.0** section above; none of this
+> authorizes v1.7.0 work.
 
 This compact handoff maps the observed findings to possible next questions. It
 is evidence navigation for later owner decisions; none of it authorizes v1.6.2
