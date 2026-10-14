@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.7.0 (development branch `work/v1.7.0-stage-e`) — Stage E contract-preserving repairs
+
+Implementation under [issue #39](https://github.com/wzhoulab/SOP-GEO-002/issues/39)
+only. **Not released, not tagged and not a Current Formal change**; v1.6.2
+remains the supported product until a separately authorized release closeout.
+The three-axis positive-evidence contract, the accepted reference/cohort and
+all frozen `validation/` bytes are unchanged.
+
+- **E1 current-member branch attribution** (`python/geo_eligibility.py`):
+  the named-branch vocabulary now recognises the assay names GEO actually uses
+  for parallel branches (ribosome profiling/Ribo-seq, PRO/GRO/NET/4sU/TT/BRIC/
+  SLAM, RiboTag/EC-TRAP/TRAP, ChIRP, QuantSeq, bisulfite/WGBS/EM-seq, ATAC,
+  CUT&Tag/CUT&RUN, TSS/Cappable/RAMPAGE/CLAM-Cap, TAIL/PAL/GMUCT/3P), the
+  header pattern accepts a `samples` token, and a protocol row enumerating
+  several `Samples N–M:` ranges is kept as a named-but-unassigned row instead
+  of lending one range's assay text to every member.
+- **E2 current-member special-assay recognition**: the special-task vocabulary
+  gains the corresponding process patterns (BrU/BRIC labelling, small-RNA
+  purification wording, hyphenated Quant-seq, TAIL/PAL/GMUCT/3P and cap/TSS
+  assays, antisense-oligonucleotide/streptavidin capture, RiboTag and
+  RNase-I + sucrose monosome/disome preparation). A new member-role rule
+  recognises an interaction-capture library only when the *same member*
+  declares an IP/pulldown role and its own branch-scoped process text states
+  crosslinking plus pulldown.
+- **E5 member-linked process fields**: the member's own
+  `treatment_protocol_ch1` is admitted into the task-evidence row set through
+  the same branch scoping as every other row, so a shared treatment paragraph
+  alone cannot exclude a library (GSE167341 pulldown versus antibody-free
+  Input neighbours).
+- **E3 observation semantics**: negative/non-applicable annotation values
+  (for example `visual annotation for single cell data: NA`) no longer
+  establish cell-level identity, "cell line(s) individually barcoded" no longer
+  satisfies cell-level partitioning, an affinity/capture sentence is not
+  ordinary population-to-library provenance, and two member-scoped
+  population→library provenance forms are recognised without requiring a
+  literal "extraction" token (O-S3 boundary).
+- **Explicitly not implemented:** E4 generic RNA-library task widening, E6
+  Series-only authority, the conditional R5 enum precedence, GSE52799 gradient
+  fraction relabelling and GSE228926 title/enum conflict resolution.
+- **Focused regressions:** `tests/test_stage_e_science.py` (16 cases) pairs
+  each repair with its in-series negative control (true Ribo-seq, true 10x,
+  true spatial, ONT, antibody-free Input, capture-sentence provenance and a
+  conventional poly(A) target).
+
 ## 1.6.2 — 2026-10-13
 
 Validation evidence, documentation and version/packaging closeout over v1.6.1;
