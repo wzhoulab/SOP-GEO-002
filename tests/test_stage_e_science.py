@@ -207,6 +207,22 @@ class StageEObservationSemantics(unittest.TestCase):
         _, classification = assess_current_library('SRX12383507', sources)
         self.assertEqual('bulk', classification['observation']['state'])
 
+    def test_sibling_only_extraction_does_not_become_bulk(self):
+        """Owner review 6169353149 item 2: a sibling assay's extraction clause
+        inside the member's aggregate fields must not combine with an unrelated
+        current population identity to produce bulk."""
+        sources = member(
+            title='HEK.KO1.4.1_RNA-seq',
+            source_name_ch1='HEK293',
+            characteristics_ch1=['tissue: liver'],
+            extract_protocol_ch1=('Total RNA was harvested from the Ribo-seq samples and used for Ribo-seq library '
+                                  'preparation with the Illumina TruSeq small RNA kit.'),
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX7214117', sources)
+        self.assertNotEqual('bulk', classification['observation']['state'])
+        self.assertNotEqual('small_rna', classification['task']['category'])
+
     def test_capture_sentence_is_not_ordinary_provenance(self):
         sources = member(
             title='RIP-seq sample',

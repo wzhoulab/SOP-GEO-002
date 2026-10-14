@@ -328,7 +328,7 @@ ASSAY_LABELS = {
     # recognised as a named branch and leaks into the current member's task
     # evidence (Stage B T1/T2, Stage C B1_*). Each name is a *branch label*
     # only; it never establishes current-library identity by itself.
-    'ribosome_profiling': [r'\bribosome profil\w*\b', r'\bRibo[- ]?seq\b', r'\bRiboSeq\b',
+    'ribosome_profiling': [r'\bribosom(?:e|al) profil\w*\b', r'\bRibo[- ]?seq\b', r'\bRiboSeq\b',
                            r'\bribosome[- ](?:protected )?footprint\w*\b', r'\bRibosome footprints?\b'],
     'nascent_labeling': [r'\bPRO[- ]?seq\b', r'\bGRO[- ]?seq\b', r'\bNET[- ]?seq\b',
                          r'\b4sU[- ]?seq\b', r'\bTT[- ]?seq\b', r'\bBRIC[- ]?seq\b',
@@ -682,10 +682,10 @@ def _named_protocol_branch_impl(row, fields):
     # ATAC, CUT&Tag/CUT&RUN, TSS/Cappable/RAMPAGE, TAIL/PAL/GMUCT/3P). A recognised
     # marker only lets the existing branch machinery attribute or drop a row; it is
     # never by itself current-library evidence.
-    known=r'(?:ribosome profil\w*|Ribo[- ]?seq|RiboSeq|ribosome[- ](?:protected )?footprint\w*|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq|4sU[- ]?seq|TT[- ]?seq|BRIC[- ]?seq|SLAM[- ]?seq|RiboTag|EC[- ]?TRAP|TRAP|ChIRP|Quant[- ]?seq|bisulfite[- ]?seq|WGBS|EM[- ]?seq|ATAC[- ]?seq|CUT&Tag|CUT&RUN|TSS[- ]?seq|Cappable[- ]?seq|RAMPAGE|CLAM[- ]?Cap|TAIL[- ]?seq|PAL[- ]?seq|GMUCT|3P[- ]?seq|snRNA[- ]?seq|snATAC[- ]?seq|Bulk RNA[- ]?seq|PacBio Isoform Sequencing \(Iso[- ]seq\)|Single[- ]cell RNA[- ]?seq|Akron[- ]SMRT|Akron ?3|Akron ?5|Nascent RNA(?:/DNA)? capture|RIP[- ]?Seq|Nanopore RNA[- ]?Seq|scRNA[- ]?seq|single[- ]cell RNA sequencing|LRS|SRS|iCLIP(?:[- ]?seq)?|eCLIP(?:[- ]?seq)?|sCLIP(?:[- ]?seq)?|PAR[- ]?CLIP|hiCLIP|MeRIP(?:[- ]?seq)?|m6A[- ]?seq|ONT direct RNA sequencing|direct RNA sequencing|Native RNA[- ]?Seq|R00\d[- ]?ONT[- ]?DRS|R00\d[- ]?DRS|small RNA[- ]?seq|sRNA[- ]?seq|piRNA[- ]?seq|mRNA[- ]?seq|total RNA[- ]?seq|RNA[- ]?seq|CAGE(?:\s*&\s*Iso[- ]?seq)?|Iso[- ]?seq|CLASH|ChIP[- ]?seq|(?:PacBio[- ]?)?DNA[- ]?seq|Omega[- ]?seq|FLASH[- ]?seq(?:-UMI)?)'
+    known=r'(?:ribosome profil\w*|ribosomal profil\w*|Ribo[- ]?seq|RiboSeq|ribosome[- ](?:protected )?footprint\w*|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq|4sU[- ]?seq|TT[- ]?seq|BRIC[- ]?seq|SLAM[- ]?seq|RiboTag|EC[- ]?TRAP|TRAP|ChIRP|Quant[- ]?seq|bisulfite[- ]?seq|WGBS|EM[- ]?seq|ATAC[- ]?seq|CUT&Tag|CUT&RUN|TSS[- ]?seq|Cappable[- ]?seq|RAMPAGE|CLAM[- ]?Cap|TAIL[- ]?seq|PAL[- ]?seq|GMUCT|3P[- ]?seq|snRNA[- ]?seq|snATAC[- ]?seq|Bulk RNA[- ]?seq|PacBio Isoform Sequencing \(Iso[- ]seq\)|Single[- ]cell RNA[- ]?seq|Akron[- ]SMRT|Akron ?3|Akron ?5|Nascent RNA(?:/DNA)? capture|RIP[- ]?Seq|Nanopore RNA[- ]?Seq|scRNA[- ]?seq|single[- ]cell RNA sequencing|LRS|SRS|iCLIP(?:[- ]?seq)?|eCLIP(?:[- ]?seq)?|sCLIP(?:[- ]?seq)?|PAR[- ]?CLIP|hiCLIP|MeRIP(?:[- ]?seq)?|m6A[- ]?seq|ONT direct RNA sequencing|direct RNA sequencing|Native RNA[- ]?Seq|R00\d[- ]?ONT[- ]?DRS|R00\d[- ]?DRS|small RNA[- ]?seq|sRNA[- ]?seq|piRNA[- ]?seq|mRNA[- ]?seq|total RNA[- ]?seq|RNA[- ]?seq|CAGE(?:\s*&\s*Iso[- ]?seq)?|Iso[- ]?seq|CLASH|ChIP[- ]?seq|(?:PacBio[- ]?)?DNA[- ]?seq|Omega[- ]?seq|FLASH[- ]?seq(?:-UMI)?)'
     # v1.7.0 Stage E (E1): allow an optional ' samples' token between the assay
     # name and the separator ('Ribosome profiling samples: ...').
-    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?(?i:\s+samples?)?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed))'
+    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?(?i:\s+samples?)?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed)|(?:were|was)\s+(?:made|prepared|constructed|generated)\b)'
     markers=list(re.finditer(pattern,row[2]))
     if not markers:
         pattern=rf'(?i)(?:^|;\s*)(?:for\s+)?(?P<assay>{known})(?:\s+librar(?:y|ies))?\s*[:,]'
@@ -1091,6 +1091,21 @@ def classify_observation(object_id: str, fields: dict[str, list[str]]) -> dict:
             field_values(fields, "extract_protocol_ch1", "extract_protocol",
                          "library_construction_protocol", "description", "title"),
             RNA_EXTRACTION)
+    # A clause that attaches the extraction to a *sibling* assay's material
+    # ("Total RNA was harvested from the Ribo-seq samples ...", "For Ribo-seq,
+    # RNA was extracted ...") describes another library, not this member. It
+    # must not supply this member's extraction evidence, and it must not be
+    # combined with a separately collected population identity (Owner review
+    # 6169353149 item 2). Applied to both the scoped and the fallback path.
+    # Directional: the clause must take its material *from* the sibling assay's
+    # samples or libraries ("RNA was harvested from the Ribo-seq samples").
+    # A clause that merely mentions a sibling assay elsewhere is not affected.
+    sibling_material = re.compile(
+        r'\b(?:from|of|in)\s+(?:the\s+)?(?:ribosomal profiling|ribosome profiling|Ribo[- ]?seq|small RNA|'
+        r'ChIP[- ]?seq|ATAC[- ]?seq|CUT&Tag|CUT&RUN|single[- ]cell|10x|QuantSeq|MeRIP|m6A|CLIP|ChIRP|'
+        r'nascent RNA|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq)\b[^.;]{0,30}'
+        r'\b(?:samples?|librar(?:y|ies))\b', re.I)
+    extraction = [c for c in extraction if not sibling_material.search(c[2])]
     # Purifying RNA after an already separate reaction/lysate is a downstream
     # cleanup step, not evidence that the observational unit was a population.
     tissue_homogenized=clauses_with_positive_context(extraction_rows,[r'\btissue was homogenized\b'])
@@ -1117,6 +1132,9 @@ def classify_observation(object_id: str, fields: dict[str, list[str]]) -> dict:
     # v1.7.0 Stage E (E3): an affinity/capture sentence is not ordinary
     # population-to-library provenance.
     provenance=[r for r in provenance if not re.search(r'\b(?:immunoprecipitat\w*|pulldown|pull[- ]down|CLIP)\b', r[2], re.I)]
+    # The same sibling-material guard applies to provenance: a chain that names
+    # another assay's samples/libraries is not this member's provenance chain.
+    provenance=[r for r in provenance if not sibling_material.search(r[2])]
     # Two linked sentences in one current-library field can establish the
     # origin and RNA preparation without an extraction-method catchphrase.
     for row in provenance_rows:
