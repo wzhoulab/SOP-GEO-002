@@ -685,7 +685,7 @@ def _named_protocol_branch_impl(row, fields):
     known=r'(?:ribosome profil\w*|ribosomal profil\w*|Ribo[- ]?seq|RiboSeq|ribosome[- ](?:protected )?footprint\w*|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq|4sU[- ]?seq|TT[- ]?seq|BRIC[- ]?seq|SLAM[- ]?seq|RiboTag|EC[- ]?TRAP|TRAP|ChIRP|Quant[- ]?seq|bisulfite[- ]?seq|WGBS|EM[- ]?seq|ATAC[- ]?seq|CUT&Tag|CUT&RUN|TSS[- ]?seq|Cappable[- ]?seq|RAMPAGE|CLAM[- ]?Cap|TAIL[- ]?seq|PAL[- ]?seq|GMUCT|3P[- ]?seq|snRNA[- ]?seq|snATAC[- ]?seq|Bulk RNA[- ]?seq|PacBio Isoform Sequencing \(Iso[- ]seq\)|Single[- ]cell RNA[- ]?seq|Akron[- ]SMRT|Akron ?3|Akron ?5|Nascent RNA(?:/DNA)? capture|RIP[- ]?Seq|Nanopore RNA[- ]?Seq|scRNA[- ]?seq|single[- ]cell RNA sequencing|LRS|SRS|iCLIP(?:[- ]?seq)?|eCLIP(?:[- ]?seq)?|sCLIP(?:[- ]?seq)?|PAR[- ]?CLIP|hiCLIP|MeRIP(?:[- ]?seq)?|m6A[- ]?seq|ONT direct RNA sequencing|direct RNA sequencing|Native RNA[- ]?Seq|R00\d[- ]?ONT[- ]?DRS|R00\d[- ]?DRS|small RNA[- ]?seq|sRNA[- ]?seq|piRNA[- ]?seq|mRNA[- ]?seq|total RNA[- ]?seq|RNA[- ]?seq|CAGE(?:\s*&\s*Iso[- ]?seq)?|Iso[- ]?seq|CLASH|ChIP[- ]?seq|(?:PacBio[- ]?)?DNA[- ]?seq|Omega[- ]?seq|FLASH[- ]?seq(?:-UMI)?)'
     # v1.7.0 Stage E (E1): allow an optional ' samples' token between the assay
     # name and the separator ('Ribosome profiling samples: ...').
-    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?(?i:\s+samples?)?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed)|(?:were|was)\s+(?:made|prepared|constructed|generated)\b)'
+    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?(?i:\s+samples?)?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed))'
     markers=list(re.finditer(pattern,row[2]))
     if not markers:
         pattern=rf'(?i)(?:^|;\s*)(?:for\s+)?(?P<assay>{known})(?:\s+librar(?:y|ies))?\s*[:,]'
@@ -1329,12 +1329,23 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
 
     special_hits: dict[str, list[tuple[str, int, str]]] = {}
     task_rows = scoped_task_rows(fields)
+    # v1.7.0 Stage E follow-up r3 (Owner review 6169353149 item 1): a sentence
+    # whose *subject* is another assay's samples or libraries describes a
+    # sibling branch, even when it appears in this member's own aggregate
+    # fields ("Ribosomal profiling samples were made into libraries using the
+    # Illumina Truseq small RNA kit"). Such a clause cannot supply this
+    # member's special-assay identity.
+    sibling_subject = re.compile(
+        r'^(?:for\s+)?(?:ribosomal profiling|ribosome profiling|Ribo[- ]?seq|small RNA|ChIP[- ]?seq|'
+        r'ATAC[- ]?seq|CUT&Tag|CUT&RUN|single[- ]cell|10x|QuantSeq|MeRIP|m6A|CLIP|ChIRP|'
+        r'nascent RNA|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq)\b[^.;]{0,40}\b(?:samples?|librar(?:y|ies))\b', re.I)
     for category, patterns in SPECIAL_TASKS.items():
         hits = clauses_with_positive_context(task_rows, patterns)
         # Downstream processing can describe several assay branches. Only a
         # current Library strategy declaration or corroborated preparation /
         # member identity establishes a special measurement, not analysis alone.
-        attributable=[r for r in hits if r[0]!='data_processing' or re.match(r'Library strategy:',r[2],re.I)]
+        attributable=[r for r in hits if (r[0]!='data_processing' or re.match(r'Library strategy:',r[2],re.I))
+                      and not sibling_subject.search(r[2])]
         if attributable:
             special_hits[category] = attributable
     # A current member can carry a one-assay QuantSeq statement in an
