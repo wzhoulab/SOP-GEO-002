@@ -71,6 +71,29 @@ class StageEBranchAttribution(unittest.TestCase):
         self.assertEqual('other_bulk_rna_task', classification['task']['state'])
         self.assertFalse(classification['target'])
 
+    def test_own_material_evidence_survives_own_branch_row(self):
+        """GSE128680 GSM3682332: the member's own TRAP row carries the RNA
+        extraction sentence; branch scoping must not erase that material
+        evidence even though the row is a named (TRAP) branch."""
+        sources = member(
+            title='RSCONHAIRYROOTT2AF1 [RS-CON-1]',
+            source_name_ch1='hairy root culture 1cm root tips',
+            characteristics_ch1=['cultivar: Solanum lycopersicum cv. M82',
+                                 'tissue: hairy root culture 1cm root tips',
+                                 'experiment type: Ribosome footprints',
+                                 'molecule subtype: Riboseq RNA'],
+            extract_protocol_ch1=('TRAP was performed as previously described with the following modifications: '
+                                  'a-FLAG conjugated IgG Dynabeads were used for binding; after magnetic '
+                                  'collection and washing the polysomes were removed from the beads and RNA was '
+                                  'extracted.'),
+            library_construction_protocol=('Ribo-seq libraries were generated with ribosome isolation by TRAP.'),
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='other',
+            instrument_model='Illumina HiSeq 3000')
+        _, classification = assess_current_library('SRX5554301', sources)
+        self.assertEqual('bulk', classification['observation']['state'])
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+
 
 class StageEMemberProcessRecognition(unittest.TestCase):
     """E2/E5: current-member role plus its own linked process."""

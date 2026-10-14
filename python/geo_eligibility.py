@@ -1078,6 +1078,19 @@ def classify_observation(object_id: str, fields: dict[str, list[str]]) -> dict:
     direct_bulk += clauses_with_positive_context(rows,[r'\bfor bulk\b.{0,60}\bseq\b.{0,60}\blibraries were (?:generated|prepared|constructed)\b'])
     extraction_rows = scope_named_rows(field_values(fields, "extract_protocol_ch1", "extract_protocol", "library_construction_protocol", "description", "title"),fields)
     extraction = clauses_with_positive_context(extraction_rows, RNA_EXTRACTION)
+    # v1.7.0 Stage E follow-up (E1 own-branch retention): RNA extraction from
+    # tissue, cells or a lysate is an upstream material step that parallel
+    # libraries in one study share. Branch scoping must still prevent a sibling
+    # assay's *identity* from reaching this member, but it must not erase the
+    # current member's own material-preparation evidence (GSE128680
+    # GSM3682332: the member's own TRAP row carries the extraction sentence).
+    # Only extraction/population material evidence is re-read unscoped; assay
+    # identity, special-assay and task evidence keep their branch scoping.
+    if not extraction:
+        extraction = clauses_with_positive_context(
+            field_values(fields, "extract_protocol_ch1", "extract_protocol",
+                         "library_construction_protocol", "description", "title"),
+            RNA_EXTRACTION)
     # Purifying RNA after an already separate reaction/lysate is a downstream
     # cleanup step, not evidence that the observational unit was a population.
     tissue_homogenized=clauses_with_positive_context(extraction_rows,[r'\btissue was homogenized\b'])
