@@ -39,10 +39,26 @@ all frozen `validation/` bytes are unchanged.
 - **Explicitly not implemented:** E4 generic RNA-library task widening, E6
   Series-only authority, the conditional R5 enum precedence, GSE52799 gradient
   fraction relabelling and GSE228926 title/enum conflict resolution.
-- **Focused regressions:** `tests/test_stage_e_science.py` (16 cases) pairs
+- **Follow-up rounds (Owner reviews 6169353149 and 6181994709):**
+  *sibling attribution* — a clause whose subject is another assay's samples or
+  libraries (`Ribosomal profiling samples were made into libraries using the
+  Illumina Truseq small RNA kit`) no longer supplies the current member's
+  special-assay identity, but the same clause keeps its meaning when the named
+  assay is the member's own library; a clause that takes its material *from* a
+  sibling assay's samples/libraries can no longer combine with a current
+  population identity to produce `bulk` (extraction and provenance paths).
+  *Targeted amplicon libraries* — a member whose own branch-scoped preparation
+  rows describe region-restricted RNA amplicon sequencing (`RNA-AMP-seq`,
+  IMPLICON, `Amplicon sequencing`) is a `targeted_rna` measurement.
+  *m6A capture libraries* — a member whose own declared strategy states
+  `MeRIP-Seq`/`m6A-seq` and whose own identity declares an IP role is
+  `rna_modification_ip`; the unenriched Input neighbour of the same series
+  keeps its conventional broad task.
+- **Focused regressions:** `tests/test_stage_e_science.py` (23 cases) pairs
   each repair with its in-series negative control (true Ribo-seq, true 10x,
-  true spatial, ONT, antibody-free Input, capture-sentence provenance and a
-  conventional poly(A) target).
+  true spatial, ONT, antibody-free Input, m6A Input, sibling-versus-own
+  small-RNA clause, capture-sentence provenance and a conventional poly(A)
+  target).
 
 ## 1.6.2 — 2026-10-13
 

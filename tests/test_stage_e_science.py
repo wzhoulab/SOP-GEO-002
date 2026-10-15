@@ -71,6 +71,36 @@ class StageEBranchAttribution(unittest.TestCase):
         self.assertEqual('other_bulk_rna_task', classification['task']['state'])
         self.assertFalse(classification['target'])
 
+    def test_sibling_small_rna_clause_is_not_the_current_member(self):
+        """GSE140997: this sentence sits in an ordinary RNA-seq member's own
+        fields but its subject is the ribosomal-profiling sibling's libraries."""
+        sources = member(
+            title='HEK.KO1.4.1_RNA-seq',
+            source_name_ch1='HEK293',
+            characteristics_ch1=['cell line: HEK293'],
+            extract_protocol_ch1=('Ribosomal profiling samples were made into libraries using the Illumina Truseq '
+                                  'small RNA kit (Illumina).'),
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX7214117', sources)
+        self.assertNotIn('TASK_SPECIAL_SMALL_RNA_V1', classification['task']['rule_ids'])
+
+    def test_own_small_rna_clause_is_not_suppressed_as_sibling(self):
+        """Owner review 6181994709: the same clause must keep its special-assay
+        meaning when the named assay is the current member's own library."""
+        sources = member(
+            title='HEK small RNA-seq rep1',
+            source_name_ch1='HEK293',
+            characteristics_ch1=['cell line: HEK293', 'library type: small RNA'],
+            extract_protocol_ch1=('Small RNA samples were made into libraries using the Illumina TruSeq Small RNA '
+                                  'kit (Illumina).'),
+            library_strategy='RNA-Seq', library_selection='size fractionation', molecule_ch1='total RNA',
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX7214118', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_SMALL_RNA_V1', classification['task']['rule_ids'])
+        self.assertFalse(classification['target'])
+
     def test_own_material_evidence_survives_own_branch_row(self):
         """GSE128680 GSM3682332: the member's own TRAP row carries the RNA
         extraction sentence; branch scoping must not erase that material
@@ -154,6 +184,59 @@ class StageEMemberProcessRecognition(unittest.TestCase):
             instrument_model='Illumina HiSeq 2500')
         _, classification = assess_current_library('SRX22124723', sources)
         self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+
+    def test_member_amplicon_region_library_is_not_conventional(self):
+        """Owner review 6181994709 item 1 (GSE262239 GSM8160937): the member's
+        own branch-scoped rows describe an RNA-AMP-seq library that amplifies
+        individual regions, so the current library is a targeted measurement."""
+        sources = member(
+            title='ASD_hiPSCs_RAMP',
+            source_name_ch1='human induced pluripotent stem cells',
+            characteristics_ch1=['cell line: human induced pluripotent stem cells'],
+            extract_protocol_ch1=('The library preparation of RNA-AMP-seq was performed using a similar procedure '
+                                  'previously employed for IMPLICON. Briefly, a first PCR amplifies each region per '
+                                  'sample in individual reactions.'),
+            library_strategy='OTHER', library_selection='other', molecule_ch1='total RNA',
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX24025143', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_TARGETED_RNA_V1', classification['task']['rule_ids'])
+        self.assertFalse(classification['target'])
+
+    def test_merip_strategy_ip_member_is_not_conventional(self):
+        """Owner review 6181994709 item 2 (GSE307604 GSM9227798): the member's
+        own declared MeRIP-Seq strategy plus its own IP role is an m6A capture
+        library, not a conventional transcriptome library."""
+        sources = member(
+            title='METTL3-KO#2, ip, r1',
+            description='METTL3-KO, ip, r1',
+            source_name_ch1='H1',
+            characteristics_ch1=['cell line: H1', 'genotype: METTL3 KO'],
+            data_processing=['Library strategy: MeRIP-Seq', 'Assembly: hg38'],
+            extract_protocol_ch1=('For RNA-seq, mRNA libraries were prepared from approximately 1x10^6 cells using '
+                                  'the Fast RNA-seq Lib Prep Kit V2.'),
+            library_strategy='OTHER', library_selection='other', molecule_ch1='other',
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX30359283', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_RNA_MODIFICATION_IP_V1', classification['task']['rule_ids'])
+        self.assertFalse(classification['target'])
+
+    def test_merip_input_neighbour_stays_conventional(self):
+        """The same series' unenriched Input member carries ``input`` in its own
+        identity, so the MeRIP-IP decision must not apply to it."""
+        sources = member(
+            title='METTL3-KO-endoderm, input, r1',
+            description='METTL3-KO-endoderm, input, r1',
+            source_name_ch1='H1',
+            characteristics_ch1=['cell line: H1', 'cell type: endoderm'],
+            data_processing=['Library strategy: MeRIP-Seq', 'Assembly: hg38'],
+            extract_protocol_ch1=('For RNA-seq, mRNA libraries were prepared from approximately 1x10^6 cells using '
+                                  'the Fast RNA-seq Lib Prep Kit V2.'),
+            library_strategy='OTHER', library_selection='other', molecule_ch1='other',
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX30359285', sources)
+        self.assertNotIn('TASK_SPECIAL_RNA_MODIFICATION_IP_V1', classification['task']['rule_ids'])
 
     def test_antisense_oligonucleotide_capture_is_recognised(self):
         sources = member(

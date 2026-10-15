@@ -1336,16 +1336,31 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     # Illumina Truseq small RNA kit"). Such a clause cannot supply this
     # member's special-assay identity.
     sibling_subject = re.compile(
-        r'^(?:for\s+)?(?:ribosomal profiling|ribosome profiling|Ribo[- ]?seq|small RNA|ChIP[- ]?seq|'
+        r'^(?:for\s+)?(?P<assay>ribosomal profiling|ribosome profiling|Ribo[- ]?seq|small RNA|ChIP[- ]?seq|'
         r'ATAC[- ]?seq|CUT&Tag|CUT&RUN|single[- ]cell|10x|QuantSeq|MeRIP|m6A|CLIP|ChIRP|'
         r'nascent RNA|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq)\b[^.;]{0,40}\b(?:samples?|librar(?:y|ies))\b', re.I)
+    # Owner review 6181994709: the guard is conditional on the current member's
+    # own identity. A clause that names the member's own assay ("Small RNA
+    # samples were made into libraries using the Illumina TruSeq Small RNA kit"
+    # for a small-RNA library) keeps its special-assay meaning; the same clause
+    # only describes a sibling branch for a member whose identity is a different
+    # assay.
+    member_identity = ' '.join(v for _, _, v in field_values(
+        fields, 'title', 'description', 'source_name_ch1', 'characteristics_ch1',
+        'library_strategy', 'library_selection', 'molecule_ch1'))
     for category, patterns in SPECIAL_TASKS.items():
         hits = clauses_with_positive_context(task_rows, patterns)
         # Downstream processing can describe several assay branches. Only a
         # current Library strategy declaration or corroborated preparation /
         # member identity establishes a special measurement, not analysis alone.
-        attributable=[r for r in hits if (r[0]!='data_processing' or re.match(r'Library strategy:',r[2],re.I))
-                      and not sibling_subject.search(r[2])]
+        attributable = []
+        for r in hits:
+            if r[0] == 'data_processing' and not re.match(r'Library strategy:', r[2], re.I):
+                continue
+            sibling = sibling_subject.search(r[2])
+            if sibling and sibling.group('assay').lower() not in member_identity.lower():
+                continue
+            attributable.append(r)
         if attributable:
             special_hits[category] = attributable
     # A current member can carry a one-assay QuantSeq statement in an
@@ -1359,6 +1374,19 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         special_hits.setdefault('end_tag', []).extend(direct_quantseq)
     identity_rows=field_values(fields,'title','description','source_name_ch1','characteristics_ch1')
     identity_text=' '.join(v for _,_,v in identity_rows)
+    # v1.7.0 Stage E r4 (Owner review 6181994709 item 2): a current library can
+    # declare an m6A/MeRIP assay in its own strategy statement instead of in the
+    # sample title. That declaration is member-scoped strategy evidence, so it
+    # joins the identity rows for the existing MeRIP-IP decision below. The
+    # decision still needs a member-scoped IP role and still refuses any member
+    # whose own identity says "input": the unenriched Input neighbour of the
+    # same series remains a conventional library (Stage D E2/E5 semantics).
+    merip_strategy=clauses_with_positive_context(
+        field_values(fields,'data_processing'),
+        [r'^(?:Library strategy|Assay type|Library type):\s*(?:MeRIP(?:[- ]?seq)?|m6A[- ]?seq)\b'])
+    if merip_strategy:
+        identity_rows=identity_rows+merip_strategy
+        identity_text=identity_text+' '+' '.join(v for _,_,v in merip_strategy)
     # CAGE is an established end-tag assay even when the submitter omits the
     # ``-seq`` suffix.  Require a current-object assay identity rather than a
     # study/background mention, then retain its attributable cap-trap process.
@@ -1388,7 +1416,7 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     if merip_ip:
         selection_hits=clauses_with_positive_context(task_rows,[r'anti[- ]?m6A antibod',r'm6A immunoprecipitation',r'pooled RNA\b.{0,90}\bantibody[- ]coupled beads',r'bound RNA was eluted'])
         identity_hits=clauses_with_positive_context(identity_rows,[r'\b(?:MeRIP(?:[- ]?seq)?|m6A[- ]?seq)\b.{0,100}(?:\bIP\b|[_-]ip\b|immunoprecipitat)'])
-        special_hits['rna_modification_ip']=identity_hits+selection_hits
+        special_hits['rna_modification_ip']=identity_hits+selection_hits+merip_strategy
     merip_input=bool(re.search(r'\b(?:MeRIP(?:[- ]?seq)?|m6A[- ]?seq)\b',identity_text,re.I) and
                      re.search(r'\binput\b|[_-]input\b',identity_text,re.I))
     input_prep=[]
@@ -1593,6 +1621,23 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
             and re.search(r'\bpanels?\b.{0,160}\b[\d,]+ (?:probes|genes)\b',row[2],re.I)):
             probe_panel.append(row)
     if probe_panel:special_hits.setdefault('targeted_rna',[]).extend(probe_panel)
+    # v1.7.0 Stage E r4 (Owner review 6181994709 item 1): a member whose own
+    # branch-scoped preparation rows describe a region-restricted RNA amplicon
+    # library ("The library preparation of RNA-AMP-seq was performed ... a first
+    # PCR amplifies each region per sample", "Amplicon sequencing") measures
+    # selected regions of the current library, not the whole transcriptome. The
+    # rows are scoped exactly like every other preparation fact, so a sibling
+    # amplicon experiment described elsewhere in the series (for example only in
+    # series_overall_design) cannot restrict this member.
+    amplicon_library=[]
+    for row in preparation_rows:
+        text=row[2]
+        if (re.search(r'\bRNA[- ]?AMP[- ]?seq\b',text,re.I)
+            or re.search(r'\bIMPLICON\b',text,re.I)
+            or re.search(r'\bamplicon sequenc\w*\b',text,re.I)) and \
+                re.search(r'\b(?:RNA|cDNA|transcripts?|RT[- ]?PCR)\b',text,re.I):
+            amplicon_library.append(row)
+    if amplicon_library:special_hits.setdefault('targeted_rna',[]).extend(amplicon_library)
     # Require a library-role declaration, or a terminal method label whose
     # meaning is corroborated by the actual barcode workflow. A filename,
     # treatment acronym, or combined RNA-and-ADT object is not a pure tag assay.
