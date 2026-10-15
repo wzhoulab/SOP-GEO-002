@@ -305,7 +305,7 @@ ASSAY_LABELS = {
     'merip': [r'\bMeRIP(?:[- ]?seq)?\b', r'\bm6A[- ]?seq\b'],
     'drs': [r'\bdirect RNA sequencing\b', r'\bnative RNA[- ]?seq\b', r'\bONT[- ]?DRS\b', r'\bR00\d[- ]?DRS\b'],
     'short': [r'\bshort[- ]read RNA[- ]?seq\b'],
-    'small_rna': [r'\bsmall RNA[- ]?seq\b', r'\bsRNA[- ]?seq\b'],
+    'small_rna': [r'\bsmall[ -]?RNA[- ]?seq\b', r'\bsRNA[- ]?seq\b', r'\bsmall[ -]?RNA\b'],
     'isoseq': [r'\bIso[- ]?seq\b'],
     'bulk_rnaseq':[r'\bbulk RNA[- ]?seq\b'],
     'cage': [r'\bCAGE\b'],
@@ -682,10 +682,15 @@ def _named_protocol_branch_impl(row, fields):
     # ATAC, CUT&Tag/CUT&RUN, TSS/Cappable/RAMPAGE, TAIL/PAL/GMUCT/3P). A recognised
     # marker only lets the existing branch machinery attribute or drop a row; it is
     # never by itself current-library evidence.
-    known=r'(?:ribosome profil\w*|ribosomal profil\w*|Ribo[- ]?seq|RiboSeq|ribosome[- ](?:protected )?footprint\w*|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq|4sU[- ]?seq|TT[- ]?seq|BRIC[- ]?seq|SLAM[- ]?seq|RiboTag|EC[- ]?TRAP|TRAP|ChIRP|Quant[- ]?seq|bisulfite[- ]?seq|WGBS|EM[- ]?seq|ATAC[- ]?seq|CUT&Tag|CUT&RUN|TSS[- ]?seq|Cappable[- ]?seq|RAMPAGE|CLAM[- ]?Cap|TAIL[- ]?seq|PAL[- ]?seq|GMUCT|3P[- ]?seq|snRNA[- ]?seq|snATAC[- ]?seq|Bulk RNA[- ]?seq|PacBio Isoform Sequencing \(Iso[- ]seq\)|Single[- ]cell RNA[- ]?seq|Akron[- ]SMRT|Akron ?3|Akron ?5|Nascent RNA(?:/DNA)? capture|RIP[- ]?Seq|Nanopore RNA[- ]?Seq|scRNA[- ]?seq|single[- ]cell RNA sequencing|LRS|SRS|iCLIP(?:[- ]?seq)?|eCLIP(?:[- ]?seq)?|sCLIP(?:[- ]?seq)?|PAR[- ]?CLIP|hiCLIP|MeRIP(?:[- ]?seq)?|m6A[- ]?seq|ONT direct RNA sequencing|direct RNA sequencing|Native RNA[- ]?Seq|R00\d[- ]?ONT[- ]?DRS|R00\d[- ]?DRS|small RNA[- ]?seq|sRNA[- ]?seq|piRNA[- ]?seq|mRNA[- ]?seq|total RNA[- ]?seq|RNA[- ]?seq|CAGE(?:\s*&\s*Iso[- ]?seq)?|Iso[- ]?seq|CLASH|ChIP[- ]?seq|(?:PacBio[- ]?)?DNA[- ]?seq|Omega[- ]?seq|FLASH[- ]?seq(?:-UMI)?)'
+    known=r'(?:ribosome profil\w*|ribosomal profil\w*|Ribo[- ]?seq|RiboSeq|ribosome[- ](?:protected )?footprint\w*|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq|4sU[- ]?seq|TT[- ]?seq|BRIC[- ]?seq|SLAM[- ]?seq|RiboTag|EC[- ]?TRAP|TRAP|ChIRP|Quant[- ]?seq|bisulfite[- ]?seq|WGBS|EM[- ]?seq|ATAC[- ]?seq|CUT&Tag|CUT&RUN|TSS[- ]?seq|Cappable[- ]?seq|RAMPAGE|CLAM[- ]?Cap|TAIL[- ]?seq|PAL[- ]?seq|GMUCT|3P[- ]?seq|snRNA[- ]?seq|snATAC[- ]?seq|Bulk RNA[- ]?seq|PacBio Isoform Sequencing \(Iso[- ]seq\)|Single[- ]cell RNA[- ]?seq|Akron[- ]SMRT|Akron ?3|Akron ?5|Nascent RNA(?:/DNA)? capture|RIP[- ]?Seq|Nanopore RNA[- ]?Seq|scRNA[- ]?seq|single[- ]cell RNA sequencing|LRS|SRS|iCLIP(?:[- ]?seq)?|eCLIP(?:[- ]?seq)?|sCLIP(?:[- ]?seq)?|PAR[- ]?CLIP|hiCLIP|MeRIP(?:[- ]?seq)?|m6A[- ]?seq|ONT direct RNA sequencing|direct RNA sequencing|Native RNA[- ]?Seq|R00\d[- ]?ONT[- ]?DRS|R00\d[- ]?DRS|small[ -]?RNA[- ]?seq|sRNA[- ]?seq|piRNA[- ]?seq|mRNA[- ]?seq|total RNA[- ]?seq|RNA[- ]?seq|CAGE(?:\s*&\s*Iso[- ]?seq)?|Iso[- ]?seq|CLASH|ChIP[- ]?seq|(?:PacBio[- ]?)?DNA[- ]?seq|Omega[- ]?seq|FLASH[- ]?seq(?:-UMI)?)'
     # v1.7.0 Stage E (E1): allow an optional ' samples' token between the assay
     # name and the separator ('Ribosome profiling samples: ...').
-    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?(?i:\s+samples?)?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed))'
+    # v1.7.0 Stage F (F-P5): GEO also labels parallel branches with a bracketed
+    # assay tag ("[Cappable-seq] RNA was extracted ...", "[3'-RACE] ...") and
+    # with a construction header ("SmallRNA-seq libraries were prepared ...").
+    # Both are named branch headers: they let the existing machinery attribute
+    # the clause to its own branch instead of lending it to every member.
+    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?:\[(?P<bassay>(?i:{known}))\]|(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?(?i:\s+samples?)?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed)|(?:were|was)\s+(?:prepared|generated|constructed|made|produced)\b))'
     markers=list(re.finditer(pattern,row[2]))
     if not markers:
         pattern=rf'(?i)(?:^|;\s*)(?:for\s+)?(?P<assay>{known})(?:\s+librar(?:y|ies))?\s*[:,]'
@@ -702,7 +707,7 @@ def _named_protocol_branch_impl(row, fields):
         return [row] if key in current else ([] if current else None)
     matched=[]
     for i,m in enumerate(markers):
-        assay=m['assay'];keys=assay_keys([('protocol_branch',1,assay)]);key=marker_assay_key(assay)
+        assay=m['assay'] or m['bassay'];keys=assay_keys([('protocol_branch',1,assay)]);key=marker_assay_key(assay)
         tokens=re.findall(r'[A-Za-z0-9]+',assay)
         literal=r'(?<![A-Za-z0-9])'+r'[-_ ]*'.join(map(re.escape,tokens))+r'(?![A-Za-z0-9])'
         if (keys and keys & current) or (keys=={'ont_rnaseq'} and current_platform=='ont') or ('isoseq' in keys and current_platform=='pacbio') or (not keys and re.search(literal,label,re.I)):
@@ -725,15 +730,15 @@ def _named_protocol_branch_impl(row, fields):
                 common.append((row[0],row[1],clause))
         return shared+matched+common
     if current and shared:return shared
-    marker_ids={tuple(sorted(assay_keys([('protocol_branch',1,m['assay'])]))) or (m['assay'].lower(),) for m in markers}
+    marker_ids={tuple(sorted(assay_keys([('protocol_branch',1,m['assay'] or m['bassay'])]))) or ((m['assay'] or m['bassay']).lower(),) for m in markers}
     # A lone generic ``For H1-ESC,``-style label can name a sample group,
     # not an assay branch. Only known assay headers or two explicit alternatives
     # make an unmatched row unassigned.
     if len(marker_ids)>1:return []
-    if len(markers)==1 and assay_keys([('protocol_branch',1,markers[0]['assay'])])=={'rnaseq'}:
+    if len(markers)==1 and assay_keys([('protocol_branch',1,markers[0]['assay'] or markers[0]['bassay'])])=={'rnaseq'}:
         platform=platform_scope()
         return [row] if platform is None else platform
-    if current and any(assay_keys([('protocol_branch',1,m['assay'])]) for m in markers):return []
+    if current and any(assay_keys([('protocol_branch',1,m['assay'] or m['bassay'])]) for m in markers):return []
     return platform_scope()
 
 
@@ -1363,6 +1368,19 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
             attributable.append(r)
         if attributable:
             special_hits[category] = attributable
+    # v1.7.0 Stage F (F-P5): a member whose own identity declares the unenriched
+    # Input of an assay series ("Ribotag input sample 1") carries the series'
+    # shared assay paragraph but is not itself that special measurement. The
+    # exemption needs both halves: the member-scoped Input role, and a special
+    # hit that comes only from rows the branch machinery leaves unassigned
+    # (shared protocol text). A genuine special library keeps its own
+    # attributable process rows and is therefore unaffected.
+    if re.search(r'\b(?:input|unenriched)\b', member_identity, re.I) and not re.search(
+            r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|crosslink\w*)\b', member_identity, re.I):
+        for _name in list(special_hits):
+            if all(named_protocol_branch((hit[0], hit[1], hit[2]), fields) in (None, [])
+                   for hit in special_hits[_name]):
+                del special_hits[_name]
     # A current member can carry a one-assay QuantSeq statement in an
     # otherwise unassigned protocol row. Preserve that direct end-tag fact;
     # do not require a sibling assay header to make an explicit current
