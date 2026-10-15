@@ -1,4 +1,4 @@
-# SOP-GEO-002 v1.6.2
+# SOP-GEO-002 v1.7.0 development candidate
 
 SOP-GEO-002 accepts one public GEO Series accession (`GSE<number>`), identifies
 member libraries that meet its **bulk RNA-seq, conventional broad-transcriptome,
@@ -15,6 +15,16 @@ matching `.sha256` sidecar. v1.6.1 and earlier remain immutable historical
 releases. The [scientific contract](docs/scientific_contract.md) defines the
 exact scope; [CHANGELOG](CHANGELOG.md) explains the v1.6.2 changes. Updating
 software does not alter existing results or automatically rerun earlier studies.
+
+**This tree is an unreleased v1.7.0 development candidate (Stage F).** It
+carries the accepted Stage E scientific repairs and exists only for the
+installed-candidate validation recorded in
+[issue #40](https://github.com/wzhoulab/SOP-GEO-002/issues/40). It is **not**
+published, **not** tagged, **not** an upgrade route, and **not** supported
+product: no formal release, support or platform claim applies to it, and
+Current Formal stays v1.6.2 until a separately authorized release Stage
+qualifies and publishes a v1.7.0 archive. Install it only into an isolated
+candidate HOME, never over an active user installation.
 
 v1.6.2 is an evidence, documentation and version/packaging closeout over
 v1.6.1: it makes the second-round, independently accepted target-positive
@@ -74,25 +84,27 @@ and the
 
 ## Quick Start
 
-Download `SOP-GEO-002-v1.6.2.tar.gz` and its matching `.sha256` sidecar from
-the official [v1.6.2 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.6.2).
-Use these product assets, not GitHub's automatically generated source archive.
-With both files in `~/Downloads/SOP-GEO-002-v1.6.2/`:
+This candidate is not downloaded from a release. Build and install the exact
+candidate bundle from the Stage F source tree, into an isolated candidate HOME:
 
 ```bash
-cd ~/Downloads/SOP-GEO-002-v1.6.2
-sha256sum -c SOP-GEO-002-v1.6.2.tar.gz.sha256
-tar -xzf SOP-GEO-002-v1.6.2.tar.gz
-cd SOP-GEO-002-v1.6.2
-./SOP-GEO-002 --install
-cd ~
-export PATH="$HOME/.local/bin:$PATH"
-SOP-GEO-002 --version
+cd <stage-f-source-tree>
+scripts/build_release_bundle.sh /path/to/dist
+sha256sum -c /path/to/dist/SOP-GEO-002-v1.7.0.tar.gz.sha256
+export CANDIDATE_HOME=/path/to/candidate-home          # never your active HOME
+mkdir -p "$CANDIDATE_HOME"
+tar -xzf /path/to/dist/SOP-GEO-002-v1.7.0.tar.gz -C "$CANDIDATE_HOME"
+cd "$CANDIDATE_HOME/SOP-GEO-002-v1.7.0"
+HOME="$CANDIDATE_HOME" ./SOP-GEO-002 --install
+cd "$CANDIDATE_HOME"
+export PATH="$CANDIDATE_HOME/.local/bin:$PATH"
+HOME="$CANDIDATE_HOME" SOP-GEO-002 --version
 SOP-GEO-002 --doctor
 SOP-GEO-002 GSE203518
 ```
 
-`SOP-GEO-002 --version` prints exactly `SOP-GEO-002 1.6.2`. This install path
+`SOP-GEO-002 --version` prints exactly `SOP-GEO-002 1.7.0` for this candidate
+(the installed v1.6.2 Formal prints `SOP-GEO-002 1.6.2`). This install path
 is for a new installation. If an earlier release is already installed, use the
 upgrade instructions below. The example GSE is a real study, not a promise of a
 fixed current size. Review eligible GSMs and select the required subset;

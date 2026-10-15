@@ -1,12 +1,19 @@
 # Changelog
 
-## 1.7.0 (development branch `work/v1.7.0-stage-e`) — Stage E contract-preserving repairs
+## 1.7.0 (development candidate `work/v1.7.0-stage-f`) — Stage F installed-candidate validation
 
-Implementation under [issue #39](https://github.com/wzhoulab/SOP-GEO-002/issues/39)
-only. **Not released, not tagged and not a Current Formal change**; v1.6.2
-remains the supported product until a separately authorized release closeout.
-The three-axis positive-evidence contract, the accepted reference/cohort and
-all frozen `validation/` bytes are unchanged.
+Unreleased v1.7.0 development candidate built from the Owner-accepted Stage E
+commit `52001d3be5771c8842d2ca41a40a731ce360cbe5` for the two frozen-cohort
+installed-candidate validation under
+[issue #40](https://github.com/wzhoulab/SOP-GEO-002/issues/40). **Not released,
+not tagged, not an upgrade route and not a Current Formal change**; v1.6.2
+remains the supported product and this candidate is installed only into an
+isolated candidate HOME. The three-axis positive-evidence contract, the
+accepted reference/cohort and all frozen `validation/` bytes are unchanged.
+Candidate-specific changes relative to the accepted Stage E source are limited
+to identity/packaging metadata (version strings, engine filename, candidate
+wording in this Quick Start and changelog) plus directly related test
+references.
 
 - **E1 current-member branch attribution** (`python/geo_eligibility.py`):
   the named-branch vocabulary now recognises the assay names GEO actually uses
