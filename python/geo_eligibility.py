@@ -253,7 +253,7 @@ SPECIAL_TASKS = {
                      r"\b4SU\b.{0,35}\b(?:pull[- ]?down|\bPD\b)"],
     "protein_rna_crosslink_capture": [r"\b(?:iCLIP|eCLIP|sCLIP|CLIP[- ]?seq)\b", r"\bPAR[- ]?CLIP\b", r"\bhiCLIP\b"],
     "interaction_capture": [r"\b(?:chirp|char|ric)[- ]?seq\b", r"\bCLASH\b", r"\bCyCoNP\b.{0,35}\bpull\s*down\b", r"\brna[- ](?:protein|rna|chromatin) interaction"],
-    "rna_immunoprecipitation": [r"\bRIP[- ]Seq\b"],
+    "rna_immunoprecipitation": [r"\bRIP[- ]Seq\b", r"\bRIP[- ]?IP\b"],
     "targeted_rna": [r"\btargeted (?:rna|transcript)", r"\brna amplicon", r"\btranscript(?:ome)? panel\b"],
     "end_tag": [r"\b(?:cage|sage)[- ]?seq\b", r"\bQuantSeq\b.{0,35}\b3['’]?\s*mRNA[- ]?Seq\b", r"\b[35]['’]?[- ](?:end|tag) (?:rna|sequencing|profil)"],
     "immune_repertoire": [r"\b(?:tcr|bcr|vdj|immune repertoire)[- ]?(?:seq|sequencing)?\b"],
@@ -1353,6 +1353,12 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     member_identity = ' '.join(v for _, _, v in field_values(
         fields, 'title', 'description', 'source_name_ch1', 'characteristics_ch1',
         'library_strategy', 'library_selection', 'molecule_ch1'))
+    # A protocol cross-reference names another library's method; it is not a
+    # current measurement by itself (Owner review 6206904028 item 3).
+    protocol_mention = re.compile(
+        r'(?:protocols? (?:are|is) (?:also )?available|as (?:described|detailed) (?:in|previously|elsewhere)|'
+        r'described (?:in|previously|elsewhere)|see (?:also )?(?:the )?|'
+        r'according to (?:the )?(?:published|established|previous)|following (?:the )?(?:published|established|previous))', re.I)
     for category, patterns in SPECIAL_TASKS.items():
         hits = clauses_with_positive_context(task_rows, patterns)
         # Downstream processing can describe several assay branches. Only a
@@ -1365,21 +1371,32 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
             sibling = sibling_subject.search(r[2])
             if sibling and sibling.group('assay').lower() not in member_identity.lower():
                 continue
+            # v1.7.0 Stage F closure (Owner review 6206904028 item 3): a clause
+            # that only *refers* to sibling protocols ("Detailed protocols are
+            # also available for library construction for PAL-seq V2 and
+            # TAIL-seq") mentions another assay, it does not measure it. Keep
+            # the hit only when the current member's own identity names one of
+            # the assays the clause lists.
+            if protocol_mention.search(r[2]):
+                named = assay_keys([('clause', 0, r[2])])
+                if not (named & assay_keys(field_values(
+                        fields, 'title', 'description', 'characteristics_ch1'))):
+                    continue
             attributable.append(r)
         if attributable:
             special_hits[category] = attributable
-    # v1.7.0 Stage F (F-P5): a member whose own identity declares the unenriched
-    # Input of an assay series ("Ribotag input sample 1") carries the series'
-    # shared assay paragraph but is not itself that special measurement. The
-    # exemption needs both halves: the member-scoped Input role, and a special
-    # hit that comes only from rows the branch machinery leaves unassigned
-    # (shared protocol text). A genuine special library keeps its own
-    # attributable process rows and is therefore unaffected.
+    # v1.7.0 Stage F (F-P5) and closure (Owner review 6206904028 items 1/3): a
+    # member whose own identity declares the unenriched Input of an assay series
+    # ("Ribotag input sample 1", "HSUR 2-positive sample input") carries the
+    # series' assay identity but is not itself that special measurement. The
+    # exemption needs both halves: the member-scoped Input role, and the absence
+    # of any capture/IP/pulldown role on that same member. A genuine special
+    # library declares its own role and is therefore unaffected; a restricted
+    # *selection* library (targeted_rna) is never exempted this way.
     if re.search(r'\b(?:input|unenriched)\b', member_identity, re.I) and not re.search(
-            r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|crosslink\w*)\b', member_identity, re.I):
+            r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|crosslink\w*|captur\w*)\b', member_identity, re.I):
         for _name in list(special_hits):
-            if all(named_protocol_branch((hit[0], hit[1], hit[2]), fields) in (None, [])
-                   for hit in special_hits[_name]):
+            if _name != 'targeted_rna':
                 del special_hits[_name]
     # A current member can carry a one-assay QuantSeq statement in an
     # otherwise unassigned protocol row. Preserve that direct end-tag fact;
@@ -1593,6 +1610,12 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         # Isolated receptor acronyms in cell sorting/clinical resource names
         # do not identify a receptor-sequencing library.
         immune=[r for r in immune if not re.search(r'\bBCR(?:::|-|/| )ABL1\b|\bBiospecimen Core Resource\s*\(BCR\)|\b(?:antibodies|lineage[- ]|TCR[- ]?[αβ]|TCR negative T cells)' ,r[2],re.I)]
+        # v1.7.0 Stage F closure (Owner review 6206904028 item 3): TCR/BCR
+        # *stimulation* or antibody activation of T cells is an experimental
+        # treatment, not a receptor-sequencing library. Keep the hit only when
+        # the same clause also declares a receptor-sequencing measurement.
+        immune=[r for r in immune if not re.search(r'\b(?:stimulat\w*|activation|anti-CD3|anti-CD28)\b', r[2], re.I)
+                or re.search(r'\b(?:TCR|BCR)[- ]?(?:seq|sequencing|repertoire)\b', r[2], re.I)]
         current_gex=clauses_with_positive_context(identity_rows,[r'(?<![a-z0-9])GEX(?![a-z0-9])',r'library type:\s*(?:gene expression|mRNA)'])
         current_gex+=clauses_with_positive_context(preparation_rows,[r'\b(?:A |The )?gene expression library was (?:generated|prepared)\b'])
         current_other=clauses_with_positive_context(identity_rows,[r'(?<![a-z0-9])(?:HTO|ADT|Abseq)(?![a-z0-9])'])
@@ -1681,6 +1704,14 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     rna_text+=gex
     if ordinary_role:rna_text+=explicit_input+direct_identity
     genomic_dna = 'genomic'  in source_values and not transcriptomic and any('genomic dna' in low(v) for _,_,v in field_values(fields,'molecule_ch1'))
+    # v1.7.0 Stage F closure (Owner review 6206904028 item 1): a member whose own
+    # rows declare an rNMP/ribose-seq library of genomic DNA is a DNA object; the
+    # shared WGS/WGBS construction wording must not make it a transcriptome target.
+    rnmp_dna = any(re.search(r'\b(?:ribose[- ]seq|rNMP (?:capture|map\w*)|ribonucleotide (?:monophosphate|mapping))\b', v, re.I)
+                   and re.search(r'\b(?:genomic DNA|WGS|WGBS|whole[- ]genome)\b', v, re.I)
+                   for _, _, v in field_values(fields, 'title', 'description', 'extract_protocol_ch1',
+                                               'library_construction_protocol', 'experimental_protocol'))
+    genomic_dna = genomic_dna or rnmp_dna
 
     evidence = []
     rules = []
