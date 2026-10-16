@@ -1382,6 +1382,17 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
                 if not (named & assay_keys(field_values(
                         fields, 'title', 'description', 'characteristics_ch1'))):
                     continue
+            # A capture/IP special identity must be declared on the current
+            # member. Series-level prose that only describes the capture
+            # protocol ("All steps involved in the biotin-miRNA streptavidin
+            # pulldown affinity purification were performed per established
+            # protocol") does not make this library an IP measurement
+            # (Owner review 6206904028 item 3).
+            if category in {'interaction_capture', 'rna_immunoprecipitation',
+                            'rna_modification_ip', 'protein_rna_crosslink_capture'} and not re.search(
+                    r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|captur\w*|antibody)\b',
+                    member_identity, re.I):
+                continue
             attributable.append(r)
         if attributable:
             special_hits[category] = attributable
