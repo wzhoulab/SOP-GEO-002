@@ -1,0 +1,159 @@
+"""v1.7.0 Stage F closure regressions (Issue #40, Owner review 6206904028).
+
+Paired positive/negative cases for the five scoped repairs, each with its
+true-special-assay counterpart so the repairs cannot over-exclude:
+
+* DNA rNMP/ribose-seq library vs a conventional RNA library
+* RIP-IP member vs its unenriched Input neighbour
+* sibling-protocol *mention* vs the current member's own assay clause
+* TCR stimulation prose vs a genuine receptor-sequencing library
+* unenriched Input of a capture series vs the capture member itself
+
+Field dictionaries mirror the retained GEO/SRA member fields; they are test
+inputs, not a second evidence source.
+"""
+import pathlib
+import sys
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'python'))
+from geo_eligibility import assess_current_library  # noqa: E402
+
+
+def member(**fields):
+    return [('GEO', 'source/member.soft.gz', {k: (v if isinstance(v, list) else [v])
+                                              for k, v in fields.items()})]
+
+
+class StageFClosureRepairs(unittest.TestCase):
+
+    def test_rnmp_dna_library_is_not_a_transcriptome_target(self):
+        """GSE297046: ribose-seq of genomic DNA is a DNA object, not RNA-seq."""
+        sources = member(
+            title='ribose-seq of CD4T genomic DNA with dsF fragmentation',
+            source_name_ch1='blood',
+            characteristics_ch1=['tissue: blood', 'cell line: CD4T'],
+            library_strategy='OTHER', library_selection='other', molecule_ch1='other',
+            extract_protocol_ch1=('ribose-seq for rNMP capture, WGS with KAPA Hyper Prep library preparation, '
+                                  'WGBS with Kapa HiFi Uracil Hotstart polymerase.'),
+            instrument_model='Illumina NextSeq 500')
+        _, classification = assess_current_library('SRX28674616', sources)
+        self.assertEqual('non_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+
+    def test_conventional_rna_library_stays_target(self):
+        """Paired negative: a normal bulk RNA library is unaffected."""
+        sources = member(
+            title='Wt_Naive_1',
+            source_name_ch1='DRG',
+            characteristics_ch1=['tissue: dorsal root ganglion'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=('L4/5 DRGs were removed and total RNA was harvested using Trizol reagent. '
+                                  'Poly(A) mRNA was isolated with oligo(dT) magnetic beads and libraries were '
+                                  'prepared with the Illumina TruSeq RNA Sample Prep Kit.'),
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX3352417', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertTrue(classification['target'])
+
+    def test_rip_ip_member_is_not_conventional(self):
+        """GSE252752: a YTHDF1 RIP-IP library is an IP measurement."""
+        sources = member(
+            title='YTHDF1-RIP-IP',
+            source_name_ch1='liver cancer',
+            characteristics_ch1=['tissue: Liver cancer'],
+            library_strategy='OTHER', library_selection='other', molecule_ch1='total RNA',
+            extract_protocol_ch1=('The enriched mRNAs and ncRNAs were fragmented and reverse transcribed into cDNA '
+                                  'with random primers.'),
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX23138189', sources)
+        self.assertNotEqual('target_transcriptome', classification['task']['state'])
+        self.assertFalse(classification['target'])
+
+    def test_protocol_mention_of_sibling_assays_is_not_a_hit(self):
+        """GSE194172: 'protocols are also available for PAL-seq V2 and TAIL-seq'."""
+        sources = member(
+            title='cntrb_RNA: BDNF and glugly stim control RNA',
+            source_name_ch1='cortical neurons',
+            characteristics_ch1=['cell type: cortical neurons'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=('Detailed protocols are also available for library construction for PAL-seq V2 '
+                                  'and TAIL-seq (Eisen et al., 2020). RNA-seq libraries were prepared with the '
+                                  'Illumina TruSeq kit.'),
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX13857969', sources)
+        self.assertNotIn('TASK_SPECIAL_END_TAG_V1', classification['task']['rule_ids'])
+
+    def test_true_end_tag_member_keeps_its_exclusion(self):
+        """Paired positive: a genuine 3'-end library is still excluded."""
+        sources = member(
+            title='TAIL-seq rep1',
+            source_name_ch1='HEK293',
+            characteristics_ch1=['library type: TAIL-seq'],
+            library_strategy='OTHER', library_selection='other', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=('TAIL-seq libraries were constructed: poly(A) tails were tagged and the '
+                                  '3-prime ends were captured for sequencing.'),
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX2000002', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+
+    def test_tcr_stimulation_is_not_receptor_sequencing(self):
+        """GSE174750: TCR stimulation of CD8+ T cells is a treatment."""
+        sources = member(
+            title='CD8+ T DMSO-1',
+            source_name_ch1='CD8+ T cells',
+            characteristics_ch1=['cell type: CD8+ T cell'],
+            treatment_protocol_ch1=('CD8+ T cells were given TCR stimulation with anti-CD3 and anti-CD28 mAbs and '
+                                    'treated with DMSO.'),
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=('Total RNA was extracted with Trizol and libraries were prepared with the '
+                                  'Illumina TruSeq kit.'),
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX10947849', sources)
+        self.assertNotIn('TASK_SPECIAL_IMMUNE_REPERTOIRE_V1', classification['task']['rule_ids'])
+
+    def test_true_tcr_library_keeps_its_exclusion(self):
+        """Paired positive: a genuine TCR-seq library is still excluded."""
+        sources = member(
+            title='TCR-seq sample 1',
+            source_name_ch1='PBMC',
+            characteristics_ch1=['library type: TCR'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=('TCR-seq libraries were prepared and sequenced on the Illumina platform.'),
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX2000003', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+
+    def test_capture_series_input_is_conventional(self):
+        """GSE79082: the unenriched Input of an antisense-capture series."""
+        sources = member(
+            title='HSUR 2-positive sample input 1',
+            source_name_ch1='Jurkat cells',
+            characteristics_ch1=['cell line: Jurkat'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=('Crosslinked-HSUR 2-mRNA complexes were captured with HSUR 2 antisense '
+                                  'oligonucleotide and magnetic streptavidin beads, then libraries were prepared.'),
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX1625700', sources)
+        self.assertNotIn('TASK_SPECIAL_INTERACTION_CAPTURE_V1', classification['task']['rule_ids'])
+
+    def test_capture_member_itself_keeps_its_exclusion(self):
+        """Paired positive: the capture sample of the same series is excluded."""
+        sources = member(
+            title='HSUR 2 capture sample 1',
+            source_name_ch1='Jurkat cells',
+            characteristics_ch1=['cell line: Jurkat', 'pulldown: Yes'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=('Crosslinked-HSUR 2-mRNA complexes were captured with HSUR 2 antisense '
+                                  'oligonucleotide and magnetic streptavidin beads, then libraries were prepared.'),
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX1625701', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+
+
+if __name__ == '__main__':
+    unittest.main()
