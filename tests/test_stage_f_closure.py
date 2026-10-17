@@ -278,6 +278,154 @@ class StageFClosureRepairs(unittest.TestCase):
         self.assertNotIn('TASK_SPECIAL_RNA_IMMUNOPRECIPITATION_V1',
                          classification['task']['rule_ids'])
 
+    def test_input_with_crosslinked_molecule_annotation_stays_conventional(self):
+        """GSE79082: crosslinked/IP words in molecule text are not a member role."""
+        protocol = ('Total RNA was extracted with TRIzol. Poly A+ RNA was selected with oligo-dT beads. '
+                    'Ten percent of each sample was saved as input and stored in TRIzol. Crosslinked-HSUR '
+                    '2-mRNA complexes were captured with HSUR 2 antisense oligonucleotide and magnetic '
+                    'streptavidin beads.')
+        sources = member(
+            title='HSUR 2-positive sample input 1',
+            source_name_ch1='Cj319 T',
+            characteristics_ch1=['cell line: Cj319 T', 'sample type: input'],
+            library_strategy='RNA-Seq', library_selection='cDNA',
+            molecule_ch1=['polyA RNA', 'polyA RNA crosslinked to viral HSUR 2 ncRNA',
+                          'HSUR2 IP vs HSUR2 input.txt'],
+            extract_protocol_ch1=[protocol, "Illumina's TruSeq Stranded mRNA LT kit"],
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX1625700', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertNotIn('TASK_SPECIAL_INTERACTION_CAPTURE_V1',
+                         classification['task']['rule_ids'])
+
+    def test_capture_member_with_ip_role_keeps_its_exclusion(self):
+        """Paired positive: the IP member of the same HSUR series is captured RNA."""
+        protocol = ('Total RNA was extracted with TRIzol. Poly A+ RNA was selected with oligo-dT beads. '
+                    'Ten percent of each sample was saved as input and stored in TRIzol. Crosslinked-HSUR '
+                    '2-mRNA complexes were captured with HSUR 2 antisense oligonucleotide and magnetic '
+                    'streptavidin beads.')
+        sources = member(
+            title='HSUR 2-positive sample IP 1',
+            source_name_ch1='Cj319 T',
+            characteristics_ch1=['cell line: Cj319 T', 'sample type: IP'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=[protocol, "Illumina's TruSeq Stranded mRNA LT kit"],
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX1625701', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_INTERACTION_CAPTURE_V1',
+                      classification['task']['rule_ids'])
+
+    def test_rna_seq_input_arm_of_pulldown_series_stays_conventional(self):
+        """GSE282870: the protocol says the input arm is sequenced as RNA-seq."""
+        protocol = ('All steps involved in the biotin-miRNA streptavidin pulldown affinity purification '
+                    'were performed per established protocol 24. In parallel, transcripts altered by miRNA '
+                    'mimics were isolated (i.e. input). For high-throughput RNA-sequencing (RNA-seq), '
+                    'libraries were constructed with Poly(A) selection for both the 12h (pulldown and '
+                    'input) products. In the manuscript pulldown is referred to as bound targets, and '
+                    'input is treated as RNA-seq to find differentially expressed genes. RNA-seq libraries '
+                    'were prepared using the Illumina TruSeq Stranded mRNA kit.')
+        sources = member(
+            title='RNA-seq at 12 hours with Control miRNA, Rep 1',
+            source_name_ch1='H2052',
+            characteristics_ch1=['cell line: H2052', 'method: RNA-seq'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 4000')
+        _, classification = assess_current_library('SRX26884227', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertNotIn('TASK_SPECIAL_INTERACTION_CAPTURE_V1',
+                         classification['task']['rule_ids'])
+
+    def test_pulldown_sibling_of_the_same_series_keeps_its_exclusion(self):
+        """Paired positive: the Pull-down member owns the capture paragraph."""
+        protocol = ('All steps involved in the biotin-miRNA streptavidin pulldown affinity purification '
+                    'were performed per established protocol 24. In parallel, transcripts altered by miRNA '
+                    'mimics were isolated (i.e. input). For high-throughput RNA-sequencing (RNA-seq), '
+                    'libraries were constructed with Poly(A) selection for both the 12h (pulldown and '
+                    'input) products. In the manuscript pulldown is referred to as bound targets, and '
+                    'input is treated as RNA-seq to find differentially expressed genes. RNA-seq libraries '
+                    'were prepared using the Illumina TruSeq Stranded mRNA kit.')
+        sources = member(
+            title='Pull-down at 12 hours with Control miRNA, Rep 1',
+            source_name_ch1='H2052',
+            characteristics_ch1=['cell line: H2052', 'method: RNA-seq'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 4000')
+        _, classification = assess_current_library('SRX26884228', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_INTERACTION_CAPTURE_V1',
+                      classification['task']['rule_ids'])
+
+    def test_tcp_seq_tcl_rna_is_not_a_footprint_library(self):
+        """GSE200091: TCL/TP RNA-seq members do not inherit the SSU/RS/DS footprints."""
+        protocol = [
+            ('The tt pool was subsequently subjected to a limited RNase I digestion followed by '
+             'sedimentation through a 10-40% sucrose gradient.'),
+            ('Approximately 1 ug of the SSU, RS and DS de-crosslinked RNA was used to construct TCP-seq '
+             'libraries. RNA-seq libraries were prepared with RNA-stage rRNA depletion using the '
+             'Illumina TruSeq kit.')]
+        sources = member(
+            title='CTR TCL RNA Rep1',
+            source_name_ch1='BY4741',
+            characteristics_ch1=['strain: BY4741'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX14720806', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertNotIn('TASK_SPECIAL_RIBOSOME_PROFILING_V1',
+                         classification['task']['rule_ids'])
+
+    def test_tcp_seq_footprint_member_keeps_its_exclusion(self):
+        """Paired positive: the SSU footprint member is still a profiling library."""
+        protocol = [
+            ('The tt pool was subsequently subjected to a limited RNase I digestion followed by '
+             'sedimentation through a 10-40% sucrose gradient.'),
+            ('Approximately 1 ug of the SSU, RS and DS de-crosslinked RNA was used to construct TCP-seq '
+             'libraries. RNA-seq libraries were prepared with RNA-stage rRNA depletion using the '
+             'Illumina TruSeq kit.')]
+        sources = member(
+            title='CTR SSU Rep1',
+            source_name_ch1='BY4741',
+            characteristics_ch1=['strain: BY4741'],
+            library_strategy='OTHER', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX14720803', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_RIBOSOME_PROFILING_V1',
+                      classification['task']['rule_ids'])
+
+    def test_full_length_mrna_member_does_not_inherit_quant_seq(self):
+        """GSE298834: a parenthesised 'For Quant-seq' sibling header is not this library."""
+        protocol = ('For Full length strand-specific mRNA-seq, RNA-seq libraries were prepared using '
+                    'NEBNext Ultra II Directional RNA Library Prep Kit. For Quant-seq (T1-345, LT1-3), '
+                    'RNA samples were used for library construction using the 3-prime mRNA-Seq Library '
+                    'Prep Kit FWD for Illumina.')
+        sources = member(
+            title='RNA 1 WT1 Treg melanoma Foxp3YFPcre',
+            source_name_ch1='tumor melanoma',
+            characteristics_ch1=['tissue: tumor melanoma', 'cell type: Treg'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina NextSeq 2000')
+        _, classification = assess_current_library('SRX29028853', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertNotIn('TASK_SPECIAL_END_TAG_V1', classification['task']['rule_ids'])
+
+    def test_quant_seq_member_keeps_its_end_tag_exclusion(self):
+        """Paired positive: the Quant-seq member itself remains an end-tag library."""
+        protocol = ('For Full length strand-specific mRNA-seq, RNA-seq libraries were prepared using '
+                    'NEBNext Ultra II Directional RNA Library Prep Kit. For Quant-seq (T1-345, LT1-3), '
+                    'RNA samples were used for library construction using the 3-prime mRNA-Seq Library '
+                    'Prep Kit FWD for Illumina.')
+        sources = member(
+            title='Quant-seq T1 Treg melanoma',
+            source_name_ch1='tumor melanoma',
+            characteristics_ch1=['tissue: tumor melanoma', 'cell type: Treg'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina NextSeq 2000')
+        _, classification = assess_current_library('SRX29028859', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_END_TAG_V1', classification['task']['rule_ids'])
+
     def test_capture_series_input_is_conventional(self):
         """GSE79082: the unenriched Input of an antisense-capture series."""
         sources = member(

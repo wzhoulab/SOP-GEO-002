@@ -694,7 +694,7 @@ def _named_protocol_branch_impl(row, fields):
     # with a construction header ("SmallRNA-seq libraries were prepared ...").
     # Both are named branch headers: they let the existing machinery attribute
     # the clause to its own branch instead of lending it to every member.
-    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?:\[(?P<bassay>(?i:{known}))\]|(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?(?i:\s+samples?)?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed)|(?:were|was)\s+(?:prepared|generated|constructed|made|produced)\b))'
+    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?:\[(?P<bassay>(?i:{known}))\]|(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?(?i:\s+samples?)?(?:\s*\([^()]{{0,80}}\))?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed)|(?:were|was)\s+(?:prepared|generated|constructed|made|produced)\b))'
     markers=list(re.finditer(pattern,row[2]))
     if not markers:
         pattern=rf'(?i)(?:^|;\s*)(?:for\s+)?(?P<assay>{known})(?:\s+librar(?:y|ies))?\s*[:,]'
@@ -1395,6 +1395,30 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
                     if not (named & assay_keys(field_values(
                             fields, 'title', 'description', 'characteristics_ch1'))):
                         continue
+            # v1.7.0 Stage F closure second pass (Owner review 6206904028 item
+            # 2): a TCP-seq paragraph about the SSU/RS/DS footprints or the
+            # translation-complex "tt pool" is a sibling fraction. It is not
+            # this member's RNA-seq library when the member's own title says
+            # TCL/TP RNA or otherwise does not name the footprint fraction.
+            if category == 'ribosome_profiling' and re.search(
+                    r'\b(?:SSU|RS|DS)\b.{0,100}\b(?:RNA|de-crosslink)|\btt pool\b', r[2], re.I) and not re.search(
+                    r'\b(?:SSU|RS|DS|tt pool|footprint|ribosome profil)', member_identity, re.I):
+                continue
+            # v1.7.0 Stage F closure second pass (Owner review 6206904028 item
+            # 2): an explicit "For Quant-seq (...)" header inside a shared
+            # protocol row opens a sibling branch even when the branch marker
+            # carries a parenthetical label. Keep the hit only when this
+            # member's own identity/strategy names that assay.
+            header = re.match(
+                r'(?i)^\s*(?:similarly,\s*)?for\s+(.+?)(?=\s*\(|\s*[:,]|\s+(?:RNA|samples?|librar|were|was)\b)',
+                r[2])
+            if header:
+                header_keys = assay_keys([('header', 0, header.group(1))])
+                member_keys = assay_keys(field_values(
+                    fields, 'title', 'description', 'characteristics_ch1', 'library_strategy'))
+                if header_keys and not (header_keys & member_keys) and \
+                        header.group(1).strip().lower() not in member_identity.lower():
+                    continue
             attributable.append(r)
         if attributable:
             special_hits[category] = attributable
@@ -1488,6 +1512,19 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     if ip_role and ip_process:
         special_hits.setdefault('interaction_capture', []).extend(ip_role + ip_process)
     preparation_rows=[row for row in task_rows if row[0] in {'extract_protocol_ch1','library_construction_protocol','experimental_protocol'}]
+    # v1.7.0 Stage F closure second pass (Owner review 6206904028 item 2): when
+    # the member's own protocol states that the input arm was sequenced as
+    # RNA-seq, a shared pulldown paragraph belongs to the pull-down siblings
+    # ("RNA-seq" vs "Pull-down" member titles). The input arm keeps its ordinary
+    # library; a member whose own identity declares pull-down/IP is unaffected.
+    input_arm_process = clauses_with_positive_context(preparation_rows, [
+        r'\binput (?:is|was) treated as RNA-seq\b',
+        r'\binput (?:samples?|RNA)\b.{0,90}\b(?:RNA-seq|librar)'])
+    if input_arm_process and not re.search(
+            r'\bpull[- ]?down\b|(?<![A-Za-z])IP(?![A-Za-z])', identity_text, re.I):
+        for _name in ('interaction_capture', 'rna_immunoprecipitation',
+                      'rna_modification_ip', 'protein_rna_crosslink_capture'):
+            special_hits.pop(_name, None)
     # v1.7.0 Stage F closure second pass (Owner review 6206904028 item 1): a
     # member whose own fraction identity is polyribosome/TRAP-selected measures
     # that bound fraction, not the whole transcriptome. Both halves are
@@ -1735,8 +1772,9 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     # are dropped for such a member; other categories are dropped only when the
     # hit has no member-attributable row. A genuine special library declares its
     # own role, and a restricted *selection* (targeted_rna) is never exempted.
+    input_role_text = ' '.join(v for _, _, v in field_values(fields, 'title', 'characteristics_ch1'))
     if re.search(r'\b(?:input|unenriched)\b', member_identity, re.I) and not re.search(
-            r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|crosslink\w*|captur\w*)\b', member_identity, re.I):
+            r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|crosslink\w*|captur\w*)\b', input_role_text, re.I):
         for _name in list(special_hits):
             if _name in {'interaction_capture', 'rna_immunoprecipitation',
                          'rna_modification_ip', 'protein_rna_crosslink_capture'}:
