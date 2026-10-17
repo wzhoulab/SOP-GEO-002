@@ -9,6 +9,8 @@ true-special-assay counterpart so the repairs cannot over-exclude:
 * TCR stimulation prose vs a genuine receptor-sequencing library
 * unenriched Input of a capture series vs the capture member itself
 * prefixed RIP branch headers vs the RNA-seq branch of the same protocol
+* polyribosome/TRAP and RNC-seq fractions vs their ordinary siblings
+* FLAG-tagged RBP RNA-IP vs the wild-type sibling under the same protocol
 
 Field dictionaries mirror the retained GEO/SRA member fields; they are test
 inputs, not a second evidence source.
@@ -171,6 +173,110 @@ class StageFClosureRepairs(unittest.TestCase):
         self.assertEqual('other_bulk_rna_task', classification['task']['state'])
         self.assertFalse(classification['target'])
         self.assertIn('TASK_SPECIAL_RNA_IMMUNOPRECIPITATION_V1', classification['task']['rule_ids'])
+
+    def test_polyribosome_fraction_is_not_the_whole_transcriptome(self):
+        """GSE89670: TRAP-selected polyribosome RNA measures the bound fraction."""
+        protocol = [
+            'Polyribosome isolation using biotin-tagged Rpl10 protein, adapted from TRAP procedure.',
+            ('RNA pools were extracted and poly(A)-selected. RNA-seq libraries were prepared using the '
+             'NEBNext Ultra RNA Library Prep Kit.')]
+        sources = member(
+            title='Sox10 RNASeq Ribo 16ss 1',
+            source_name_ch1='zebrafish embryo',
+            characteristics_ch1=['tissue: neural crest and otic', 'assay: RNA-seq stranded',
+                                 'cellular component: polyribosome-associated',
+                                 'isolation method: InVivoBiotinylatedPolysomes'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX2337858', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+        self.assertIn('TASK_SPECIAL_RIBOSOME_PROFILING_V1',
+                      classification['task']['rule_ids'])
+
+    def test_nuclear_member_with_shared_trap_protocol_stays_target(self):
+        """Paired negative: the nuclear member shares the protocol but not the fraction."""
+        protocol = [
+            'Polyribosome isolation using biotin-tagged Rpl10 protein, adapted from TRAP procedure.',
+            ('RNA pools were extracted and poly(A)-selected. RNA-seq libraries were prepared using the '
+             'NEBNext Ultra RNA Library Prep Kit.')]
+        sources = member(
+            title='Sox10 RNASeq Nuclear 16ss 1',
+            source_name_ch1='zebrafish embryo',
+            characteristics_ch1=['tissue: neural crest and otic', 'assay: RNA-seq stranded',
+                                 'cellular component: nuclear',
+                                 'isolation method: InVivoBiotinylatedNuclei'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX2337853', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertNotIn('TASK_SPECIAL_RIBOSOME_PROFILING_V1',
+                         classification['task']['rule_ids'])
+
+    def test_rnc_seq_is_a_translatome_fraction(self):
+        """GSE121013: RNC-seq selects ribosome-nascent-chain complexes."""
+        protocol = ('Total RNA was extracted. Cell lysates were layered on a sucrose cushion to pellet '
+                    'ribosome-nascent-chain complexes; RNC-RNA was purified. PolyA+ mRNA was extracted '
+                    'from the total RNA and RNC-RNA; libraries were built with Vazyme mRNA-seq v2.')
+        sources = member(
+            title='MHCCLM6 RNC-seq',
+            source_name_ch1='MHCCLM6',
+            characteristics_ch1=['cell line: MHCCLM6'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq X Ten')
+        _, classification = assess_current_library('SRX4818268', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+
+    def test_rna_seq_sibling_of_rnc_series_stays_target(self):
+        """Paired negative: the ordinary RNA-seq member shares the RNC protocol text."""
+        protocol = ('Total RNA was extracted. Cell lysates were layered on a sucrose cushion to pellet '
+                    'ribosome-nascent-chain complexes; RNC-RNA was purified. PolyA+ mRNA was extracted '
+                    'from the total RNA and RNC-RNA; libraries were built with Vazyme mRNA-seq v2.')
+        sources = member(
+            title='MHCCLM6 RNA-seq',
+            source_name_ch1='MHCCLM6',
+            characteristics_ch1=['cell line: MHCCLM6'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq X Ten')
+        _, classification = assess_current_library('SRX4818267', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertTrue(classification['target'])
+
+    def test_flag_tagged_rbp_rna_ip_is_not_mrna_seq(self):
+        """GSE138898: anti-FLAG Rpb3 immunoprecipitated RNA is an RNA-IP."""
+        protocol = ('Lysate was clarified. Anti-Flag immunoprecipitation was performed using anti-FLAG '
+                    'M2 agarose beads. At least 500 ng of purified RNA was treated with DNAse and '
+                    'purified on column. At least 100 ng of purified total RNA was used as the input '
+                    'for the KAPA RNA hyperPrep kit. Libraries were sequenced.')
+        sources = member(
+            title='Rpb3-FLAG haploid MATa mRNA seq SPO 4h replicate 1',
+            source_name_ch1='Saccharomyces cerevisiae',
+            characteristics_ch1=['strain/background: MATa, Rpb3-FLAG::KanMX'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 4000')
+        _, classification = assess_current_library('SRX6996182', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+        self.assertIn('TASK_SPECIAL_RNA_IMMUNOPRECIPITATION_V1',
+                      classification['task']['rule_ids'])
+
+    def test_wild_type_sibling_with_shared_flag_protocol_stays_target(self):
+        """Paired negative: the wild-type member shares the FLAG protocol paragraph."""
+        protocol = ('Lysate was clarified. Anti-Flag immunoprecipitation was performed using anti-FLAG '
+                    'M2 agarose beads. At least 500 ng of purified RNA was treated with DNAse and '
+                    'purified on column. At least 100 ng of purified total RNA was used as the input '
+                    'for the KAPA RNA hyperPrep kit. Libraries were sequenced.')
+        sources = member(
+            title='Wild-type haploid MATa mRNA seq SPO 4h replicate 1',
+            source_name_ch1='Saccharomyces cerevisiae',
+            characteristics_ch1=['strain/background: MATa'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 4000')
+        _, classification = assess_current_library('SRX6996182', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertNotIn('TASK_SPECIAL_RNA_IMMUNOPRECIPITATION_V1',
+                         classification['task']['rule_ids'])
 
     def test_capture_series_input_is_conventional(self):
         """GSE79082: the unenriched Input of an antisense-capture series."""

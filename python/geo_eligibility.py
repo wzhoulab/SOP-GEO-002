@@ -1488,6 +1488,41 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     if ip_role and ip_process:
         special_hits.setdefault('interaction_capture', []).extend(ip_role + ip_process)
     preparation_rows=[row for row in task_rows if row[0] in {'extract_protocol_ch1','library_construction_protocol','experimental_protocol'}]
+    # v1.7.0 Stage F closure second pass (Owner review 6206904028 item 1): a
+    # member whose own fraction identity is polyribosome/TRAP-selected measures
+    # that bound fraction, not the whole transcriptome. Both halves are
+    # member-scoped: nuclear/whole-cell members of the same series share the
+    # TRAP paragraph but not the polyribosome identity, so they stay ordinary.
+    # RNC-seq likewise selects ribosome-nascent-chain complexes (translatome),
+    # and a FLAG-tagged RNA-binding-protein IP followed by RNA library
+    # construction is an RNA-IP even when the title calls the library "mRNA seq".
+    polysome_identity = clauses_with_positive_context(identity_rows, [
+        r'\bcellular component:\s*polyribosom\w*',
+        r'\bisolation method:\s*\S*polysom\w*',
+        r'\b(?:polyribosom\w*|polysome)[- ]associated\b'])
+    polysome_process = clauses_with_positive_context(preparation_rows, [
+        r'\bpolyribosom\w* isolation\b', r'\bTRAP procedure\b',
+        r'\bpolysome isolation\b'])
+    if polysome_identity and polysome_process:
+        special_hits.setdefault('ribosome_profiling', []).extend(
+            polysome_identity + polysome_process)
+    rnc_identity = clauses_with_positive_context(identity_rows, [
+        r'\bRNC[- ]?seq\b', r'\bribosome[- ]nascent[- ]chain\b'])
+    rnc_process = clauses_with_positive_context(preparation_rows, [
+        r'\bRNC[- ]?(?:RNA|mRNA)\b', r'\bribosome[- ]nascent[- ]chain complexes?\b'])
+    if rnc_identity and rnc_process:
+        special_hits.setdefault('ribosome_profiling', []).extend(rnc_identity + rnc_process)
+    flag_ip_identity = clauses_with_positive_context(identity_rows, [
+        r'\b[A-Za-z0-9]+[- ]FLAG\b'])
+    flag_ip_process = clauses_with_positive_context(preparation_rows, [
+        r'\banti[- ]FLAG\b.{0,80}\bimmunoprecipitat\w*',
+        r'\bimmunoprecipitat\w*\b.{0,80}\banti[- ]FLAG\b'])
+    flag_rna_library = clauses_with_positive_context(preparation_rows, [
+        r'\bpurified RNA\b.{0,140}\b(?:library|sequenc)',
+        r'\bRNA\b.{0,120}\bKAPA RNA hyperPrep\b'])
+    if flag_ip_identity and flag_ip_process and flag_rna_library:
+        special_hits.setdefault('rna_immunoprecipitation', []).extend(
+            flag_ip_identity + flag_ip_process)
     molecular_hits,molecular_unassigned,current_input,molecular_input_prep=molecular_capture_process(fields,preparation_rows)
     if ordinary_role:
         molecular_unassigned=[]
