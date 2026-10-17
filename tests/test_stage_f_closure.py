@@ -8,6 +8,7 @@ true-special-assay counterpart so the repairs cannot over-exclude:
 * sibling-protocol *mention* vs the current member's own assay clause
 * TCR stimulation prose vs a genuine receptor-sequencing library
 * unenriched Input of a capture series vs the capture member itself
+* prefixed RIP branch headers vs the RNA-seq branch of the same protocol
 
 Field dictionaries mirror the retained GEO/SRA member fields; they are test
 inputs, not a second evidence source.
@@ -126,6 +127,50 @@ class StageFClosureRepairs(unittest.TestCase):
         _, classification = assess_current_library('SRX2000003', sources)
         self.assertEqual('other_bulk_rna_task', classification['task']['state'])
         self.assertFalse(classification['target'])
+
+    def test_prefixed_rip_branch_does_not_convert_an_rna_member(self):
+        """GSE184349: 'For Ψ-RIP seq, ...' is a sibling branch, not this library."""
+        protocol = ('For RNA-seq, total RNA was extracted with TRNzol reagent (DP424, Tiangen). '
+                    'For Ψ-RIP seq, total RNA was extracted with TRNzol reagent (DP424, Tiangen). '
+                    'mRNA was isolated and fragmented, incubated with anti-Pseudouridine mAb '
+                    '(D347-3, MBL), subjected to Dynabeads protein G binding and eluted with '
+                    'Pseudouridine.')
+        libraries = ('RNA-seq libraries were generated using NEBNext Ultra II RNA Library Prep Kit '
+                     '(E7770, NEB). RIP-seq libraries were generated using SMARTer Stranded Total '
+                     'RNA-Seq Kit v2.')
+        sources = member(
+            title='293T-shNC1-0h',
+            source_name_ch1='HEK293T',
+            characteristics_ch1=['cell line: HEK293T', 'treatment: shNC', 'protocol: RNA-seq'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=[protocol, libraries],
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX12221267', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertTrue(classification['target'])
+
+    def test_prefixed_rip_member_keeps_its_exclusion(self):
+        """Paired positive: the Ψ-RIP member of the same series stays an IP assay."""
+        protocol = ('For RNA-seq, total RNA was extracted with TRNzol reagent (DP424, Tiangen). '
+                    'For Ψ-RIP seq, total RNA was extracted with TRNzol reagent (DP424, Tiangen). '
+                    'mRNA was isolated and fragmented, incubated with anti-Pseudouridine mAb '
+                    '(D347-3, MBL), subjected to Dynabeads protein G binding and eluted with '
+                    'Pseudouridine.')
+        libraries = ('RNA-seq libraries were generated using NEBNext Ultra II RNA Library Prep Kit '
+                     '(E7770, NEB). RIP-seq libraries were generated using SMARTer Stranded Total '
+                     'RNA-Seq Kit v2.')
+        sources = member(
+            title='293T-WT-IP1',
+            source_name_ch1='HEK293T',
+            characteristics_ch1=['cell line: HEK293T', 'treatment: untreated', 'protocol: RIP',
+                                 'rip reagent: anti-Pseudouridine mAb (D347-3, MBL)'],
+            library_strategy='RIP-Seq', library_selection='other', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=[protocol, libraries],
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX12221239', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+        self.assertIn('TASK_SPECIAL_RNA_IMMUNOPRECIPITATION_V1', classification['task']['rule_ids'])
 
     def test_capture_series_input_is_conventional(self):
         """GSE79082: the unenriched Input of an antisense-capture series."""
