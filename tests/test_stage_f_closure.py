@@ -426,6 +426,68 @@ class StageFClosureRepairs(unittest.TestCase):
         self.assertEqual('other_bulk_rna_task', classification['task']['state'])
         self.assertIn('TASK_SPECIAL_END_TAG_V1', classification['task']['rule_ids'])
 
+    def test_input_with_only_immunoprecipitated_rna_is_fail_closed(self):
+        """GSE211058: an Input whose own process is only IP RNA is not conventional."""
+        protocol = ('RIP-Seq - Immunoprecipitated RNA were processed for sequencing. '
+                    'RNAs were depleted of ribosomal RNA with Ribo-Zero and converted '
+                    'to cDNA with ScriptSeq v2.')
+        sources = member(
+            title='HL-60 RIP-Seq input',
+            characteristics_ch1=['cell line: HL-60', 'rip antibody: none (input)'],
+            library_strategy='RIP-Seq', library_selection='other', molecule_ch1='nuclear RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX17033851', sources)
+        self.assertEqual('unknown', classification['task']['state'])
+        self.assertIn('TASK_INPUT_CAPTURE_ROLE_UNASSIGNED_V1',
+                      classification['task']['rule_ids'])
+
+    def test_input_with_its_own_rna_seq_branch_is_not_forced_unknown(self):
+        """Paired negative: an Input with a For-RNA-seq branch keeps its evidence path."""
+        protocol = ['For RNA-seq, HepG2 cell RNA was harvested by TRIzol reagent.',
+                    ('For RIP-seq, samples were lysed and immunoprecipitated. The purified RNA '
+                     'was constructed for library with SMARTer Stranded Total RNA-Seq Kit v2.')]
+        sources = member(
+            title='HepG2, siCtrl, input, rep1',
+            characteristics_ch1=['cell line: HepG2', 'treatment: siCtrl input'],
+            library_strategy='RIP-Seq', library_selection='other', molecule_ch1='other',
+            extract_protocol_ch1=protocol, instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX28419910', sources)
+        self.assertNotIn('TASK_INPUT_CAPTURE_ROLE_UNASSIGNED_V1',
+                         classification['task']['rule_ids'])
+
+    def test_ivt_rna_input_is_a_synthetic_control(self):
+        """GSE151028: an IVT-RNA Input is a synthetic control, not cellular input."""
+        protocol = [
+            'Total RNA was extracted using TRIzol. Poly(A) mRNA was isolated with oligo(dT) beads.',
+            'RNA-seq libraries were prepared using the Illumina TruSeq kit.']
+        sources = member(
+            title='h293 MeRIP Abcam IVT input rep1',
+            characteristics_ch1=['cell line: HEK293T',
+                                 'sample type: in vitro transcribed (IVT) RNA',
+                                 'sequence type: MeRIP-seq'],
+            library_strategy='RIP-Seq', library_selection='other', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX11099033', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+        self.assertIn('TASK_SPECIAL_SYNTHETIC_RNA_CONTROL_V1',
+                      classification['task']['rule_ids'])
+
+    def test_cellular_mrna_input_is_not_a_synthetic_control(self):
+        """Paired negative: a cellular mRNA Input keeps its own evidence path."""
+        protocol = [
+            'Total RNA was extracted using TRIzol. Poly(A) mRNA was isolated with oligo(dT) beads.',
+            'RNA-seq libraries were prepared using the Illumina TruSeq kit.']
+        sources = member(
+            title='h293 MeRIP Abcam mRNA input rep1',
+            characteristics_ch1=['cell line: HEK293T', 'sample type: cellular mRNA',
+                                 'sequence type: MeRIP-seq'],
+            library_strategy='RIP-Seq', library_selection='other', molecule_ch1='polyA RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX11099035', sources)
+        self.assertNotIn('TASK_SPECIAL_SYNTHETIC_RNA_CONTROL_V1',
+                         classification['task']['rule_ids'])
+
     def test_member_data_processing_amplicon_strategy_is_targeted(self):
         """GSE279284: the XBP1 member's own Data processing declares amplicon sequencing."""
         protocol = ('For mRNA-seq and ONT long-read sequencing, total RNAs were extracted using '

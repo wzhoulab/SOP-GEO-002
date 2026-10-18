@@ -1512,6 +1512,19 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     if ip_role and ip_process:
         special_hits.setdefault('interaction_capture', []).extend(ip_role + ip_process)
     preparation_rows=[row for row in task_rows if row[0] in {'extract_protocol_ch1','library_construction_protocol','experimental_protocol'}]
+    # v1.7.0 Stage F final review (Owner review 6256079654): an Input-role
+    # member whose only own preparation statement is "Immunoprecipitated RNA"
+    # (no For-RNA-seq / uncaptured-input branch) does not have positive
+    # evidence of an ordinary input transcriptome. Keep it fail-closed rather
+    # than letting the same IP paragraph supply a conventional construction.
+    input_ip_rows = [row for row in preparation_rows
+                     if re.search(r'\bimmunoprecipitated RNA\b', row[2], re.I)]
+    input_ip_only = bool(
+        re.search(r'\b(?:input|unenriched)\b', member_identity, re.I)
+        and input_ip_rows
+        and not any(re.search(r'\bFor RNA-seq\b|\binput RNA was\b|\binput samples? were\b',
+                              row[2], re.I)
+                    for row in preparation_rows))
     # v1.7.0 Stage F closure second pass (Owner review 6206904028 item 2): when
     # the member's own protocol states that the input arm was sequenced as
     # RNA-seq, a shared pulldown paragraph belongs to the pull-down siblings
@@ -1813,6 +1826,14 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
                     named_protocol_branch((hit[0], hit[1], hit[2]), fields) in (None, [])
                     for hit in special_hits[_name]):
                 del special_hits[_name]
+    # v1.7.0 Stage F final review (Owner review 6256079654): an Input-role
+    # member whose own identity declares in-vitro-transcribed (IVT) RNA is a
+    # synthetic control, not an uncaptured cellular input transcriptome. The
+    # IVT identity is member-owned and survives the generic Input exemption.
+    ivt_input = clauses_with_positive_context(identity_rows, [
+        r'\bin vitro transcribed \(IVT\) RNA\b', r'\bIVT RNA\b'])
+    if ivt_input and re.search(r'\b(?:input|unenriched)\b', member_identity, re.I):
+        special_hits.setdefault('synthetic_rna_control', []).extend(ivt_input)
     structured_rna = bool(strategy_values & {"rna-seq", "rna_seq"})
     structured_other_only = bool(strategy_values) and not structured_rna and strategy_values <= {"other"}
     explicit_non_rna = bool(strategy_values & NON_RNA_STRATEGIES)
@@ -1885,6 +1906,10 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         state='unknown';category='unresolved'
         evidence+=ev(object_id,'TASK_AFFINITY_ROLE_UNASSIGNED_V1',affinity_unassigned)
         rules.append('TASK_AFFINITY_ROLE_UNASSIGNED_V1')
+    elif input_ip_only:
+        state='unknown';category='unresolved'
+        evidence+=ev(object_id,'TASK_INPUT_CAPTURE_ROLE_UNASSIGNED_V1',input_ip_rows)
+        rules.append('TASK_INPUT_CAPTURE_ROLE_UNASSIGNED_V1')
     elif (broad or construction or input_prep) and (structured_rna or transcriptomic or rna_text):
         state = "target_transcriptome"
         category = "conventional_transcriptome"
