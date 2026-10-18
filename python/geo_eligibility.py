@@ -1545,6 +1545,16 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         if member_polysome and not re.search(
                 r'\b(?:RNA[- ]?seq|RNAseq|iCLIP|RIP|input)\b', member_identity, re.I):
             special_hits.setdefault('ribosome_profiling', []).extend(member_polysome)
+    # v1.7.0 Stage F final review (Owner review 6256079654): a current member's
+    # own Data processing line can declare the library strategy even when the
+    # Extraction protocol is a shared multi-assay paragraph. "Library strategy:
+    # Amplicon sequencing" is a member-owned targeted-amplicon declaration and
+    # cannot be overridden by a generic mRNA-seq sentence from a sibling branch.
+    amplicon_strategy = clauses_with_positive_context(
+        field_values(fields, 'data_processing'),
+        [r'^Library strategy:\s*Amplicon sequencing\b'])
+    if amplicon_strategy:
+        special_hits.setdefault('targeted_rna', []).extend(amplicon_strategy)
     # v1.7.0 Stage F closure second pass (Owner review 6206904028 item 1): a
     # member whose own fraction identity is polyribosome/TRAP-selected measures
     # that bound fraction, not the whole transcriptome. Both halves are

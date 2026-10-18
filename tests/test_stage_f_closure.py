@@ -426,6 +426,40 @@ class StageFClosureRepairs(unittest.TestCase):
         self.assertEqual('other_bulk_rna_task', classification['task']['state'])
         self.assertIn('TASK_SPECIAL_END_TAG_V1', classification['task']['rule_ids'])
 
+    def test_member_data_processing_amplicon_strategy_is_targeted(self):
+        """GSE279284: the XBP1 member's own Data processing declares amplicon sequencing."""
+        protocol = ('For mRNA-seq and ONT long-read sequencing, total RNAs were extracted using '
+                    'TRIzol. 500 ng total RNA was used as input for the mRNA-seq library construction '
+                    '(YEASEN) following the manufacturer protocol.')
+        sources = member(
+            title='XBP1-Rapa0min-Tg0min-Rep1',
+            characteristics_ch1=['cell line: HEK293T'],
+            library_strategy='OTHER', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol,
+            data_processing=['Data processing for short-read RNA-seq: mRNA-seq libraries were sequenced.',
+                             'Library strategy: Amplicon sequencing'],
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX26378940', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertFalse(classification['target'])
+        self.assertIn('TASK_SPECIAL_TARGETED_RNA_V1', classification['task']['rule_ids'])
+
+    def test_conventional_sibling_without_amplicon_declaration_stays_target(self):
+        """Paired negative: the ordinary mRNA-seq sibling has no amplicon declaration."""
+        protocol = ('For mRNA-seq and ONT long-read sequencing, total RNAs were extracted using '
+                    'Trizol. 500 ng total RNA was used as input for the mRNA-seq library construction '
+                    '(YEASEN) following the manufacturer protocol.')
+        sources = member(
+            title='HCT116 WT total-1',
+            characteristics_ch1=['cell line: HCT116'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol,
+            data_processing=['Data processing for short-read RNA-seq: mRNA-seq libraries were sequenced.'],
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX26354186', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertTrue(classification['target'])
+
     def test_chirp_member_is_a_capture_library(self):
         """GSE138677: a CHIRP title is a capture role even without '-seq'."""
         protocol = [
