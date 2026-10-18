@@ -426,6 +426,71 @@ class StageFClosureRepairs(unittest.TestCase):
         self.assertEqual('other_bulk_rna_task', classification['task']['state'])
         self.assertIn('TASK_SPECIAL_END_TAG_V1', classification['task']['rule_ids'])
 
+    def test_chirp_member_is_a_capture_library(self):
+        """GSE138677: a CHIRP title is a capture role even without '-seq'."""
+        protocol = [
+            'Total RNA was isolated with TriZol. RNA libraries were prepared using the ScriptSeq '
+            'Complete Kit.',
+            'For RNA-seq differential expression analysis, reads were aligned with HISAT2.']
+        sources = member(
+            title='E3 CHIRP', description='9 D input',
+            source_name_ch1='SHSY5Y', characteristics_ch1=['cell line: SHSY5Y'],
+            library_strategy='OTHER', library_selection='other', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX6973638', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_INTERACTION_CAPTURE_V1',
+                      classification['task']['rule_ids'])
+
+    def test_ordinary_sibling_of_chirp_series_stays_target(self):
+        """Paired negative: the RNA-seq member of the same series is unaffected."""
+        protocol = [
+            'Total RNA was isolated with TriZol. RNA libraries were prepared using the ScriptSeq '
+            'Complete Kit.',
+            'For RNA-seq differential expression analysis, reads were aligned with HISAT2.']
+        sources = member(
+            title='A5', description='RNA-seq input',
+            source_name_ch1='SHSY5Y', characteristics_ch1=['cell line: SHSY5Y'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol, instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX6973640', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertTrue(classification['target'])
+
+    def test_polysome_fraction_with_sample_code_is_not_a_transcriptome(self):
+        """GSE154570: sample-coded OTHER libraries are the polysome fractions."""
+        protocol = [
+            'Polysome profiling was performed as described. RNA was isolated using Trizol reagent.',
+            'Polysome profiling libraries were prepared using the TruSeq RNA library prep kit.']
+        sources = member(
+            title='AML', source_name_ch1='HeLa',
+            characteristics_ch1=['cell type: HeLa'],
+            library_strategy='OTHER', library_selection='other', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol,
+            series_overall_design='Polysome profiling of HeLa cells (sucrose-gradient fractions).',
+            instrument_model='Illumina NextSeq 500')
+        _, classification = assess_current_library('SRX9415949', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_RIBOSOME_PROFILING_V1',
+                      classification['task']['rule_ids'])
+
+    def test_rna_seq_sibling_of_polysome_series_stays_target(self):
+        """Paired negative: the RNA-seq controls of the same series stay target."""
+        protocol = [
+            'Polysome profiling was performed as described. RNA was isolated using Trizol reagent.',
+            'Polysome profiling libraries were prepared using the TruSeq RNA library prep kit.']
+        sources = member(
+            title='RNAseq DHX36 WT1', source_name_ch1='HeLa',
+            characteristics_ch1=['cell type: HeLa'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=protocol,
+            series_overall_design='Polysome profiling of HeLa cells (sucrose-gradient fractions).',
+            instrument_model='Illumina NextSeq 500')
+        _, classification = assess_current_library('SRX9415965', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+        self.assertNotIn('TASK_SPECIAL_RIBOSOME_PROFILING_V1',
+                         classification['task']['rule_ids'])
+
     def test_capture_series_input_is_conventional(self):
         """GSE79082: the unenriched Input of an antisense-capture series."""
         sources = member(

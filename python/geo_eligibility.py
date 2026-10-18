@@ -1525,6 +1525,26 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         for _name in ('interaction_capture', 'rna_immunoprecipitation',
                       'rna_modification_ip', 'protein_rna_crosslink_capture'):
             special_hits.pop(_name, None)
+    # v1.7.0 Stage F closure third pass (Owner review 6206904028 item 1):
+    # ChIRP is a capture assay even when the member title omits "-seq"; the
+    # current member's own CHIRP identity is the role evidence.
+    chirp_identity = clauses_with_positive_context(identity_rows, [r'\bCHIRP\b'])
+    if chirp_identity:
+        special_hits.setdefault('interaction_capture', []).extend(chirp_identity)
+    # A polysome-profiling series can deposit its gradient fractions with
+    # sample codes instead of assay names. For an OTHER-strategy member whose
+    # own protocol carries the polysome-profiling library step and whose
+    # identity does not name an ordinary RNA-seq/iCLIP/RIP library, the
+    # fraction is the measurement object. RNA-seq siblings in the same series
+    # keep their structured RNA-seq strategy and are not affected.
+    polysome_series = any(re.search(r'\bpolysome profil\w*', v, re.I)
+                          for _, _, v in field_values(fields, 'series_overall_design',
+                                                      'series_summary', 'series_title'))
+    if polysome_series and strategy_values == {'other'}:
+        member_polysome = clauses_with_positive_context(preparation_rows, [r'\bpolysome profil\w*\b'])
+        if member_polysome and not re.search(
+                r'\b(?:RNA[- ]?seq|RNAseq|iCLIP|RIP|input)\b', member_identity, re.I):
+            special_hits.setdefault('ribosome_profiling', []).extend(member_polysome)
     # v1.7.0 Stage F closure second pass (Owner review 6206904028 item 1): a
     # member whose own fraction identity is polyribosome/TRAP-selected measures
     # that bound fraction, not the whole transcriptome. Both halves are
@@ -1774,7 +1794,7 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     # own role, and a restricted *selection* (targeted_rna) is never exempted.
     input_role_text = ' '.join(v for _, _, v in field_values(fields, 'title', 'characteristics_ch1'))
     if re.search(r'\b(?:input|unenriched)\b', member_identity, re.I) and not re.search(
-            r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|crosslink\w*|captur\w*)\b', input_role_text, re.I):
+            r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|crosslink\w*|captur\w*|chirp)\b', input_role_text, re.I):
         for _name in list(special_hits):
             if _name in {'interaction_capture', 'rna_immunoprecipitation',
                          'rna_modification_ip', 'protein_rna_crosslink_capture'}:
