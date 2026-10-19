@@ -61,6 +61,7 @@ pre/post inventories are in this directory.
 
 | Item | Value |
 |---|---|
+| Source commit | `2994eb2092f770d0cd4a3a5ed2224a00de5928a7` (G7 code/documentation commit; final evidence-doc commit reported in Issue #42) |
 | Archive | `SOP-GEO-002-v1.7.0.tar.gz` |
 | Size / sidecar | 284,995 bytes / 92-byte matching `.sha256` |
 | Archive SHA-256 | `cf9ec95be3426e824d72208ba25e2377afb25c4734de55c9bdd3129e26848015` |
