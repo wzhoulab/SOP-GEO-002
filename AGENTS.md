@@ -218,14 +218,13 @@ A GSE is one task; GEO defines
 the GSM roster, linked SRA/ENA evidence defines experiment, run and supported
 direct FASTQ facts, and no discovery label alone authorizes a download.
 
-The current Formal product is v1.6.2, an evidence, documentation and
-version/packaging closeout over v1.6.1 (itself a contract-preserving patch over
-v1.6.0, the Formal release that added the accepted G1–G5 metadata/UMI/strand
-corrections, the R1–R3 runtime corrections and the controlled fetchngs 1.13.0
-projection to the accepted v1.5.1 payload). A v1.7.0 Formal release candidate
-is prepared locally from the Owner-accepted Stage F r12 scientific module under
-Stage G [Issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41); it is
-not published or a Current Formal change. Stage E was accepted under
+The current Formal product is **v1.7.0**, the Owner-confirmed aggregate-minor
+release from the Owner-accepted Stage F r12 scientific module. It was published
+as the immutable [v1.7.0 GitHub Release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.7.0)
+(tag object `ea6ad14a44768d6b6b771467d19b496bd5bb25ce`; main commit
+`107409493eb99c2e44347cfce44057e587df100a`) and its exact installable asset was
+verified through the consumer route. The v1.6.2 release remains historical
+evidence and is not the current support target. Stage E was accepted under
 [Issue #39](https://github.com/wzhoulab/SOP-GEO-002/issues/39) and Stage F under
 [Issue #40](https://github.com/wzhoulab/SOP-GEO-002/issues/40)
 (acceptance #6257186346). The v1.6.1 substantive Stage
@@ -249,11 +248,12 @@ authorized by [issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23),
 including directly necessary documentation, focused verification, commit/push,
 merge, a new v1.6.0 tag and formal assets. The release record distinguishes
 prepared source from actual publication; authorization does not make an
-unfinished publication complete. Formal v1.6.2 support is qualified for WSL2
-x86_64 and native macOS arm64. The v1.7.0 candidate’s changed scientific module
-is qualified from the accepted installed evidence on WSL2 x86_64; native macOS
-arm64 is not newly claimed for the changed v1.7.0 science. No other platform
-profile is claimed. Do not
+unfinished publication complete. Formal v1.7.0 changed-science support is
+positively qualified on WSL2 x86_64. Native macOS arm64 for v1.7.0 is not yet
+tested or requalified; compatibility is unknown, and this is a pending
+qualification rather than a platform-defect or withdrawal determination.
+Formal v1.6.2 native macOS arm64 qualification remains specific to that exact
+historical payload. No other platform profile is claimed. Do not
 replace the user's active installation, rewrite history, expand scientific or
 platform support, or start BRS development. Preserve all accepted evidence, the
 GSE186775 delivery and GSE148465 exhausted occurrence. Use isolated task-owned
@@ -269,20 +269,14 @@ the complete replacement of current validation evidence, with 1,303
 evidence-qualified product-defect rows (1,071 corrected, 232 unfixed), 42 known
 reference errors and 8,697 unresolved-ownership rows retained explicitly.
 
-The current authorized maintenance boundary is the v1.7.0 G7 final
-BENEDICT/validation/documentation release preparation
-[Issue #42](https://github.com/wzhoulab/SOP-GEO-002/issues/42), under parent
-Stage G [Issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41), on
-`review/v1.7.0-stage-g`. G7 aligns the version-organized validation evidence,
-release-facing user documentation, BENEDICT compliance and the final candidate
-qualification. The scientific implementation is the Owner-accepted Stage F r12
-module; G7 must not refactor the scientific classifier or alter accepted
-scientific decisions. Push to the review branch is allowed; push main,
-PR/merge, tag, GitHub Release and Current Formal transition require separate
-explicit release-go authorization. Preserve frozen scientific contract,
-previous Formal archives/tags/asset identity, original raw/recovery evidence,
-accepted user runs/outputs and all unrelated work; never move or overwrite an
-existing tag or asset.
+The v1.7.0 G7 release preparation and controlled publication are complete;
+[Issue #42](https://github.com/wzhoulab/SOP-GEO-002/issues/42) and parent
+[Issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41) are the formal
+closeout records. Routine use now follows the v1.7.0 Current Formal release.
+Future maintenance or capability work requires a new authorized boundary; it
+must preserve the accepted Stage F r12 science, frozen validation evidence,
+previous tags/assets, consumer results and the exact v1.7.0 release identity.
+Never move or overwrite an existing tag or asset.
 
 Current BENEDICT was reviewed at
 `bdc993d624fc052fb144f04f9a4b08cbd2f03c2b`; its v1.0 Issues A/B/C are

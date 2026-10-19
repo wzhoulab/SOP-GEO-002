@@ -1,11 +1,11 @@
 # v1.7.0 G7 BENEDICT compliance record
 
-**Status:** G7 prepublication compliance audit; Owner Release-GO granted at
+**Status:** v1.7.0 Formal publication and authenticated consumer readback
+completed; Current Formal is v1.7.0. Owner Release-GO
 [#6259813983](https://github.com/wzhoulab/SOP-GEO-002/issues/42#issuecomment-6259813983);
-independent G7 source review PASS at
+independent G7 source review PASS
 [#6259677059](https://github.com/wzhoulab/SOP-GEO-002/issues/42#issuecomment-6259677059).
-Publication and Current Formal promotion remain pending consumer readback;
-source-side Current Formal is v1.6.2 at this record time. BENEDICT specification v1.0; adopted suite
+BENEDICT specification v1.0; adopted suite
 commit `3081ead99eb349053aca5753caf92fc9a294c239`; current inspected BENEDICT
 tree `bdc993d624fc052fb144f04f9a4b08cbd2f03c2b`.
 
@@ -48,8 +48,8 @@ science.
 | Issue A §7.6 Formal release / stable use | **PASS (local preparation)** | Release sequence, candidate freeze, immutable tag/asset rules and postpublication readback are documented; publication itself is N/A and still gated. |
 | Issue B §§7.2–7.9 verification, evidence, acceptance handoff | **PASS** | Impact-proportional tests, frozen hash checks, explicit local vs independent review limits, acceptance references; no 2,000-GSE rerun for documentation-only G7. |
 | Issue B §§8.2–8.3 pre-release audit/candidate freeze | **PASS** | Candidate built from committed tree; two clean builds, archive SHA/identity/manifest; earlier candidates retained as history. |
-| Issue B §§8.4–8.5 source/tag/asset/Current designation | **GAP / N/A before publication** | No tag, asset upload, remote readback or Current Formal promotion has occurred; authorized release sequence is documented but not executed. |
-| Issue B §§8.6–8.7 history, availability, consumer path | **GAP / pending release** | Local isolated install/upgrade verified; consumer download path cannot be verified before publication. |
+| Issue B §§8.4–8.5 source/tag/asset/Current designation | **PASS** | Immutable `v1.7.0` tag (tag object `ea6ad14…`) targets main `1074094…`/tree `30da612…`; GitHub Release assets were published and read back; Current Formal is v1.7.0. |
+| Issue B §§8.6–8.7 history, availability, consumer path | **PASS** | Authenticated GitHub Release download of both assets, SHA-256/manifest/identity, fresh install and v1.6.2→v1.7.0 upgrade were verified; v1.6.2 history remains immutable. |
 | Issue B §§8.8–8.9 stable use, correction, withdrawal | **PASS** | G6 P0/P1 corrections are a distinct candidate lineage; no in-place mutation of published assets; limitations retained. |
 | Issue B §§9.2–9.3 consumer documentation / Quick Start | **PASS** | Version-specific Quick Start, install, upgrade, `--help`/`--version`, result interpretation and help route. |
 | Issue B §9.4 scientific description / Methods | **PASS** | README scientific boundary; generated Run README remains separate; no new Methods claims in G7. |
@@ -60,10 +60,10 @@ science.
 
 ## Remaining gaps before Release-GO
 
-1. Publication tag/asset creation, consumer download, archive SHA-256,
-   manifest/identity and isolated install/upgrade readback.
-2. Only after successful consumer verification: Current Formal promotion and
-   Issue #41/#42 closure.
+No open G7 publication gap remains. Future maintenance or capability work
+requires a new authorized boundary and must preserve the v1.7.0 tag/assets,
+consumer evidence and accepted science. Issue #41/#42 are the Stage closeout
+records.
 
 This record is a compliance **audit**, not a universal conformity claim and
 not an approval to publish.
