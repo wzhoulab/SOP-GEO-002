@@ -1,25 +1,25 @@
 # Changelog
 
-## 1.7.0 — Qualified Candidate (Release-GO pending)
+## 1.7.0 — release notes
 
-**Status:** locally prepared v1.7.0 Qualified Candidate under
-[issue #42](https://github.com/wzhoulab/SOP-GEO-002/issues/42) and parent
-[issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41). **Current Formal
-remains v1.6.2**; this source tree is not a published release, tag or support
-claim until separately authorized publication and consumer readback.
+**Release identity:** these notes describe the v1.7.0 product source and
+archive. Publication and current-supported designation are recorded by the
+official release record; this changelog does not independently declare
+publication or a Current Formal status.
 
-**Version rationale:** 1.7.0 is a minor release under BENEDICT Issue A §6.4.
-It adds accepted backward-compatible current-member recognition and special-
-assay handling while retaining the supported task, input/output meaning,
-acquisition route and three-axis contract; the security fixes are
-contract-preserving corrections. The exact version remains the approved
-aggregate release target; no version target is changed by G7. The
+**Version target:** 1.7.0 is the Owner-selected aggregate release target.
+The accepted changes include contract-preserving scientific defect repairs,
+which Issue A §6.4 ordinarily treats as patch-level, and expanded current-member
+recognition/special-assay handling, which may be a backward-compatible user
+capability. The aggregate **minor** interpretation is an explicit release-
+governance decision for the Owner to confirm before tagging. G7 does not
+renumber the product or assert unconditional minor equivalence. The
 scientific implementation is the Owner-accepted Stage F **r12** module
 (`python/geo_eligibility.py` SHA-256 `93f88bec…`).
 
 ### Scientific changes
 
-The v1.7.0 candidate carries the accepted Stage E current-member
+The v1.7.0 package carries the accepted Stage E current-member
 branch/special-assay repairs and the Stage F r2–r12 closure repairs. They remain
 within the frozen three-axis contract and current-member evidence boundaries:
 
@@ -114,19 +114,20 @@ reference challenges.
   `validation/stage_g/frozen_inventory.tsv`; the relocation ledger and post-
   migration inventory are under `validation/v1.7.0/qualification/`.
 - Main README, installation/runtime guide, CHANGELOG and release metadata are
-  updated for the prepared v1.7.0 candidate. The r12 scientific module remains
+  updated for the v1.7.0 package. The r12 scientific module remains
   byte-identical.
-- Formal-candidate packaging and isolated lifecycle qualification are recorded
+- Release-candidate packaging and isolated lifecycle qualification are recorded
   in `validation/v1.7.0/qualification/README.md`.
 
 ### Support and upgrade boundary
 
 The v1.7.0 scientific module was qualified from the r9/r11/r12 installed
-evidence on **WSL2 x86_64**. The earlier v1.6.2 WSL2 x86_64/native macOS arm64
-support boundary applies to unchanged v1.6.2 payload; it is not a new
-macOS-arm64 science qualification for v1.7.0. The prepared candidate’s local
-v1.6.2 → v1.7.0 upgrade route is recorded in Stage G; publication and Current
-Formal transition require separate Owner authorization.
+evidence on **WSL2 x86_64**. Native macOS arm64 was historically qualified for
+the unchanged v1.6.2 payload; it is not a v1.7.0 changed-science qualification,
+and this release makes no positive macOS arm64 claim for that changed science.
+The recorded v1.6.2 → v1.7.0 upgrade route is described in the release
+qualification record; current-supported designation is defined by the official
+release record.
 
 ## 1.6.2 — 2026-10-13
 

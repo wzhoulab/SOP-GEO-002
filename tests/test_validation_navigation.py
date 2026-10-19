@@ -29,6 +29,11 @@ class ValidationNavigationTests(unittest.TestCase):
                     bad.append(f"{path.relative_to(ROOT)} -> {target}")
         self.assertEqual(bad, [])
 
+    def test_quick_start_heading_anchor(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("## Quick Start\n", readme)
+        self.assertIn("(../README.md#quick-start)", (ROOT / "docs/installation_and_runtime.md").read_text(encoding="utf-8"))
+
     def test_post_inventory_matches_current_bytes(self):
         inventory = ROOT / "validation/v1.7.0/qualification/validation_inventory_post.tsv"
         with inventory.open(encoding="utf-8", newline="") as handle:

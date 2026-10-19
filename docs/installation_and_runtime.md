@@ -1,15 +1,11 @@
 # SOP-GEO-002 v1.7.0 installation and runtime
 
-This document describes the v1.7.0 package lifecycle. At the time of release
-preparation, **Current Formal remains v1.6.2**; the v1.7.0 archive is a
-Qualified Candidate until an authorized publication and consumer readback. The
-repository GitHub Releases page is the authority for current designation.
-
-- **After v1.7.0 publication:** use the official
-  `SOP-GEO-002-v1.7.0.tar.gz` and matching `.sha256` sidecar from the v1.7.0
-  release. Verify with `sha256sum -c SOP-GEO-002-v1.7.0.tar.gz.sha256`.
-- **Before v1.7.0 publication:** install the official v1.6.2 archive; do not
-  install a local candidate as the supported Current Formal.
+This document describes the v1.7.0 package lifecycle and applies to the exact
+official `SOP-GEO-002-v1.7.0.tar.gz` asset and matching `.sha256` sidecar. The
+repository release record is the authority for publication and current
+supported designation; this document does not independently declare either.
+A development build, review-branch archive or different version is not a
+substitute for the official v1.7.0 release asset.
 
 The [root README](../README.md#quick-start) is the primary Quick Start. The
 GitHub source archive is not the installable product.
@@ -17,20 +13,19 @@ GitHub source archive is not the installable product.
 ## Platform and evidence boundary
 
 The v1.7.0 changed scientific module is qualified from the accepted installed
-evidence on **WSL2 x86_64**. No fresh native macOS arm64 v1.7.0 scientific run
-was performed, so macOS arm64 is not claimed as a new v1.7.0 science-qualified
-platform. The portable archive is a packaging format, not a universal-platform
-claim. Native Linux, native Windows and Rosetta-only x86 execution are not
-claimed.
+evidence on **WSL2 x86_64**. Native macOS arm64 was historically qualified for
+the unchanged v1.6.2 payload; it is **not** a v1.7.0 changed-science
+qualification. macOS arm64 users should treat v1.7.0 changed-science support as
+unavailable and may use the historical v1.6.2 release for its recorded
+qualified scope. The portable archive is a packaging format, not a universal-
+platform claim. Native Linux, native Windows and Rosetta-only x86 execution are
+not claimed.
 
-Formal v1.6.2 retains its historical WSL2 x86_64 and native macOS arm64
-qualification for its unchanged payload. Exact historical identities are in
+Exact historical identities and the v1.7.0 two-round evidence are indexed in
 the source-repository
 [v1.6.2 entry](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.6.2/README.md)
 and
-[v1.6.1 entry](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.6.1/README.md).
-The v1.7.0 two-round evidence and security closure are indexed at
-[v1.7.0 validation](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.7.0/README.md).
+[v1.7.0 entry](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.7.0/README.md).
 
 ## Host responsibilities
 
@@ -77,8 +72,8 @@ not the full scientific environment or dataset availability.
 
 ## Upgrade
 
-After authorized v1.7.0 publication and consumer readback, the supported route
-is an installed v1.6.2 → exact v1.7.0 archive through the installed command:
+For an installed v1.6.2, the v1.7.0 upgrade route uses the exact official
+v1.7.0 release archive through the installed command:
 
 ```bash
 cd ~
@@ -86,13 +81,10 @@ SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.7.0.tar.gz
 SOP-GEO-002 --version
 ```
 
-`--version` then reports exactly `SOP-GEO-002 1.7.0`. The v1.6.2 → v1.7.0
-candidate route was locally exercised only in isolated preparation HOMEs; that
-local result is not a publication or a Current Formal transition. Before
-publication, do not use a local candidate archive for a supported upgrade.
-
-Older releases follow their already qualified historical steps; direct jumps
-from other old versions to v1.7.0 are not newly qualified here.
+`--version` then reports exactly `SOP-GEO-002 1.7.0`. Use only the official
+v1.7.0 asset; a local development build or review-branch archive is not a
+substitute. Historical releases follow their already qualified version-specific
+routes rather than an untested direct jump.
 
 For an intact v1.5.0 installation, download and verify v1.5.1 and upgrade with
 the installed command, then follow the recorded v1.6.0/v1.6.1/v1.6.2 routes.

@@ -6,7 +6,7 @@ This document describes the v1.7.0 scientific and identity path:
 the accepted v1.5.1 path with the Stage A frozen v1.6.0 changes accepted under
 [issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21) and released
 through [issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23). The
-v1.6.2 carried this path forward unchanged; the v1.7.0 candidate applies the
+v1.6.2 carried this path forward unchanged; v1.7.0 applies the
 owner-accepted Stage E/F current-member repairs under the same scientific and
 identity contract.
 Earlier releases retain their own recorded contracts and evidence.

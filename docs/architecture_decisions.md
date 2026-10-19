@@ -14,7 +14,7 @@ identified validation records.
 ## Product identity
 
 There is one platform-independent release archive, named
-`SOP-GEO-002-v1.7.0.tar.gz` (prepared candidate; Current Formal v1.6.2 remains the published v1.6.2 archive), with its `.sha256` sidecar. Its manifest uses a
+`SOP-GEO-002-v1.7.0.tar.gz` (version-specific release archive; the official release record is the authority for current supported designation), with its `.sha256` sidecar. Its manifest uses a
 portable bundle platform and a deterministic content identity. Build metadata
 does not contain wall-clock timestamps. One set of archive bytes is published;
 platform qualification remains separate from this portable package identity.

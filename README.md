@@ -8,27 +8,25 @@ library metadata, a result README, and a BRS-001 producer handoff for complete
 physical sequencing units. It does not perform sequencing, QC, alignment,
 quantification, or downstream BRS intake.
 
-**Current designation:** at the time of this release preparation, the
-Current Formal is **SOP-GEO-002 v1.6.2**, published as
-[SOP-GEO-002 v1.6.2](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.6.2).
-This source tree and the package it produces are the **v1.7.0 Qualified
-Candidate**, not a published release yet. The repository GitHub Releases page
-is the single authority for the current designation. After an authorized
-v1.7.0 publication and consumer readback, the exact `SOP-GEO-002-v1.7.0.tar.gz`
-archive and sidecar become the install source; until then, use the official
-v1.6.2 archive for supported installation. v1.6.1 and earlier remain immutable
-historical releases.
+**Version-specific instructions.** This README belongs to SOP-GEO-002 v1.7.0
+and the exact `SOP-GEO-002-v1.7.0.tar.gz` release archive. Use it only with the
+official v1.7.0 release asset and matching `.sha256` sidecar. A development
+build, review branch, locally built archive or another version is not the
+supported v1.7.0 release. The repository GitHub Releases page and release
+record are the authority for the current supported release; this package does
+not declare its own publication status or currentness. For the historical
+v1.6.2 release, use its official release record and version-specific closeout.
 
-The v1.7.0 candidate carries the accepted Stage E/F scientific repairs and the
+The v1.7.0 package carries the accepted Stage E/F scientific repairs and the
 r12 validation basis. Its [scientific contract](docs/scientific_contract.md)
 defines the supported scope; [CHANGELOG](CHANGELOG.md) records the v1.7.0
 changes and known limits. A build, branch, local install or test pass does not
-create a Formal release or a Current Formal transition.
+create a Formal release or change the current-supported designation.
 
-- **Development Source:** this repository tree, used to implement and prepare a release.
-- **Qualified Candidate:** the exact committed tree and `SOP-GEO-002-v1.7.0.tar.gz` artifact with its recorded manifest/identity, qualified locally but not published.
-- **Formal Release:** the candidate accepted and published under an authorized release record, with an immutable tag and assets.
-- **Current Formal:** the published release designated for routine supported use; it remains v1.6.2 until the v1.7.0 publication and consumer verification succeed.
+- **Development Source:** a repository tree used to implement and prepare a release.
+- **Qualified Candidate:** an exact committed tree and archive identity qualified for a defined release decision, before publication.
+- **Formal Release:** a candidate accepted and published under an authorized release record, with an immutable tag and assets.
+- **Current Formal:** the published release designated for routine supported use by the repository release record, not by a package self-description.
 
 ## Scope and host requirements
 
@@ -50,13 +48,13 @@ implemented presence/API/capability probes still apply. Missing declared R
 packages may be installed in the selected host library; compatible installed
 packages are reused. The product does not install shared runtimes.
 
-**Platform evidence:** Formal v1.6.2 support remains qualified for **WSL2
-x86_64** and **native macOS arm64** for its unchanged payload. The v1.7.0
-candidate changes the scientific Python module and was qualified through the
-installed evidence on **WSL2 x86_64**; no fresh native macOS arm64 v1.7.0
-scientific run was performed. The portable archive is a packaging format, not a
-universal-platform claim. Native Linux, native Windows and Rosetta-only x86
-execution are not claimed.
+**Platform qualification:** the v1.7.0 changed scientific module is qualified
+on **WSL2 x86_64**. Native macOS arm64 was historically qualified for the
+unchanged v1.6.2 payload; it is **not** a v1.7.0 changed-science qualification.
+macOS arm64 users should treat v1.7.0 changed-science support as unavailable
+and may use the historical v1.6.2 release for its recorded qualified scope.
+The portable archive is a packaging format, not a universal-platform claim.
+Native Linux, native Windows and Rosetta-only x86 execution are not claimed.
 
 ## Scientific interpretation
 
@@ -80,10 +78,10 @@ footprint sequencing; GSE52799 gradient fractions and GSE128680 TRAP remain
 separate accepted science/reference boundaries. GSE15292's 936 member units
 remain unavailable and are not reclassified as NON_TARGET.
 
-## Quick Start — v1.7.0
+## Quick Start
 
-This is the durable v1.7.0 package Quick Start. Once the exact archive is
-available on the official v1.7.0 release, verify the sidecar before extraction:
+This is the version-specific Quick Start for the exact official v1.7.0 release
+archive. Verify the sidecar before extraction:
 
 ```bash
 sha256sum -c SOP-GEO-002-v1.7.0.tar.gz.sha256
@@ -98,10 +96,10 @@ SOP-GEO-002 --doctor
 SOP-GEO-002 GSE203518
 ```
 
-If the v1.7.0 release is not yet present on the repository Releases page, the
-Current Formal remains v1.6.2; install that published release instead of using
-this candidate archive. Do not install a locally built or review-branch
-archive as the supported Current Formal.
+The release record is the authority that the exact v1.7.0 asset is published
+and currently supported. If you cannot retrieve the official v1.7.0 asset, use
+the latest official release listed there; do not substitute a local build,
+review-branch archive or a different version.
 
 The example GSE is a real study, not a promise of a fixed current size. Review
 eligible GSMs and select the required subset; `All`/`A` selects all offered
@@ -112,9 +110,9 @@ acquisition.
 
 ## Development source build (maintainers)
 
-The primary user path is the published archive above. Maintainers may build an
-isolated candidate for review; this is not a supported installation route and
-must not replace the Current Formal:
+The primary user path is the official archive above. Maintainers may build an
+isolated development candidate for review; this is not a supported installation
+route and must not be installed over an official release:
 
 ```bash
 cd <v1.7.0-source-tree>
@@ -130,10 +128,10 @@ HOME="$CANDIDATE_HOME" .local/bin/SOP-GEO-002 --version
 HOME="$CANDIDATE_HOME" .local/bin/SOP-GEO-002 --doctor
 ```
 
-The candidate’s real installed-entry validation ran both original 1,000-GSE
-rosters at zero reads under r9 and separately installed r11/r12 focused
-replays; see [v1.7.0 validation](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.7.0/README.md). It
-does not authorize reads and is not a release.
+The v1.7.0 validation basis ran both original 1,000-GSE rosters at zero reads
+under r9 and separately installed r11/r12 focused replays; see
+[v1.7.0 validation](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.7.0/README.md).
+A development build does not authorize reads and is not a release.
 
 ## Routine use and results
 
@@ -181,8 +179,8 @@ outcomes, including `CHANGED` or unavailable checks.
 
 ## Upgrade and uninstall
 
-After authorized v1.7.0 publication and consumer readback, an installed v1.6.2
-upgrades through the installed command to the exact published v1.7.0 archive:
+For an installed v1.6.2, the v1.7.0 upgrade route uses the exact official
+v1.7.0 release archive through the installed command:
 
 ```bash
 cd ~
@@ -190,11 +188,11 @@ SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.7.0.tar.gz
 SOP-GEO-002 --version
 ```
 
-Before that transition, the v1.7.0 archive is a local Qualified Candidate and
-must be tested only in an isolated HOME; it is not a supported upgrade
-instruction. Historical releases follow their already qualified routes rather
-than an untested direct jump. Same-version identical content is already
-current; different content at the same version and downgrades are refused.
+Use only the official v1.7.0 asset and matching sidecar. A locally built or
+review-branch archive is not a substitute for the published release. Historical
+releases follow their already qualified version-specific routes rather than an
+untested direct jump. Same-version identical content is already current;
+different content at the same version and downgrades are refused.
 
 Installation deploys one stable command and versioned product files under
 `~/.local/bin` and `~/.local/share/SOP-GEO-002`. Uninstall requires one Y/N

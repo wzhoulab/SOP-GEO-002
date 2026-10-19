@@ -6,22 +6,32 @@ publication and consumer readback. BENEDICT specification v1.0; adopted suite
 commit `3081ead99eb349053aca5753caf92fc9a294c239`; current inspected BENEDICT
 tree `bdc993d624fc052fb144f04f9a4b08cbd2f03c2b`.
 
-## SemVer basis (Issue A §6.4)
+## SemVer basis and Owner decision (Issue A §6.4)
 
-v1.7.0 remains the approved aggregate target. It is a **minor** release: it
-adds accepted backward-compatible current-member recognition and special-assay
-handling while preserving the supported task, input/output meanings,
-acquisition route, three-axis contract and existing supported use. The G6/G7
-security corrections preserve those semantics. The release does not remove a
-supported task or incompatibly change the scientific/product contract. The
-exact value is not changed by G7; no tag or asset is moved.
+`VERSION=1.7.0` is the **Owner-selected aggregate target** and G7 does not
+renumber or change it. The accepted content contains two different kinds of
+change:
+
+- contract-preserving scientific defect repairs (end-tag, strand, special-assay
+  boundaries, Input handling and the other accepted Stage E/F corrections),
+  which Issue A §6.4 ordinarily treats as a **patch**-level correction; and
+- expanded current-member recognition and special-assay handling, which may be
+  a backward-compatible **user-facing capability** and could support a minor
+  release.
+
+The aggregate **minor** interpretation is therefore a release-governance
+decision that requires explicit Owner confirmation before tagging. This audit
+does **not** claim that the defect-repair descriptions alone prove minor
+semantics, and it does not silently renumber the product. If the Owner decides
+the aggregate impact is patch-only, the version target must be revisited by the
+Owner; G7 cannot resolve that here.
 
 ## Default composition responsibilities
 
 | Responsibility | Result | Evidence / limitation |
 |---|---|---|
 | `AGENTS.md` | **PASS** | One root instruction file; current R engine corrected to `SOP_GEO_002_v1.7.0.R`; Issue #42/G7 boundary and release permissions recorded. |
-| `README.md` | **PASS** | Durable v1.7.0 Quick Start/install/upgrade; explicit Development Source / Qualified Candidate / Formal Release / Current Formal distinction; current v1.6.2 designation before publication. |
+| `README.md` | **PASS** | Durable, time-stable v1.7.0 Quick Start/install/upgrade; explicit Development Source / Qualified Candidate / Formal Release / Current Formal distinction; currentness delegated to the official release record, with the prepublication fact in the source-side qualification record. |
 | `VERSION` | **PASS** | `VERSION` is `1.7.0`; lifecycle/build derives version from it; installed `--version` tested as `1.7.0`; source version is not represented as published Current Formal. |
 | `CHANGELOG.md` | **PASS** | v1.7.0 changes, security closures, validation organization and SemVer rationale are recorded; historical v1.6.2 entries retained. |
 | Formal command and main engine | **PASS** | `bin/SOP-GEO-002` is the installed command; `SOP_GEO_002_v1.7.0.R` and `python/geo_eligibility.py` are the identifiable engine paths. |
@@ -33,13 +43,22 @@ exact value is not changed by G7; no tag or asset is moved.
 | `scripts/` | **PASS** | `scripts/build_release_bundle.sh` documents the exact deterministic build invocation; no parallel lifecycle implementation. |
 | `.gitignore` | **PASS** | Caches/build residue ignored; selected evidence remains tracked; no raw/private data added. |
 
+## Support-version relationship
+
+v1.6.2 native macOS arm64 is a **historical qualification for the unchanged
+v1.6.2 payload**. The v1.7.0 changed scientific module was qualified only on
+**WSL2 x86_64**. The v1.7.0 package therefore does not make a positive native
+macOS arm64 changed-science claim. The v1.6.2 macOS support record remains
+available for that historical release and its unchanged scope; it is not
+forward compatibility evidence for the v1.7.0 changed science.
+
 ## Applicable specification checks
 
 | Section / topic | Result | Evidence / limitation |
 |---|---|---|
 | Issue A §§3.3–3.5 authority, identity, status, evidence | **PASS** | Version association, measured installed program, correction candidate and release edition are separated in `validation/README.md` and version entries; Stage F acceptance is overlaid without rewriting. |
-| Issue A §6.3 Current / Candidate / Formal | **PASS** | README status block; v1.7.0 candidate vs Current Formal v1.6.2; no prepublication Current Formal claim. |
-| Issue A §6.4 SemVer | **PASS** | Minor rationale above; exact target unchanged. |
+| Issue A §6.3 Current / Candidate / Formal | **PASS** | README uses time-stable version-specific instructions and delegates currentness to the release record; source-only G7 record retains the prepublication Current Formal fact. |
+| Issue A §6.4 SemVer | **GAP / Owner decision** | 1.7.0 is the Owner-selected target; contract-preserving repairs are patch-like while expanded recognition may be minor-like. Explicit Owner confirmation of the aggregate-minor interpretation is required before tagging; no renumbering in G7. |
 | Issue A §6.5–6.6 version/support/evidence boundaries | **PASS** | Historical identities and support line preserved; new evidence is associated with actual installed version. |
 | Issue A §7.6 Formal release / stable use | **PASS (local preparation)** | Release sequence, candidate freeze, immutable tag/asset rules and postpublication readback are documented; publication itself is N/A and still gated. |
 | Issue B §§7.2–7.9 verification, evidence, acceptance handoff | **PASS** | Impact-proportional tests, frozen hash checks, explicit local vs independent review limits, acceptance references; no 2,000-GSE rerun for documentation-only G7. |
@@ -58,9 +77,11 @@ exact value is not changed by G7; no tag or asset is moved.
 
 1. Independent ChatGPT review of the G7 remote diff, moved files, documentation
    and candidate identity.
-2. Postpublication tag/asset creation, consumer download, archive SHA-256,
+2. Owner explicit confirmation of the aggregate-minor version interpretation
+   (or an authorized decision to revisit the target) before tagging.
+3. Postpublication tag/asset creation, consumer download, archive SHA-256,
    manifest/identity and isolated install/upgrade readback.
-3. Only after successful consumer verification: Current Formal promotion and
+4. Only after successful consumer verification: Current Formal promotion and
    Issue #41/#42 closure. These are outside this local G7 scope.
 
 This record is a compliance **audit**, not a universal conformity claim and
