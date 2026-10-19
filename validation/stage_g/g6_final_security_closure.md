@@ -97,7 +97,7 @@ manufacturing a false preflight/full-execution agreement.
 | Item | Value |
 |---|---|
 | Branch | `review/v1.7.0-stage-g` |
-| Security closure commit | `PENDING_COMMIT` |
+| Security closure commit | `98985510af02ec723c2fe3bc9f9ca8306a42cb8a` |
 | Archive | `SOP-GEO-002-v1.7.0.tar.gz` |
 | Archive SHA-256 | `b2a875f1452ec6eed3fff4070e7856bee1c4e6c8d0b94b00b3293f095ccdaf1d` |
 | Size / sidecar | 284,423 bytes / 92-byte matching `.sha256` |

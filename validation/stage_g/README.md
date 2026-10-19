@@ -67,7 +67,7 @@ native macOS arm64 is not newly claimed for the changed science.
 
 | Object | Value |
 |---|---|
-| Prepared source | remediation commit `87856e10ff7c8a1c27e2c6c48e9d31af663ef1ec` (final evidence-doc commit is reported in Issue #41) |
+| Prepared source | security closure commit `98985510af02ec723c2fe3bc9f9ca8306a42cb8a` (final evidence-doc commit is reported in Issue #41) |
 | Archive | `SOP-GEO-002-v1.7.0.tar.gz` |
 | Archive SHA-256 | `b2a875f1452ec6eed3fff4070e7856bee1c4e6c8d0b94b00b3293f095ccdaf1d` |
 | Sidecar | `SOP-GEO-002-v1.7.0.tar.gz.sha256` (92 bytes, matching SHA) |
