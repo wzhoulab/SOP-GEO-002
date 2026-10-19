@@ -1512,6 +1512,34 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     if ip_role and ip_process:
         special_hits.setdefault('interaction_capture', []).extend(ip_role + ip_process)
     preparation_rows=[row for row in task_rows if row[0] in {'extract_protocol_ch1','library_construction_protocol','experimental_protocol'}]
+    # v1.7.0 Stage F final 33-key audit (Owner review 6256883131): member-owned
+    # chemical/epitranscriptomic and affinity-capture roles that the generic
+    # RNA-seq construction path must not override.
+    bisulfite_process = clauses_with_positive_context(preparation_rows, [
+        r'\bBisulfite treatment was performed\b', r'\bbisulfite converted genome\b'])
+    if bisulfite_process:
+        special_hits.setdefault('rna_modification_chemical', []).extend(bisulfite_process)
+    fraction_ip = clauses_with_positive_context(
+        field_values(fields, 'characteristics_ch1'), [r'^fraction:\s*IP\b'])
+    if fraction_ip and not re.search(r'\b(?:input|unenriched)\b', member_identity, re.I):
+        special_hits.setdefault('interaction_capture', []).extend(fraction_ip)
+    antibody_ip = clauses_with_positive_context(
+        field_values(fields, 'characteristics_ch1'),
+        [r'^(?:[A-Za-z0-9 _-]+ )?antibody:\s*(?!none\b)\S'])
+    immunoprecipitated_rna = clauses_with_positive_context(
+        preparation_rows, [r'\bImmunoprecipitated (?:and total )?RNA\b'])
+    if (antibody_ip and immunoprecipitated_rna
+            and re.search(r'(?<![A-Za-z])IP(?![A-Za-z])', member_identity, re.I)):
+        special_hits.setdefault('rna_immunoprecipitation', []).extend(
+            antibody_ip + immunoprecipitated_rna)
+    clicked_identity = clauses_with_positive_context(identity_rows, [r'\bClicked\b'])
+    nascent_capture_process = clauses_with_positive_context(
+        field_values(fields, 'extract_protocol_ch1', 'library_construction_protocol',
+                     'experimental_protocol'),
+        [r'\bNascent RNA/DNA capture\b'])
+    if clicked_identity and nascent_capture_process:
+        special_hits.setdefault('nascent_rna', []).extend(
+            clicked_identity + nascent_capture_process)
     # v1.7.0 Stage F final review (Owner review 6256079654): an Input-role
     # member whose only own preparation statement is "Immunoprecipitated RNA"
     # (no For-RNA-seq / uncaptured-input branch) does not have positive

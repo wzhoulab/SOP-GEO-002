@@ -488,6 +488,109 @@ class StageFClosureRepairs(unittest.TestCase):
         self.assertNotIn('TASK_SPECIAL_SYNTHETIC_RNA_CONTROL_V1',
                          classification['task']['rule_ids'])
 
+    def test_rna_bisulfite_member_is_chemical_modification(self):
+        """GSE207643: member-owned bisulfite treatment is not a broad transcriptome."""
+        sources = member(
+            title='Biopsy 1954', characteristics_ch1=['tissue: CD14+ monocytes'],
+            library_strategy='OTHER', library_selection='other', molecule_ch1='total RNA',
+            extract_protocol_ch1=('Total RNA was extracted. Bisulfite treatment was performed '
+                                 'using the EZ RNA methylation Kit.'),
+            data_processing=['Clean reads were mapped to the hg19 bisulfite converted genome '
+                             'using meRanGh; m5C sites were called using meRanCall.'],
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX21361066', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_RNA_MODIFICATION_CHEMICAL_V1',
+                      classification['task']['rule_ids'])
+
+    def test_ordinary_rna_sibling_without_bisulfite_stays_target(self):
+        """Paired negative: a normal RNA-seq member has no bisulfite process."""
+        sources = member(
+            title='Bulk RNA-seq 1', characteristics_ch1=['tissue: CD14+ monocytes'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=('Total RNA was extracted. Poly(A) mRNA was isolated and '
+                                 'RNA-seq libraries were prepared with the Illumina TruSeq kit.'),
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX21361000', sources)
+        self.assertEqual('target_transcriptome', classification['task']['state'])
+
+    def test_fraction_ip_member_is_affinity_capture(self):
+        """GSE249588: the member's own fraction: IP characteristic is capture evidence."""
+        sources = member(
+            title='ip pbs1', characteristics_ch1=['cell line: SKMEL28', 'fraction: IP'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=('RNA was extracted using TRIzol. Samples were prepared for '
+                                 'sequencing using the TruSeq Stranded Total RNA kit.'),
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX22811841', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_INTERACTION_CAPTURE_V1',
+                      classification['task']['rule_ids'])
+
+    def test_fraction_input_member_is_not_affinity_capture(self):
+        """Paired negative: the unbound fraction: Input is not capture-selected."""
+        sources = member(
+            title='input pbs1', characteristics_ch1=['cell line: SKMEL28', 'fraction: Input'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=('RNA was extracted using TRIzol. Samples were prepared for '
+                                 'sequencing using the TruSeq Stranded Total RNA kit.'),
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX22811840', sources)
+        self.assertNotIn('TASK_SPECIAL_INTERACTION_CAPTURE_V1',
+                         classification['task']['rule_ids'])
+
+    def test_antibody_ip_member_is_rna_immunoprecipitation(self):
+        """GSE40969: the IP member has an antibody and an immunoprecipitated-RNA process."""
+        sources = member(
+            title='Vehicle IP', characteristics_ch1=['tissue: Hypothalamus',
+                                                      'ps6 antibody: Cell Signaling #2215'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=('Immunoprecipitated and total RNA was purified using the '
+                                 'RNAeasy Micro kit. Clontech SMARTER + Illumina TruSeq RNA-seq.'),
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX188583', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_RNA_IMMUNOPRECIPITATION_V1',
+                      classification['task']['rule_ids'])
+
+    def test_antibody_free_input_is_not_rna_immunoprecipitation(self):
+        """Paired negative: the antibody-none Input of the same series is not IP."""
+        sources = member(
+            title='Vehicle Input', characteristics_ch1=['tissue: Hypothalamus',
+                                                         'ps6 antibody: none'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='total RNA',
+            extract_protocol_ch1=('Immunoprecipitated and total RNA was purified using the '
+                                 'RNAeasy Micro kit. Clontech SMARTER + Illumina TruSeq RNA-seq.'),
+            instrument_model='Illumina HiSeq 2500')
+        _, classification = assess_current_library('SRX188582', sources)
+        self.assertNotIn('TASK_SPECIAL_RNA_IMMUNOPRECIPITATION_V1',
+                         classification['task']['rule_ids'])
+
+    def test_clicked_nascent_member_is_nascent_rna(self):
+        """GSE211057: the Clicked member is the nascent-capture branch."""
+        sources = member(
+            title='Hl-60 Nuclear Extract S-Phase 1hr Clicked RNA-Seq',
+            characteristics_ch1=['cell line: HL-60'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='nuclear RNA',
+            extract_protocol_ch1=['Nanopore RNA-Seq - total nuclear RNA was isolated.',
+                                 ('Nascent RNA/DNA capture was performed using the Click-iT '
+                                  'Nascent RNA Capture Kit.')],
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX17033890', sources)
+        self.assertEqual('other_bulk_rna_task', classification['task']['state'])
+        self.assertIn('TASK_SPECIAL_NASCENT_RNA_V1', classification['task']['rule_ids'])
+
+    def test_unclicked_nuclear_rna_sibling_stays_target(self):
+        """Paired negative: the unclicked nuclear RNA-seq sibling is not nascent capture."""
+        sources = member(
+            title='Hl-60 Nuclear Extract RNA-Seq', characteristics_ch1=['cell line: HL-60'],
+            library_strategy='RNA-Seq', library_selection='cDNA', molecule_ch1='nuclear RNA',
+            extract_protocol_ch1=('Total nuclear RNA was isolated. Poly(A) RNA was enriched '
+                                 'and RNA-seq libraries were prepared with the Illumina TruSeq kit.'),
+            instrument_model='Illumina NovaSeq 6000')
+        _, classification = assess_current_library('SRX17033888', sources)
+        self.assertNotIn('TASK_SPECIAL_NASCENT_RNA_V1', classification['task']['rule_ids'])
+
     def test_member_data_processing_amplicon_strategy_is_targeted(self):
         """GSE279284: the XBP1 member's own Data processing declares amplicon sequencing."""
         protocol = ('For mRNA-seq and ONT long-read sequencing, total RNAs were extracted using '
