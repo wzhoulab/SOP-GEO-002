@@ -65,7 +65,7 @@ of writing and is not rewritten. The current status is the acceptance above.
 | Stage F scientific candidate | r12 source `e746b9d…`; archive `e50341f5…`; identity `6517998e…` |
 | G6 P1 security candidate | archive `ac61e781…`; identity `c070b290…` (superseded by G6 final closure) |
 | G6 final security candidate | archive `b2a875f1…`; identity `9032af31…` (superseded by G7 documentation/validation changes) |
-| G7 final candidate | archive `da43aa67f51dd1d6fdaf1c645d284185b740f455b9fbc4d958e24e3f86489847`; identity `ba12fccf3e6d88fb0b024c88e14bd22dacc4f557ddb053848c9af045679ead9d`; README/CHANGELOG/docs identity changes only |
+| G7 final candidate | archive `dfa00464060ea0939be6b106f74bdc26d7f16158b04be57312d86557f0c1f837`; identity `f792c304f2d5818100707fc6312ff008a3b88692305d4d1dad136754110d8d93`; README/CHANGELOG/docs identity changes only |
 
 Only the G7 candidate is the current publication target. The earlier archives
 remain historical candidate identities and are not aliases for the G7

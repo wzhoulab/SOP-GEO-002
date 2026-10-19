@@ -59,8 +59,8 @@ publication/currentness and consumer readback are the remaining release gates.
 
 ```text
 Archive:          SOP-GEO-002-v1.7.0.tar.gz
-Archive SHA-256:  PENDING_FINAL_ARCHIVE
-Release identity: PENDING_FINAL_IDENTITY
+Archive SHA-256:  dfa00464060ea0939be6b106f74bdc26d7f16158b04be57312d86557f0c1f837
+Release identity: f792c304f2d5818100707fc6312ff008a3b88692305d4d1dad136754110d8d93
 Payload members:  96
 ```
 

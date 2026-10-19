@@ -1,7 +1,7 @@
 G7 post-migration validation check
 
-post inventory rows: 377 (the inventory file itself is excluded)
-total current validation files: 378
+post inventory rows: 378 (the inventory file itself is excluded)
+total current validation files: 379
 original frozen Stage-G snapshot rows: 347
 original frozen paths missing: 0
 original frozen paths changed: 0

@@ -73,11 +73,11 @@ pre/post inventories are in this directory.
 |---|---|
 | Source commit | `2994eb2092f770d0cd4a3a5ed2224a00de5928a7` (G7 code/documentation commit; final evidence-doc commit reported in Issue #42) |
 | Archive | `SOP-GEO-002-v1.7.0.tar.gz` |
-| Size / sidecar | 284,753 bytes / 92-byte matching `.sha256` |
-| Archive SHA-256 | `da43aa67f51dd1d6fdaf1c645d284185b740f455b9fbc4d958e24e3f86489847` |
-| Release identity | `ba12fccf3e6d88fb0b024c88e14bd22dacc4f557ddb053848c9af045679ead9d` |
+| Size / sidecar | 285,115 bytes / 92-byte matching `.sha256` |
+| Archive SHA-256 | `dfa00464060ea0939be6b106f74bdc26d7f16158b04be57312d86557f0c1f837` |
+| Release identity | `f792c304f2d5818100707fc6312ff008a3b88692305d4d1dad136754110d8d93` |
 | Manifest | schema v2, 1.7.0, **96 members**; `SHA256SUMS` 97 entries verified |
-| Determinism | `dist-g7-doc-a` and `dist-g7-doc-b` byte-identical at `da43aa67…` |
+| Determinism | `dist-release-a` and `dist-release-b` byte-identical at `dfa00464…` |
 
 The earlier G6 candidates (`b2a875f1…` / `9032af31…`, `ac61e781…` /
 `c070b290…`) remain historical candidate identities, not aliases for G7.
@@ -85,12 +85,12 @@ The earlier G6 candidates (`b2a875f1…` / `9032af31…`, `ac61e781…` /
 ## Verification actually run
 
 - Two clean builds (`dist-g7-a`, `dist-g7-b`) byte-identical at
-  `da43aa67…`; archive 284,753 bytes; sidecar 92 bytes; 96 manifest members;
+  `dfa00464…`; archive 285,115 bytes; sidecar 92 bytes; 96 manifest members;
   97 `SHA256SUMS` entries verified.
 - Fresh install: `INSTALLED`, `SOP-GEO-002 1.7.0`, `--help`/`--doctor` pass,
-  manifest identity `ba12fccf…`, 96 installed files verified.
+  manifest identity `f792c304…`, 96 installed files verified.
 - Isolated official v1.6.2 → v1.7.0 upgrade: `UPGRADED`, identity
-  `418bcce1…` → `ba12fccf…`, only 1.7.0 retained, user sentinel preserved.
+  `418bcce1…` → `f792c304…`, only 1.7.0 retained, user sentinel preserved.
 - Identical archive: `NOOP`; same-version previous G6 identity:
   `SAME_VERSION_IDENTITY_CONFLICT`; corrupted archive:
   `ARCHIVE_CHECKSUM_MISMATCH`; installed product unchanged in each refusal.
