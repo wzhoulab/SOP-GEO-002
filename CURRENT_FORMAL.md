@@ -3,15 +3,19 @@
 **Current Formal: SOP-GEO-002 v1.7.0**
 
 This file is the source-repository currentness record. It is a post-release
-closeout record and is **not** part of the immutable v1.7.0 tag/package.
+closeout record and is **not** part of the immutable v1.7.0 tag/package. The
+release source/tag does not include this post-release currentness commit; the
+published asset bytes are unchanged by it.
 
 | Item | Value |
 |---|---|
 | Formal release | SOP-GEO-002 v1.7.0 |
 | GitHub Release | https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.7.0 |
 | Release tag | `v1.7.0` (annotated tag object `ea6ad14a44768d6b6b771467d19b496bd5bb25ce`) |
-| Tag / main commit | `107409493eb99c2e44347cfce44057e587df100a` |
-| Main tree | `30da612b7f8c42b952264856147b91488fe660cb` |
+| Tag / release source commit | `107409493eb99c2e44347cfce44057e587df100a` |
+| Release source tree | `30da612b7f8c42b952264856147b91488fe660cb` |
+| Post-release currentness commit | `3ecfc8300ae091f4ba52e73a47fce404d6d1cd31` |
+| Post-release main tree | `7afbd870afe7b6640a65fe9fc0458b09234f4dfc` |
 | Archive asset | `SOP-GEO-002-v1.7.0.tar.gz` |
 | Archive SHA-256 | `dfa00464060ea0939be6b106f74bdc26d7f16158b04be57312d86557f0c1f837` |
 | Sidecar | `SOP-GEO-002-v1.7.0.tar.gz.sha256` (92 bytes) |
