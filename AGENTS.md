@@ -221,9 +221,10 @@ direct FASTQ facts, and no discovery label alone authorizes a download.
 The current Formal product is **v1.7.0**, the Owner-confirmed aggregate-minor
 release from the Owner-accepted Stage F r12 scientific module. It was published
 as the immutable [v1.7.0 GitHub Release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.7.0)
-(tag object `ea6ad14a44768d6b6b771467d19b496bd5bb25ce`; main commit
-`107409493eb99c2e44347cfce44057e587df100a`) and its exact installable asset was
-verified through the consumer route. The v1.6.2 release remains historical
+(tag object `ea6ad14a44768d6b6b771467d19b496bd5bb25ce`; release source commit
+`107409493eb99c2e44347cfce44057e587df100a`). Its exact installable asset was
+verified through the consumer route; the later post-release currentness commit
+`3ecfc8300ae091f4ba52e73a47fce404d6d1cd31` does not change the tag or asset bytes. The v1.6.2 release remains historical
 evidence and is not the current support target. Stage E was accepted under
 [Issue #39](https://github.com/wzhoulab/SOP-GEO-002/issues/39) and Stage F under
 [Issue #40](https://github.com/wzhoulab/SOP-GEO-002/issues/40)

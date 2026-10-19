@@ -71,8 +71,9 @@ pre/post inventories are in this directory.
 
 | Item | Value |
 |---|---|
-| Source / main commit | `107409493eb99c2e44347cfce44057e587df100a` |
-| Main tree | `30da612b7f8c42b952264856147b91488fe660cb` |
+| Release source / tag commit | `107409493eb99c2e44347cfce44057e587df100a` |
+| Release source tree | `30da612b7f8c42b952264856147b91488fe660cb` |
+| Post-release currentness commit | `3ecfc8300ae091f4ba52e73a47fce404d6d1cd31` |
 | Release tag | `v1.7.0` (annotated tag object `ea6ad14a44768d6b6b771467d19b496bd5bb25ce`) |
 | GitHub Release | https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.7.0 |
 | Archive | `SOP-GEO-002-v1.7.0.tar.gz` |
