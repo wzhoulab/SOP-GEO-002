@@ -104,7 +104,7 @@ manufacturing a false preflight/full-execution agreement.
 | Release identity | `9032af310c69d0a644a5835ed4b3fa04edb791f8e3a476fdbca9348146fa4141` |
 | Manifest | schema v2, 1.7.0, **96 members** |
 | Internal checksums | `SHA256SUMS` 97 entries verified; `BUNDLE_INVENTORY.tsv` 97 entries |
-| Determinism | two clean builds (`dist-g6-a`, `dist-g6-b`) byte-identical; final tree rebuild recorded below |
+| Determinism | two clean builds (`dist-g6-a`, `dist-g6-b`) byte-identical; a clean rebuild from the final evidence-document tree also produced `b2a875f1…` |
 
 The vendor projection now records the route guard and complete-cardinality
 patch:
