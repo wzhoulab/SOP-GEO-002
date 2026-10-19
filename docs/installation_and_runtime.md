@@ -1,43 +1,36 @@
 # SOP-GEO-002 v1.7.0 installation and runtime
 
-This document describes the prepared SOP-GEO-002 v1.7.0 Formal release
-candidate and the Current Formal v1.6.2 installation route. **v1.7.0 is not yet
-published**; Current Formal remains v1.6.2 until separately authorized release
-and consumer readback. Use the official v1.6.2 archive for a supported install:
+This document describes the v1.7.0 package lifecycle. At the time of release
+preparation, **Current Formal remains v1.6.2**; the v1.7.0 archive is a
+Qualified Candidate until an authorized publication and consumer readback. The
+repository GitHub Releases page is the authority for current designation.
 
-```text
-SOP-GEO-002-v1.6.2.tar.gz
-SOP-GEO-002-v1.6.2.tar.gz.sha256
-```
+- **After v1.7.0 publication:** use the official
+  `SOP-GEO-002-v1.7.0.tar.gz` and matching `.sha256` sidecar from the v1.7.0
+  release. Verify with `sha256sum -c SOP-GEO-002-v1.7.0.tar.gz.sha256`.
+- **Before v1.7.0 publication:** install the official v1.6.2 archive; do not
+  install a local candidate as the supported Current Formal.
 
 The [root README](../README.md#quick-start) is the primary Quick Start. The
-GitHub source archive is not the installable product. Verify the sidecar with
-`sha256sum -c SOP-GEO-002-v1.6.2.tar.gz.sha256` before extracting.
-
-The v1.7.0 candidate archive is built from this source tree with
-`scripts/build_release_bundle.sh`; it is installed only into an isolated
-preparation HOME and is not a public download. Its release-candidate identity
-and lifecycle evidence are in `validation/stage_g/README.md`.
+GitHub source archive is not the installable product.
 
 ## Platform and evidence boundary
 
-Formal v1.6.2 support inherits the accepted v1.6.0 qualification for **WSL2
-x86_64** and **native macOS arm64** for its unchanged payload; the v1.6.1 →
-v1.6.2 install/upgrade route was focused-verified on WSL2 x86_64. Exact
-identities and conditions are in the
-[v1.6.2 release closeout record](../validation/v1.6.2_release_closeout.md),
-the [v1.6.1 closeout](../validation/v1.6.1_release_closeout.md), the
-[v1.6.0 release closeout](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_release_closeout.md),
-and the [v1.6.0 Stage C qualification](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_stage_c_qualification.md).
+The v1.7.0 changed scientific module is qualified from the accepted installed
+evidence on **WSL2 x86_64**. No fresh native macOS arm64 v1.7.0 scientific run
+was performed, so macOS arm64 is not claimed as a new v1.7.0 science-qualified
+platform. The portable archive is a packaging format, not a universal-platform
+claim. Native Linux, native Windows and Rosetta-only x86 execution are not
+claimed.
 
-The v1.7.0 candidate changes the scientific Python module. Its installed
-scientific evidence is the accepted r9 full two-round development-candidate
-run plus separately installed r11/r12 focused replays under the Stage F §9
-equivalence; those runs are on **WSL2 x86_64**. No fresh native macOS arm64
-v1.7.0 scientific run was performed, so macOS arm64 is not claimed as a new
-v1.7.0 science-qualified platform. The portable archive is a packaging format,
-not a universal-platform claim. Native Linux, native Windows and Rosetta-only
-x86 execution are not claimed.
+Formal v1.6.2 retains its historical WSL2 x86_64 and native macOS arm64
+qualification for its unchanged payload. Exact historical identities are in
+the source-repository
+[v1.6.2 entry](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.6.2/README.md)
+and
+[v1.6.1 entry](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.6.1/README.md).
+The v1.7.0 two-round evidence and security closure are indexed at
+[v1.7.0 validation](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.7.0/README.md).
 
 ## Host responsibilities
 
@@ -84,19 +77,8 @@ not the full scientific environment or dataset availability.
 
 ## Upgrade
 
-The supported current route is an installed v1.6.1 → exact v1.6.2 archive,
-exercised through the installed command on WSL2 x86_64:
-
-```bash
-cd ~
-SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.6.2.tar.gz
-SOP-GEO-002 --version
-```
-
-`--version` then reports exactly `SOP-GEO-002 1.6.2`.
-
-The prepared v1.7.0 candidate adds the locally qualified v1.6.2 → candidate
-upgrade route, exercised only in isolated Stage G HOMEs:
+After authorized v1.7.0 publication and consumer readback, the supported route
+is an installed v1.6.2 → exact v1.7.0 archive through the installed command:
 
 ```bash
 cd ~
@@ -104,11 +86,13 @@ SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.7.0.tar.gz
 SOP-GEO-002 --version
 ```
 
-This is a release-candidate qualification, not a public release instruction.
-After a separately authorized v1.7.0 publication and release readback, the same
-route becomes the supported upgrade path. Older releases follow their already
-qualified historical steps; direct jumps from other old versions to v1.7.0 are
-not newly qualified here.
+`--version` then reports exactly `SOP-GEO-002 1.7.0`. The v1.6.2 → v1.7.0
+candidate route was locally exercised only in isolated preparation HOMEs; that
+local result is not a publication or a Current Formal transition. Before
+publication, do not use a local candidate archive for a supported upgrade.
+
+Older releases follow their already qualified historical steps; direct jumps
+from other old versions to v1.7.0 are not newly qualified here.
 
 For an intact v1.5.0 installation, download and verify v1.5.1 and upgrade with
 the installed command, then follow the recorded v1.6.0/v1.6.1/v1.6.2 routes.

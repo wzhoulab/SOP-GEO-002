@@ -8,19 +8,27 @@ library metadata, a result README, and a BRS-001 producer handoff for complete
 physical sequencing units. It does not perform sequencing, QC, alignment,
 quantification, or downstream BRS intake.
 
-**Current Formal:** SOP-GEO-002 v1.6.2, published as
+**Current designation:** at the time of this release preparation, the
+Current Formal is **SOP-GEO-002 v1.6.2**, published as
 [SOP-GEO-002 v1.6.2](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.6.2).
-The official bundle and checksum are `SOP-GEO-002-v1.6.2.tar.gz` and its
-matching `.sha256` sidecar. v1.6.1 and earlier remain immutable historical
-releases.
+This source tree and the package it produces are the **v1.7.0 Qualified
+Candidate**, not a published release yet. The repository GitHub Releases page
+is the single authority for the current designation. After an authorized
+v1.7.0 publication and consumer readback, the exact `SOP-GEO-002-v1.7.0.tar.gz`
+archive and sidecar become the install source; until then, use the official
+v1.6.2 archive for supported installation. v1.6.1 and earlier remain immutable
+historical releases.
 
-**This source tree prepares the v1.7.0 Formal release candidate.** It carries the
-accepted Stage E/F scientific repairs and the r12 validation basis, but the
-v1.7.0 archive is **not yet published, tagged or a Current Formal change**.
-Current Formal remains v1.6.2 until an explicitly authorized release,
-publication and consumer readback. No v1.7.0 support claim applies before that
-transition. The [scientific contract](docs/scientific_contract.md) defines the
-scope; [CHANGELOG](CHANGELOG.md) identifies the v1.7.0 changes and known limits.
+The v1.7.0 candidate carries the accepted Stage E/F scientific repairs and the
+r12 validation basis. Its [scientific contract](docs/scientific_contract.md)
+defines the supported scope; [CHANGELOG](CHANGELOG.md) records the v1.7.0
+changes and known limits. A build, branch, local install or test pass does not
+create a Formal release or a Current Formal transition.
+
+- **Development Source:** this repository tree, used to implement and prepare a release.
+- **Qualified Candidate:** the exact committed tree and `SOP-GEO-002-v1.7.0.tar.gz` artifact with its recorded manifest/identity, qualified locally but not published.
+- **Formal Release:** the candidate accepted and published under an authorized release record, with an immutable tag and assets.
+- **Current Formal:** the published release designated for routine supported use; it remains v1.6.2 until the v1.7.0 publication and consumer verification succeed.
 
 ## Scope and host requirements
 
@@ -72,21 +80,28 @@ footprint sequencing; GSE52799 gradient fractions and GSE128680 TRAP remain
 separate accepted science/reference boundaries. GSE15292's 936 member units
 remain unavailable and are not reclassified as NON_TARGET.
 
-## Quick Start — Current Formal v1.6.2
+## Quick Start — v1.7.0
 
-Use the official v1.6.2 release assets and verify the sidecar before extraction:
+This is the durable v1.7.0 package Quick Start. Once the exact archive is
+available on the official v1.7.0 release, verify the sidecar before extraction:
 
 ```bash
-sha256sum -c SOP-GEO-002-v1.6.2.tar.gz.sha256
-tar -xzf SOP-GEO-002-v1.6.2.tar.gz
-cd SOP-GEO-002-v1.6.2
+sha256sum -c SOP-GEO-002-v1.7.0.tar.gz.sha256
+tar -xzf SOP-GEO-002-v1.7.0.tar.gz
+cd SOP-GEO-002-v1.7.0
 ./SOP-GEO-002 --install
 cd ~
 export PATH="$HOME/.local/bin:$PATH"
-SOP-GEO-002 --version     # SOP-GEO-002 1.6.2
+SOP-GEO-002 --version     # SOP-GEO-002 1.7.0
+SOP-GEO-002 --help
 SOP-GEO-002 --doctor
 SOP-GEO-002 GSE203518
 ```
+
+If the v1.7.0 release is not yet present on the repository Releases page, the
+Current Formal remains v1.6.2; install that published release instead of using
+this candidate archive. Do not install a locally built or review-branch
+archive as the supported Current Formal.
 
 The example GSE is a real study, not a promise of a fixed current size. Review
 eligible GSMs and select the required subset; `All`/`A` selects all offered
@@ -95,10 +110,11 @@ acquisition scope. Proceed authorizes transfer; Quit cancels and cleans that
 invocation's preauthorization work. Blank input or EOF does not authorize
 acquisition.
 
-## v1.7.0 release candidate — local preparation only
+## Development source build (maintainers)
 
-The prepared candidate is built and installed only into an isolated HOME; it is
-not a public download and must not replace the Current Formal installation:
+The primary user path is the published archive above. Maintainers may build an
+isolated candidate for review; this is not a supported installation route and
+must not replace the Current Formal:
 
 ```bash
 cd <v1.7.0-source-tree>
@@ -110,14 +126,14 @@ tar -xzf /path/to/dist/SOP-GEO-002-v1.7.0.tar.gz -C "$CANDIDATE_HOME"
 cd "$CANDIDATE_HOME/SOP-GEO-002-v1.7.0"
 HOME="$CANDIDATE_HOME" ./SOP-GEO-002 --install
 cd "$CANDIDATE_HOME"
-HOME="$CANDIDATE_HOME" .local/bin/SOP-GEO-002 --version   # 1.7.0
+HOME="$CANDIDATE_HOME" .local/bin/SOP-GEO-002 --version
 HOME="$CANDIDATE_HOME" .local/bin/SOP-GEO-002 --doctor
 ```
 
-The v1.7.0 candidate’s real installed-entry validation ran both original
-1,000-GSE cohorts at zero reads under r9 and separately installed r11/r12
-focused replays; see [validation/README.md](validation/README.md). It does not
-authorize reads and is not a release.
+The candidate’s real installed-entry validation ran both original 1,000-GSE
+rosters at zero reads under r9 and separately installed r11/r12 focused
+replays; see [v1.7.0 validation](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.7.0/README.md). It
+does not authorize reads and is not a release.
 
 ## Routine use and results
 
@@ -165,9 +181,8 @@ outcomes, including `CHANGED` or unavailable checks.
 
 ## Upgrade and uninstall
 
-Current Formal v1.6.2 upgrades from an installed v1.6.1 exactly as recorded in
-the v1.6.2 release closeout. The prepared v1.7.0 candidate adds the locally
-qualified **v1.6.2 → v1.7.0** candidate route through the installed command:
+After authorized v1.7.0 publication and consumer readback, an installed v1.6.2
+upgrades through the installed command to the exact published v1.7.0 archive:
 
 ```bash
 cd ~
@@ -175,12 +190,11 @@ SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.7.0.tar.gz
 SOP-GEO-002 --version
 ```
 
-This route is a local release-candidate qualification, not a public release
-instruction. After a separately authorized v1.7.0 publication and release
-readback, the same route becomes the supported upgrade path. Older releases
-follow their already qualified historical steps rather than an untested direct
-jump. Same-version identical content is already current; different content at
-the same version and downgrades are refused.
+Before that transition, the v1.7.0 archive is a local Qualified Candidate and
+must be tested only in an isolated HOME; it is not a supported upgrade
+instruction. Historical releases follow their already qualified routes rather
+than an untested direct jump. Same-version identical content is already
+current; different content at the same version and downgrades are refused.
 
 Installation deploys one stable command and versioned product files under
 `~/.local/bin` and `~/.local/share/SOP-GEO-002`. Uninstall requires one Y/N
@@ -195,14 +209,17 @@ guarantee of recovery after power loss. See the
 
 - [Discovery](docs/geo_discovery.md), [identity resolution](docs/identity_resolution.md),
   [delivery](docs/download_delivery.md) and [architecture](docs/architecture_decisions.md).
-- [Validation navigation](validation/README.md): benchmark, revision history and
-  qualification axes for v1.5.0–v1.7.0, with links to the original machine
-  records, cohorts, references and Issue acceptances.
-- [v1.7.0 Stage F record](validation/stage_f/README.md): r12 installed evidence,
-  exact paired denominators, 33-key audit, pretransfer scope, zero reads and
-  residual reference/Input limits.
-- [Stage G release preparation](validation/stage_g/README.md): local release
-  candidate, packaging/lifecycle qualification and prepublication handoff.
+- [Validation navigation](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/README.md):
+  version-organized benchmark, revision history and qualification axes for
+  v1.5.0–v1.7.0, with links to original machine records, cohorts, references
+  and Issue acceptances. The source-repository `validation/` tree is not part
+  of the installed runtime payload.
+- [v1.7.0 evidence](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.7.0/README.md):
+  Stage F two-round regression, r9/r11/r12 provenance, exact paired
+  denominators, 33-key audit, pretransfer scope, zero reads and residual
+  reference/Input limits.
+- [v1.7.0 qualification](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/v1.7.0/qualification/README.md):
+  Stage G/G7 release preparation, security closure and lifecycle evidence.
 - [Issues](https://github.com/wzhoulab/SOP-GEO-002/issues) are the support route.
   Share the concise terminal/Doctor report and relevant small records; do not
   upload FASTQs or unrelated user data.

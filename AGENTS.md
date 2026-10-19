@@ -269,19 +269,20 @@ the complete replacement of current validation evidence, with 1,303
 evidence-qualified product-defect rows (1,071 corrected, 232 unfixed), 42 known
 reference errors and 8,697 unresolved-ownership rows retained explicitly.
 
-The current authorized maintenance boundary is the v1.7.0 Stage G
-Scientific Evidence Consolidation and Formal Release preparation
-[Issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41) on local
-`work/v1.7.0-stage-g`: validation-evidence navigation, user documentation,
-version/release metadata, formal-candidate packaging, isolated lifecycle
-qualification and prepublication evidence. The scientific implementation is
-the Owner-accepted Stage F r12 module; Stage G must not refactor the scientific
-classifier or alter accepted scientific decisions. Push, PR/merge, tag, GitHub
-Release and Current Formal transition require separate explicit release-go
-authorization. Preserve frozen scientific contract, previous Formal
-archives/tags/asset identity, original raw/recovery evidence, accepted user
-runs/outputs and all unrelated work; never move or overwrite an existing tag or
-asset.
+The current authorized maintenance boundary is the v1.7.0 G7 final
+BENEDICT/validation/documentation release preparation
+[Issue #42](https://github.com/wzhoulab/SOP-GEO-002/issues/42), under parent
+Stage G [Issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41), on
+`review/v1.7.0-stage-g`. G7 aligns the version-organized validation evidence,
+release-facing user documentation, BENEDICT compliance and the final candidate
+qualification. The scientific implementation is the Owner-accepted Stage F r12
+module; G7 must not refactor the scientific classifier or alter accepted
+scientific decisions. Push to the review branch is allowed; push main,
+PR/merge, tag, GitHub Release and Current Formal transition require separate
+explicit release-go authorization. Preserve frozen scientific contract,
+previous Formal archives/tags/asset identity, original raw/recovery evidence,
+accepted user runs/outputs and all unrelated work; never move or overwrite an
+existing tag or asset.
 
 Current BENEDICT was reviewed at
 `bdc993d624fc052fb144f04f9a4b08cbd2f03c2b`; its v1.0 Issues A/B/C are
@@ -291,7 +292,7 @@ is not changed by this review or the evidence reset.
 The maintained lifecycle source is `lifecycle/lifecycle.py`, built by
 `scripts/build_release_bundle.sh` into the bundle root and installed control
 location. The installed `bin/SOP-GEO-002` is the formal user command. The R
-engine is `SOP_GEO_002_v1.6.2.R`, with scientific modules in `R/` and
+engine is `SOP_GEO_002_v1.7.0.R`, with scientific modules in `R/` and
 `python/`. Run affected repeatable checks from `tests/`; put actual candidate,
 survey, and installation evidence in the compact current `validation/` set.
 Older evidence remains reachable under immutable Formal tags. The current

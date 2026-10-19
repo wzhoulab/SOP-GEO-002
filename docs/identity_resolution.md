@@ -65,7 +65,7 @@ retained. XML detail is separate from the portal's run/file observations and
 does not create missing runs or file facts. Opposing explicit GEO parent claims
 in XML remain identity conflicts.
 The accepted scientific integration and subsequent installed-entry cohort
-validation are indexed in the [repository validation record](../validation/README.md).
+validation are indexed in the [repository validation record](https://github.com/wzhoulab/SOP-GEO-002/blob/main/validation/README.md).
 
 ## Approved set and acquisition boundary
 

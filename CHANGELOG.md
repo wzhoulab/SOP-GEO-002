@@ -1,11 +1,19 @@
 # Changelog
 
-## 1.7.0 — prepared Formal release candidate (not yet published)
+## 1.7.0 — Qualified Candidate (Release-GO pending)
 
-**Status:** locally prepared v1.7.0 Formal release candidate under
+**Status:** locally prepared v1.7.0 Qualified Candidate under
+[issue #42](https://github.com/wzhoulab/SOP-GEO-002/issues/42) and parent
 [issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41). **Current Formal
 remains v1.6.2**; this source tree is not a published release, tag or support
-claim until separately authorized publication and consumer readback. The
+claim until separately authorized publication and consumer readback.
+
+**Version rationale:** 1.7.0 is a minor release under BENEDICT Issue A §6.4.
+It adds accepted backward-compatible current-member recognition and special-
+assay handling while retaining the supported task, input/output meaning,
+acquisition route and three-axis contract; the security fixes are
+contract-preserving corrections. The exact version remains the approved
+aggregate release target; no version target is changed by G7. The
 scientific implementation is the Owner-accepted Stage F **r12** module
 (`python/geo_eligibility.py` SHA-256 `93f88bec…`).
 
@@ -97,14 +105,19 @@ reference challenges.
 
 ### Documentation and release preparation
 
-- `validation/README.md` is a short version index; the new benchmark, revision
-  history and qualification notes link to the original frozen records and
-  release tags.
+- G7 establishes a version-first validation library:
+  `validation/v1.6.1/`, `validation/v1.6.2/`, `validation/v1.7.0/`, with
+  retained legacy entries for v1.5.0/v1.5.1/v1.6.0. The large frozen machine
+  and reference tables remain at their canonical paths where path-bound;
+  version pages link to them without duplicating data.
+- The original G7 pre-migration inventory is preserved at
+  `validation/stage_g/frozen_inventory.tsv`; the relocation ledger and post-
+  migration inventory are under `validation/v1.7.0/qualification/`.
 - Main README, installation/runtime guide, CHANGELOG and release metadata are
   updated for the prepared v1.7.0 candidate. The r12 scientific module remains
   byte-identical.
 - Formal-candidate packaging and isolated lifecycle qualification are recorded
-  in `validation/stage_g/README.md`.
+  in `validation/v1.7.0/qualification/README.md`.
 
 ### Support and upgrade boundary
 
