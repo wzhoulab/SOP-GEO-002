@@ -71,11 +71,14 @@ difference is projection/identity representation, not seven unobserved members.
    titles, characteristics, preparation and data-processing fields. It found 17 unique
    product misclassifications (18 GSE-member relationships because one library appears in
    both GSE211057 and GSE211058) and 16 independently supported reference challenges.
-5. Exhaustive retained-metadata scans across both rounds found the four r12 patterns only
-   in the audited GSEs; offline exact-key reclassification changed exactly the intended
-   members and no reference-TARGET member. All other installed science files are
-   byte-identical to r9/r11, so the unaffected observations are inherited under the
-   documented equivalence. No new 2,000-GSE run was triggered.
+5. Validation was proportionate: L1 paired tests **66/66** (including eight new paired
+   cases for bisulfite, fraction-IP, antibody-IP and Clicked-nascent roles); L2 real-entry
+   replays of GSE207643, GSE249588, GSE40969, GSE211057 and GSE211058; L3 exhaustive
+   retained-metadata scans across both rounds. The four r12 patterns were found only in the
+   audited GSEs; offline exact-key reclassification changed exactly the intended members
+   and no reference-TARGET member. All other installed science files are byte-identical to
+   r9/r11, so the unaffected observations are inherited under the documented equivalence.
+   No new 2,000-GSE run was triggered.
 
 ## 3. Key outputs
 
