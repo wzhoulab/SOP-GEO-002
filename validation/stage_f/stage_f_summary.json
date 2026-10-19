@@ -1,11 +1,11 @@
 {
   "candidate": {
-    "archive_sha256": "eed6215a05cc258a4e56fb5e40e17169d1bf521dad02efd267173c2b38283ce8",
-    "candidate_revision": "r11",
-    "geo_eligibility_sha256": "5d99db3352c3fa0ae1cbc46e495846931e0ac4947de42739abd24afa22c195bd",
+    "archive_sha256": "e50341f54a5feec234b8ef4a39a03c24241d4cbcd622cf3d56ea571fb6b16a1d",
+    "candidate_revision": "r12",
+    "geo_eligibility_sha256": "93f88bec2e171ce2ab519b6025e5681d2c0413d368890dd7d1b4504db4652348",
     "installed_files": 96,
-    "release_identity": "166f7f5c3f172829801486091336e41eed2bcf6eedc6ad9a30f4b69859f47988",
-    "source_commit": "9e46b6e392f50b1fe30ac151d1d9795b8aaed9fa",
+    "release_identity": "6517998ec03c799cdbe9a92348cab86fb06751f92d01e30cae64fea612d84787",
+    "source_commit": "e746b9d41b70907f4287a9fcf82aac6737c95b81",
     "version": "1.7.0"
   },
   "controls": {
@@ -98,36 +98,92 @@
   },
   "current_formal": "v1.6.2",
   "equivalence": {
-    "affected_gses": [
-      "GSE279284",
-      "GSE279285",
-      "GSE151028",
+    "affected_gses_r12": [
+      "GSE207643",
+      "GSE249588",
+      "GSE40969",
+      "GSE211057",
       "GSE211058"
     ],
-    "ip_only_input_members": 1,
-    "ivt_input_members": 10,
-    "metadata_scan": "all 2,000 retained r9 pre-transfer archives scanned; amplicon line only GSE279284/GSE279285, IVT-Input pattern only GSE151028 (GSE210563 contains the string but no member changes), IP-only-Input pattern only GSE211058",
-    "payload_diff": "all installed release files identical to r9/r10 except python/geo_eligibility.py (the gated rules) and the release manifest",
+    "metadata_scan": "all 2,000 retained r9 pre-transfer archives scanned for the four r12 member-owned patterns; only the audited GSEs trigger changes; no reference-TARGET member changed",
+    "payload_diff": "all installed release files identical to r9/r11 except python/geo_eligibility.py (the gated rules) and the release manifest",
     "r11_changes": [
       "member-owned Data processing 'Library strategy: Amplicon sequencing'",
       "Input-role in-vitro-transcribed (IVT) RNA is a synthetic control",
       "Input-role member with only 'Immunoprecipitated RNA' is fail-closed"
     ],
-    "r11_focus_gse151028_srr": 20,
-    "r11_focus_gse211058_srr": 3,
-    "r11_focus_gse279284_srr": 109,
-    "r11_focus_gse279285_srr": 109,
-    "r9_gse151028_srr": 30,
-    "r9_gse211058_srr": 4,
-    "r9_gse279284_srr": 129,
-    "r9_gse279285_srr": 129,
-    "removed_gse_member_approvals": 51,
-    "removed_unique_srrs": 31,
-    "round2_unaffected": true,
-    "xbp1_gse_member_relationships": 40,
-    "xbp1_unique_gsm_srx": 20
+    "r12_changes": [
+      "member-owned RNA bisulfite treatment is a chemical modification assay",
+      "fraction: IP is an affinity-capture role",
+      "non-none antibody plus Immunoprecipitated RNA is RNA-IP",
+      "Clicked member with Nascent RNA/DNA capture is nascent RNA"
+    ],
+    "round2_unaffected": true
+  },
+  "gse294794_input_verification": {
+    "disposition": "independent Input reference challenge",
+    "evidence": "current members have For-RNA-seq + SMARTer Stranded Total RNA-Seq; Gao et al., Sci Adv 2025 doi:10.1126/sciadv.ady3894 explicitly describes pre-IP Input RNA recovery, SMARTer library construction and rMATS use of the RIP-seq input samples",
+    "members": [
+      {
+        "gsm": "GSM8919844",
+        "srr": "SRR33158799",
+        "srx": "SRX28419910"
+      },
+      {
+        "gsm": "GSM8919845",
+        "srr": "SRR33158798",
+        "srx": "SRX28419911"
+      },
+      {
+        "gsm": "GSM8919846",
+        "srr": "SRR33158797",
+        "srx": "SRX28419912"
+      },
+      {
+        "gsm": "GSM8919847",
+        "srr": "SRR33158796",
+        "srx": "SRX28419913"
+      }
+    ]
   },
   "gse_recognition_definition": "A GSE is correctly recognized when at least one exact-key member with reference TARGET is TARGET in the product. The accepted historical Round-2 value is 567/1000; the compare-script gse_recognised_historical value (561) is a stage/matched-key count, not the accepted recognition metric.",
+  "historical_33_audit": {
+    "audited_gses": [
+      "GSE207643",
+      "GSE292673",
+      "GSE249588",
+      "GSE307458",
+      "GSE40969",
+      "GSE211057"
+    ],
+    "confirmed_product_errors_fixed_gse_member_relationships": 18,
+    "confirmed_product_errors_fixed_unique": 17,
+    "fixed_groups": {
+      "GSE207643_bisulfite": 8,
+      "GSE211057_clicked_nascent": 1,
+      "GSE211058_clicked_nascent_duplicate": 1,
+      "GSE249588_fraction_IP": 6,
+      "GSE40969_antibody_IP": 2
+    },
+    "reference_challenge_groups": {
+      "GSE211057_ordinary": 2,
+      "GSE292673": 10,
+      "GSE307458": 2,
+      "GSE40969_input": 2
+    },
+    "reference_challenges_remaining_relationships": 16,
+    "relationships": 33
+  },
+  "identity_projection": {
+    "arithmetic": "30328 reference units + 6 candidate-only exact keys - 13 reference-only GSM-mapped keys = 30321 candidate rows",
+    "candidate_member_rows_r1": 30321,
+    "candidate_only_exact_keys": 6,
+    "exact_srx": 30315,
+    "gsm_level_mapping_drift": 13,
+    "reference_only_keys_gsm_mapped": 13,
+    "reference_units_r1": 30328,
+    "unavailable_candidate_units_r1": 0
+  },
   "r11_focus_compilation": {
     "attempted": 4,
     "capture_unavailable": [],
@@ -166,6 +222,44 @@
     "roster_size": 1000,
     "round": "R1"
   },
+  "r12_focus_compilation": {
+    "attempted": 5,
+    "capture_unavailable": [],
+    "capture_unavailable_count": 0,
+    "file_rows": 44,
+    "installed_version": "1.7.0",
+    "integrity_error_count": 0,
+    "integrity_errors": [],
+    "member_rows": 77,
+    "missing_gses": [
+      "GSE100719",
+      "GSE102102",
+      "GSE103512",
+      "GSE106254",
+      "GSE107838",
+      "GSE108140",
+      "GSE110205",
+      "GSE112800",
+      "GSE115803",
+      "GSE116256",
+      "GSE117856",
+      "GSE118246",
+      "GSE118326",
+      "GSE119021",
+      "GSE120328",
+      "GSE120330",
+      "GSE120839",
+      "GSE122796",
+      "GSE123191",
+      "GSE125780"
+    ],
+    "not_attempted": 995,
+    "read_file_transfers_authorized": 0,
+    "release_identity": "6517998ec03c799cdbe9a92348cab86fb06751f92d01e30cae64fea612d84787",
+    "roster": "/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-v1.6.2-closeout/validation/cohort_manifest.tsv",
+    "roster_size": 1000,
+    "round": "R1"
+  },
   "read_file_transfers_authorized": 0,
   "round1": {
     "axis_only_changes": {
@@ -176,8 +270,8 @@
       "reference_UNRESOLVED|UNRESOLVED|axes_changed": 46
     },
     "candidate_confusion": {
-      "NON_TARGET|NON_TARGET": 12542,
-      "NON_TARGET|TARGET": 48,
+      "NON_TARGET|NON_TARGET": 12560,
+      "NON_TARGET|TARGET": 30,
       "NON_TARGET|UNRESOLVED": 640,
       "TARGET|NON_TARGET": 173,
       "TARGET|TARGET": 11718,
@@ -213,10 +307,10 @@
     },
     "paired_candidate": {
       "paired_determinate_false_negative": 173,
-      "paired_determinate_false_positive": 48,
+      "paired_determinate_false_positive": 30,
       "paired_determinate_sensitivity": 0.9855,
-      "paired_determinate_specificity": 0.9962,
-      "paired_determinate_true_negative": 12542,
+      "paired_determinate_specificity": 0.9976,
+      "paired_determinate_true_negative": 12560,
       "paired_determinate_true_positive": 11718,
       "sensitivity_denominator": 11891,
       "specificity_denominator": 12590
@@ -242,8 +336,8 @@
     "transitions_reference_historical_to_candidate": {
       "reference_NON_TARGET|product_NON_TARGET_to_NON_TARGET": 11275,
       "reference_NON_TARGET|product_NON_TARGET_to_UNRESOLVED": 134,
-      "reference_NON_TARGET|product_TARGET_to_NON_TARGET": 204,
-      "reference_NON_TARGET|product_TARGET_to_TARGET": 48,
+      "reference_NON_TARGET|product_TARGET_to_NON_TARGET": 222,
+      "reference_NON_TARGET|product_TARGET_to_TARGET": 30,
       "reference_NON_TARGET|product_UNAVAILABLE_to_NON_TARGET": 28,
       "reference_NON_TARGET|product_UNRESOLVED_to_NON_TARGET": 1035,
       "reference_NON_TARGET|product_UNRESOLVED_to_UNRESOLVED": 506,
@@ -270,14 +364,14 @@
   "round1_compilation": {
     "attempted": 1000,
     "capture_unavailable_count": 0,
-    "file_rows": 22854,
+    "file_rows": 22826,
     "installed_version": "1.7.0",
     "integrity_error_count": 0,
     "member_rows": 30321,
     "not_attempted": 0,
-    "observation_provenance": "r11 focused installed re-observation of GSE279284, GSE279285, GSE151028 and GSE211058 merged with r9 observations for the 996 unaffected GSEs under the documented equivalence",
+    "observation_provenance": "r12 focused installed re-observation of GSE207643, GSE249588, GSE40969, GSE211057 and GSE211058; r11 focused observations for GSE279284/GSE279285/GSE151028; r9 observations for the remaining 995 GSEs under the documented equivalence",
     "read_file_transfers_authorized": 0,
-    "release_identity": "166f7f5c3f172829801486091336e41eed2bcf6eedc6ad9a30f4b69859f47988",
+    "release_identity": "6517998ec03c799cdbe9a92348cab86fb06751f92d01e30cae64fea612d84787",
     "roster_size": 1000,
     "round": "R1"
   },
@@ -286,16 +380,16 @@
     "candidate_new_approved_on_reference_non_target": 0,
     "candidate_new_approved_relationships": 89,
     "candidate_pretransfer_states": {
-      "": 257,
-      "PASS": 11711,
+      "": 275,
+      "PASS": 11693,
       "STOPPED_FOR_REVIEW": 1168
     },
     "candidate_reference_set_states": {
-      "": 257,
+      "": 275,
       "APPROVED_RUN_WITHOUT_FROZEN_EXPECTED_OBJECTS": 1168,
-      "SUPPORTED_PRETRANSFER_SET_FROZEN": 11711
+      "SUPPORTED_PRETRANSFER_SET_FROZEN": 11693
     },
-    "candidate_supported_expected_objects": 21686,
+    "candidate_supported_expected_objects": 21658,
     "historical_approved_runs_without_frozen_objects": 4137,
     "historical_pretransfer_states": {
       "": 89,
@@ -309,18 +403,18 @@
     },
     "historical_supported_expected_objects": 16227,
     "historical_wrong_approval_relationships": 267,
-    "historical_wrong_approval_still_approved_in_candidate": 48,
+    "historical_wrong_approval_still_approved_in_candidate": 30,
     "read_file_transfers_authorized": 0,
     "relationships": 13136
   },
   "round1_paired": {
-    "axis_changed_final_same": 2234,
+    "axis_changed_final_same": 2252,
     "historical_x_candidate": {
       "NON_TARGET|NON_TARGET": 12218,
       "NON_TARGET|TARGET": 32,
       "NON_TARGET|UNRESOLVED": 188,
-      "TARGET|NON_TARGET": 206,
-      "TARGET|TARGET": 13176,
+      "TARGET|NON_TARGET": 224,
+      "TARGET|TARGET": 13158,
       "TARGET|UNRESOLVED": 30,
       "UNAVAILABLE|NON_TARGET": 28,
       "UNAVAILABLE|UNRESOLVED": 4,
@@ -335,12 +429,12 @@
     "paired_both_determinate": {
       "candidate": {
         "fn": 171,
-        "fp": 48,
+        "fp": 30,
         "sensitivity": 0.9856,
         "sensitivity_denominator": 11863,
-        "specificity": 0.9958,
+        "specificity": 0.9974,
         "specificity_denominator": 11527,
-        "tn": 11479,
+        "tn": 11497,
         "tp": 11692
       },
       "historical_same_subset": {
@@ -358,8 +452,8 @@
     },
     "reference_units": 30328,
     "reference_x_candidate": {
-      "NON_TARGET|NON_TARGET": 12542,
-      "NON_TARGET|TARGET": 48,
+      "NON_TARGET|NON_TARGET": 12560,
+      "NON_TARGET|TARGET": 30,
       "NON_TARGET|UNRESOLVED": 640,
       "TARGET|NON_TARGET": 173,
       "TARGET|TARGET": 11718,
@@ -385,12 +479,12 @@
     "standalone_separately_conditioned": {
       "candidate": {
         "fn": 173,
-        "fp": 48,
+        "fp": 30,
         "sensitivity": 0.9855,
         "sensitivity_denominator": 11891,
-        "specificity": 0.9962,
+        "specificity": 0.9976,
         "specificity_denominator": 12590,
-        "tn": 12542,
+        "tn": 12560,
         "tp": 11718
       },
       "historical": {
@@ -407,8 +501,8 @@
     "transitions": {
       "NON_TARGET|NON_TARGET->NON_TARGET": 11275,
       "NON_TARGET|NON_TARGET->UNRESOLVED": 134,
-      "NON_TARGET|TARGET->NON_TARGET": 204,
-      "NON_TARGET|TARGET->TARGET": 48,
+      "NON_TARGET|TARGET->NON_TARGET": 222,
+      "NON_TARGET|TARGET->TARGET": 30,
       "NON_TARGET|UNAVAILABLE->NON_TARGET": 28,
       "NON_TARGET|UNRESOLVED->NON_TARGET": 1035,
       "NON_TARGET|UNRESOLVED->UNRESOLVED": 506,
@@ -547,7 +641,7 @@
     "member_rows": 37527,
     "missing_gses": [],
     "not_attempted": 0,
-    "observation_provenance": "inherited from r9 under equivalence: no Round-2 GSE contains the member-owned amplicon, IVT-Input or IP-only-Input pattern; the installed payload differs only in the gated r11 rules",
+    "observation_provenance": "inherited from r9/r11 under equivalence: no Round-2 GSE contains the r11/r12 member-owned patterns; the installed payload differs only in the gated rules and the release manifest",
     "read_file_transfers_authorized": 0,
     "release_identity": "14e7b93f1150abb7feb7da6cb5b6302e34b78222febbdc0eeb862f3feed64134",
     "roster": "/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-v1.6.2-closeout/validation/stage_c_stress/roster.tsv",

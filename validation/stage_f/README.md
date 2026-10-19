@@ -1,7 +1,7 @@
-# SOP-GEO-002 v1.7.0 Stage F — final r11 installed-candidate two-round validation
+# SOP-GEO-002 v1.7.0 Stage F — final r12 installed-candidate two-round validation
 
 **Read this first.** This record answers one question: how does the **installed v1.7.0
-development candidate r11** perform on the **two originally accepted frozen 1,000-GSE
+development candidate r12** perform on the **two originally accepted frozen 1,000-GSE
 cohorts**, compared with each cohort's **original installed product** and its
 **independent reference**?
 
@@ -9,12 +9,12 @@ cohorts**, compared with each cohort's **original installed product** and its
 Current Formal remains v1.6.2. The candidate is a development build installed only into
 isolated candidate HOMEs. **Zero reads were transferred or authorized** in every attempt.
 
-r11 is a narrow correction over r9/r10. The XBP1 targeted-amplicon series, the IVT-RNA
-Input controls and the IP-only Input are now resolved with the members' own evidence.
-The r9 two-round journals, raw archives, installed identity and Run README remain
-preserved. The r11 result uses the r11 focused installed re-observation of the four
-changed GSEs plus the r9 observations for every unaffected GSE under the documented
-equivalence evidence below.
+r12 is the final narrow correction over r9/r11. It resolves the XBP1 targeted-amplicon
+series, IVT Input controls, IP-only Input, and the 33-key historical Round-1 audit. The r9
+two-round journals, raw archives, installed identity and earlier Run README remain
+preserved. The r12 result uses the r12 focused installed re-observation of the changed GSEs
+plus the r11/r9 observations for every unaffected GSE under the documented equivalence
+evidence below.
 
 ## 1. Run summary
 
@@ -23,15 +23,15 @@ equivalence evidence below.
 | Frozen cohort | original heterogeneous 1,000-GSE roster (v1.6.0-era) | original TARGET-positive 1,000-GSE roster (v1.6.1-era) |
 | Reference units | 30,328 (13,765 TARGET / 13,230 NON_TARGET / 3,333 UNRESOLVED) | 38,463 (19,927 TARGET / 18,346 NON_TARGET / 190 UNRESOLVED) |
 | Original installed observation | v1.6.0 (`9a0ed8adc392…`) | v1.6.1 (`3d461d976ca4…`) |
-| Candidate identity | installed v1.7.0 r11, `release_identity` `166f7f5c…` | same build |
-| Candidate observation | r11 focused re-run of the four changed GSEs + r9 observations for 996 unaffected GSEs | r9 observations inherited under equivalence (no R2 member is affected by the r11 rules) |
-| Compilation | 30,321 member rows / 22,854 file rows, 0 integrity errors | 37,527 member rows / 20,442 file rows, 0 integrity errors |
+| Candidate identity | installed v1.7.0 r12, `release_identity` `6517998e…` | same build |
+| Candidate observation | r12 focused re-run of the changed GSEs + r11/r9 observations for 995 unaffected GSEs | r11/r9 observations inherited under equivalence (no R2 member is affected by the r12 rules) |
+| Compilation | 30,321 member rows / 22,826 file rows, 0 integrity errors | 37,527 member rows / 20,442 file rows, 0 integrity errors |
 | Paired-determinate sensitivity (reference-conditioned) | **98.55 %** (11,718 / 11,891) | **95.31 %** (11,880 / 12,465) |
-| Paired-determinate specificity (reference-conditioned) | **99.62 %** (12,542 / 12,590) | **99.80 %** (16,855 / 16,888) |
+| Paired-determinate specificity (reference-conditioned) | **99.76 %** (12,560 / 12,590) | **99.80 %** (16,855 / 16,888) |
 | Original product, same reference-conditioned subset | 97.90 % / 97.84 % | 91.00 % / 99.01 % |
-| Same-key historical/candidate both-determinate | 98.56 % / 99.58 % (25,632 keys) | 95.20 % / 99.79 % (28,030 keys) |
+| Same-key historical/candidate both-determinate | 98.56 % / 99.74 % (25,632 keys) | 95.20 % / 99.79 % (28,030 keys) |
 | GSE-level correct TARGET recognition | **359** (original 355) | **585** (accepted original 567) |
-| Reference-NON_TARGET approvals | 48 | 33 |
+| Reference-NON_TARGET approvals | 30 | 33 |
 | Reference-TARGET exclusions | 173 NON_TARGET + 1,874 UNRESOLVED | 585 NON_TARGET + 7,450 UNRESOLVED |
 | Unobserved units | 0 | 936 (GSE15292 — the historical unavailable set) |
 
@@ -45,46 +45,43 @@ member with reference TARGET is TARGET in the product. The accepted Round-2 hist
 value is **567/1,000**; the compare-script value 561 is a matched-key/stage count, not the
 accepted recognition metric. Round-2 candidate recognition is 585.
 
+**30,321 observed rows vs 30,328 reference units.** The 30,328 reference units comprise
+30,315 exact-SRX matches plus 13 GSM-level mapping-drift matches; every reference unit has
+a candidate state (`unavailable_candidate_units=0`). The candidate member table has 30,321
+rows because 6 candidate-only exact keys are outside the reference and 13 reference-only
+keys are represented by the GSM-level candidate row: 30,328 + 6 − 13 = 30,321. The 7-row
+difference is projection/identity representation, not seven unobserved members.
+
 ## 2. Methods (what was actually done)
 
-1. r11 was built from the r10 candidate source with three member-owned corrections:
-   - a member's own `Data processing` line `Library strategy: Amplicon sequencing` is a
-     targeted-amplicon declaration and cannot be overridden by a shared generic mRNA-seq
-     paragraph;
-   - an Input-role member whose identity declares in-vitro-transcribed (IVT) RNA is a
-     synthetic control, not an uncaptured cellular input transcriptome;
-   - an Input-role member whose only own preparation statement is `Immunoprecipitated RNA`
-     (no For-RNA-seq / uncaptured-input branch) is fail-closed `UNRESOLVED`.
-   The installed release payload differs from r9/r10 only in `python/geo_eligibility.py`
-   (the gated rules) and the release manifest.
-2. The 40 GSE-member approvals in GSE279284/GSE279285 were joined to **20 unique
-   GSM/SRX libraries** (the same XBP1 libraries appear in both Series). Every one of the 20
-   members carries the own-record `Library strategy: Amplicon sequencing` line; the
-   associated Sun et al., *Nature Communications* 2025 (doi:10.1038/s41467-025-64848-3)
-   methods describe XBP1 cDNA amplicon amplification and Illumina paired-end sequencing of
-   the amplicons, not a conventional broad transcriptome.
-3. A focused real-entry r11 run re-observed GSE279284, GSE279285, GSE151028 and GSE211058
-   through the installed command. GSE279284/GSE279285 each moved from 129 to 109 approved
-   SRRs and 258 to 218 expected objects; GSE151028 moved from 30 to 20 SRRs and 60 to 40
-   objects; GSE211058 moved from 4 to 3 SRRs and 8 to 6 objects. No SRR was added.
-4. All other GSEs are unaffected: exhaustive scans of the retained r9 pre-transfer metadata
-   for the three member-owned patterns found the amplicon line only in GSE279284/GSE279285,
-   the IVT Input pattern only in GSE151028 (GSE210563 contains the string but no member
-   changes), and the IP-only Input pattern only in GSE211058. Offline exact-key
-   reclassification of every member in those GSEs changed exactly the intended members and
-   no other member. The rest of the installed payload is byte-identical to r9/r10. Round 2
-   contains none of these GSEs, so its r9 observations are inherited under this equivalence
-   evidence.
-5. Repairs were validated proportionally: L1 paired unit tests (58/58), L2 real-entry
-   focused replays of the four changed Series, L3 exhaustive retained-metadata exact-key
-   differentials, and the inherited r9 L4 two-round installed evidence for unaffected keys.
-   No new full 2,000-GSE run was triggered by these narrow corrections.
+1. r12 adds four member-owned corrections on top of r11:
+   - current-member RNA-bisulfite treatment is a chemical modification assay;
+   - `fraction: IP` is an affinity-capture role;
+   - a non-none antibody plus `Immunoprecipitated RNA` is an RNA-IP role;
+   - a `Clicked` member with `Nascent RNA/DNA capture` is a nascent-RNA assay.
+   Together with r11's XBP1/IVT/IP-only rules, the installed release payload differs from
+   r9 only in `python/geo_eligibility.py` and the release manifest.
+2. The 40 XBP1 GSE-member approvals were joined to 20 unique GSM/SRX/SRR; each member owns
+   `Library strategy: Amplicon sequencing`, and Sun et al., *Nature Communications* 2025
+   (doi:10.1038/s41467-025-64848-3) describes XBP1 cDNA amplicon sequencing.
+3. A focused real-entry r12 run re-observed GSE207643, GSE249588, GSE40969, GSE211057 and
+   GSE211058; the earlier r11 focused runs covered GSE279284, GSE279285, GSE151028 and
+   GSE211058. The resulting SRR/expected-object reductions are listed in §6.
+4. The historical 33-key Round-1 audit was performed at exact GSM/SRX/SRR with member-owned
+   titles, characteristics, preparation and data-processing fields. It found 17 unique
+   product misclassifications (18 GSE-member relationships because one library appears in
+   both GSE211057 and GSE211058) and 16 independently supported reference challenges.
+5. Exhaustive retained-metadata scans across both rounds found the four r12 patterns only
+   in the audited GSEs; offline exact-key reclassification changed exactly the intended
+   members and no reference-TARGET member. All other installed science files are
+   byte-identical to r9/r11, so the unaffected observations are inherited under the
+   documented equivalence. No new 2,000-GSE run was triggered.
 
 ## 3. Key outputs
 
-- Machine results (stage root): r11 focused compilation, merged Round-1 member/file
-  projection, per-round comparison/paired/control/file-scope tables, r9 raw journals and
-  archives, r11 focused raw archives and candidate identity.
+- Machine results (stage root): r12 focused compilation, merged Round-1 member/file
+  projection, per-round comparison/paired/control/file-scope tables, the 33-key audit
+  table, r9 raw journals and archives, r12 focused raw archives and candidate identity.
 - Repo-owned summary: this file plus `stage_f_summary.json` in the same directory.
 - The Issue #40 handoff comment carries the same figures with the full identity chain.
 
@@ -99,44 +96,41 @@ decisions, reference revision, E4/E6/R5 behaviour.
 
 - A product **TARGET** decision means the member's three axes were all positive in the
   installed product; **UNRESOLVED** is a deliberate fail-closed abstention, not a failure.
-- **XBP1 targeted amplicon (resolved).** GSE279284/GSE279285 contribute 40 GSE-member
-  approvals but only 20 unique GSM/SRX libraries. Each member's own Data processing declares
-  `Library strategy: Amplicon sequencing`; the publication describes XBP1 cDNA amplicon
-  sequencing. These members are now `other_bulk_rna_task / targeted_rna` and are excluded
-  from approval and expected-file candidacy. The 111 conventional members in each Series
-  remain TARGET, so the Series-level true broad RNA-seq is protected.
-- **IVT-RNA Input controls (resolved).** The 10 new GSE151028 approvals are IVT-RNA
-  negative controls (`sample type: in vitro transcribed (IVT) RNA`), not uncaptured
-  cellular input. They are now `other_bulk_rna_task / synthetic_rna_control`; the 12
-  cellular-mRNA Input members remain TARGET as reference challenges.
-- **IP-only Input (fail-closed).** GSE211058's input member is now `UNRESOLVED`: its only
-  own preparation statement is `Immunoprecipitated RNA`, with no For-RNA-seq or
-  uncaptured-input branch. The three RNA-seq members of the Series remain historical
-  reference-challenge approvals.
-- **GSE154570 (18 members).** The exclusion is based on the Series' polysome-profiling
-  gradients: `library_strategy=OTHER`, sample-coded titles, and the member's own protocol
-  carry the polysome-profiling library step. The measurement object is
-  **polysome-associated/fractionated RNA, not ribosome-protected footprints**. The internal
-  task family is named `ribosome_profiling`; this record does not claim footprint
-  sequencing. The case is kept consistent with the deferred GSE52799 fraction question.
-- **GSE138677 (2 members).** `E3 CHIRP` / `E5 CHIRP` are current-member CHIRP capture
-  identities; ordinary RNA-seq siblings remain TARGET and an unenriched Input is not
-  exempted into a capture call.
-- **Input-of-IP reference challenges.** The remaining file-reaching new approvals are the
-  four GSE294794 FUBP1 RIP Input controls. They have a current-member `For RNA-seq` branch
-  and SMARTer library construction, so they are recorded as an independent Input reference
-  challenge, not a confirmed product error. The 29 historical Round-2 Input cases remain
-  separately identified.
-- **Round-1 residual approvals.** 48 remain: GSE151028 12 cellular-mRNA Inputs, GSE211058
-  3 RNA-seq members, and 33 historical baseline approvals (GSE207643 8, GSE292673 10,
-  GSE249588 6, GSE40969 4, GSE211057 3, GSE307458 2). The 40 XBP1 targeted-amplicon
-  relationships and the 10 IVT controls are no longer approvals.
-- **Fail-closed residuals.** GSE194172's 12 members remain `UNRESOLVED` exactly as
-  historically; GSE336707's 2 TT-seq members remain NON_TARGET as a reference challenge.
-  No historical-TARGET member became NON_TARGET in either round. The new state changes are
-  30 Round-1 and 77 Round-2 historical-TARGET → `UNRESOLVED` `ASSAY_REVIEW_REQUIRED`
-  abstentions (Round 1: GSE294979 24, GSE172421 6; Round 2: GSE279855 50, GSE167871 15,
-  GSE345593 12).
+- **XBP1 targeted amplicon (resolved):** 40 GSE-member approvals, 20 unique GSM/SRX
+  libraries, 20 unique SRRs; all now `targeted_rna` NON_TARGET; the 111 conventional
+  members of each Series remain TARGET.
+- **IVT and IP-only Inputs (resolved):** GSE151028's 10 IVT-RNA controls are synthetic
+  controls; GSE211058's IP-only Input is fail-closed UNRESOLVED. The ordinary cellular
+  Inputs of those Series remain TARGET as reference challenges.
+- **33-key historical Round-1 audit (resolved):**
+  - 17 unique confirmed product errors (18 GSE-member relationships) fixed:
+    GSE207643 8 RNA-bisulfite, GSE249588 6 `fraction: IP`, GSE40969 2 antibody-IP,
+    GSE211057 1 Clicked-nascent, and the duplicate Clicked library in GSE211058 (1);
+  - 16 independent reference challenges remain: GSE292673 10, GSE307458 2, GSE40969
+    Input 2, GSE211057 ordinary nuclear RNA-seq 2. These have current-member ordinary
+    RNA-seq evidence; they are not forced to NON_TARGET.
+- **GSE294794 four Inputs (reference challenge):** the exact members are
+  GSM8919844/SRX28419910/SRR33158799, GSM8919845/SRX28419911/SRR33158798,
+  GSM8919846/SRX28419912/SRR33158797 and GSM8919847/SRX28419913/SRR33158796. Their own
+  protocol has a `For RNA-seq` branch and SMARTer Stranded Total RNA-Seq construction.
+  Gao et al., *Science Advances* 2025 (doi:10.1126/sciadv.ady3894) explicitly states that
+  Input samples were harvested before immunoprecipitation, RNA was recovered, and the
+  purified RNA was used for SMARTer Stranded Total RNA-Seq and rMATS analysis. The four
+  are retained as an independently supported Input reference challenge.
+- **Round-1 residual 30:** 12 GSE151028 cellular-mRNA Inputs, 2 GSE211058 ordinary RNA-seq
+  members (the same two libraries also appear in GSE211057), and the 16 historical
+  reference challenges above. No new file-reaching reference-NON_TARGET approval remains.
+- **Round-2 residual 33:** 29 historical Input challenges (GSE290391 18, GSE106423 4,
+  GSE163310 4, GSE98016 2, GSE208746 1) and the 4 GSE294794 Inputs above.
+- **GSE154570 18:** NON_TARGET, polysome-associated/fractionated RNA, not ribosome
+  footprints; internal family label `ribosome_profiling` is not a footprint claim; GSE52799
+  remains deferred.
+- **GSE138677 2:** NON_TARGET `interaction_capture`; ordinary RNA-seq siblings protected.
+- **GSE194172 12:** UNRESOLVED exactly as historically; fail-closed shared end-tag text.
+- **GSE336707 2:** TT-seq NON_TARGET reference challenge.
+- **New UNRESOLVED:** 30 R1 (GSE294979 24, GSE172421 6) + 77 R2 (GSE279855 50, GSE167871
+  15, GSE345593 12) historical-TARGET → `ASSAY_REVIEW_REQUIRED`; no historical-TARGET →
+  NON_TARGET transition in either round.
 
 ## 6. Checks and limitations
 
@@ -145,13 +139,12 @@ decisions, reference revision, E4/E6/R5 behaviour.
   reference NON_TARGET** (the four GSE294794 Input controls); supported expected objects
   19,462; `read_file_transfers_authorized = 0`.
 - **Pre-transfer safety (Round 1, 13,136 exact relationships):** historical wrong
-  approvals 267 → **48 still approved**; **89 newly approved relationships, 0 of them on
-  reference NON_TARGET**; supported expected objects 21,686;
+  approvals 267 → **30 still approved**; **89 newly approved relationships, 0 of them on
+  reference NON_TARGET**; supported expected objects 21,658;
   `read_file_transfers_authorized = 0`.
-- **Corrections:** 40 XBP1 GSE-member approvals (20 unique GSM/SRX, 20 unique SRRs) removed;
-  GSE279284 and GSE279285 each moved from 129 to 109 approved SRRs and 258 to 218 expected
-  objects. 10 IVT Input SRRs removed from GSE151028 (30→20 SRRs, 60→40 objects). One
-  IP-only Input SRR removed from GSE211058 (4→3 SRRs, 8→6 objects). No SRR was added.
+- **Historical audit corrections:** GSE207643 24→16 approved SRRs / 44→28 objects;
+  GSE249588 12→6 / 12→6; GSE40969 4→2 / 4→2; GSE211057 3→2 / 6→4; GSE211058 4→2 / 8→4.
+  GSE279284/GSE279285 129→109 / 258→218; GSE151028 30→20 / 60→40. No SRR was added.
 - **Focused controls:** 24 generic false-admission keys **0 changed / 0 new approvals**;
   117 Series-adverse keys **0 changed / 0 new approvals / 0 new exclusions**; 16 Stage E
   repaired keys **0 re-approvals**; the 752 key-GSE units show **0 new approvals**. The 217
@@ -161,15 +154,15 @@ decisions, reference revision, E4/E6/R5 behaviour.
   not observed the product stopped safely at `STOPPED_FOR_REVIEW` or reported a preflight
   FAILURE instead of reaching authorization. This is a source observation, not a classifier
   change and not a scientific protection claim.
-- **Residual, explicitly not accepted:** 48 Round-1 and 33 Round-2 reference-NON_TARGET
+- **Residual, explicitly not accepted:** 30 Round-1 and 33 Round-2 reference-NON_TARGET
   approvals remain (the groups above); 585 Round-2 reference-TARGET members remain
   NON_TARGET and 7,450 remain UNRESOLVED (historical false-exclusion/abstention baseline,
   not newly created); 30 Round-1 and 77 Round-2 historical-TARGET units are UNRESOLVED;
   GSE194172 12 UNRESOLVED; GSE336707 2 TT-seq reference challenge; GSE15292 936 unobserved.
-- **Acceptance status:** Stage F is **NOT Owner-accepted**. Round 1 has **no new
-  file-reaching reference-NON_TARGET approval**. Round 2 has four, all GSE294794 Input
-  controls with a current-member For-RNA-seq branch and conventional construction; they are
-  an independent reference challenge, not a confirmed unsafe product error. The Owner must
-  decide whether those four are acceptable. No reads were transferred; no frozen reference,
-  cohort or historical journal was modified.
+- **Acceptance status:** Stage F is **NOT Owner-accepted**. The 33-key audit found no
+  remaining **confirmed** product-unsafe approval: 17 confirmed errors were corrected;
+  the remaining 30 R1 and 33 R2 reference-NON_TARGET approvals are independently supported
+  Input/reference challenges or historical reference disputes. The Owner must decide
+  whether those are acceptable. No reads were transferred; no frozen reference, cohort or
+  historical journal was modified.
 - Support claim: none. This candidate is not qualified, published or supported.
