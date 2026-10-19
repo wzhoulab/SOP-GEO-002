@@ -1,5 +1,12 @@
 # SOP-GEO-002 v1.7.0
 
+**Current supported release:** SOP-GEO-002 **v1.7.0** —
+[official GitHub Release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.7.0).
+The previous v1.6.2 release remains immutable historical evidence. See
+[CURRENT_FORMAL.md](CURRENT_FORMAL.md) for the exact tag, asset, checksum and
+release identity. The packaged README remains version-specific; this currentness
+line is a post-release source projection, not part of the v1.7.0 archive.
+
 SOP-GEO-002 accepts one public GEO Series accession (`GSE<number>`), identifies
 member libraries that meet its **bulk RNA-seq, conventional broad-transcriptome,
 short-read** contract, and delivers supported public direct-archive FASTQ files

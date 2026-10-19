@@ -6,9 +6,12 @@ paths where frozen checks, scripts, relative links or historical identities
 are path-bound. The version directories are indexes, not duplicate data
 stores.
 
-**Current Formal: v1.6.2.** v1.7.0 is a prepared release candidate, not yet
-published. The release-candidate source and installed artifact are separate
-from Current Formal until authorized publication and consumer readback.
+**Current Formal: v1.7.0.** It was published as the immutable
+[v1.7.0 GitHub Release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.7.0)
+and verified through the consumer route. v1.6.2 remains an immutable historical
+release; its evidence and native macOS arm64 qualification remain specific to
+that exact historical payload. Native macOS arm64 for v1.7.0 is not yet tested
+or requalified; compatibility is unknown.
 
 ## Version entries
 

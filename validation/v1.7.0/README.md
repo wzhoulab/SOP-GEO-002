@@ -1,9 +1,8 @@
 # v1.7.0 — revised classifier and final release candidate
 
-**Release status:** v1.7.0 is the approved aggregate release target; a final
-G7 release candidate is being prepared on `review/v1.7.0-stage-g`. It is
-**not yet published** and Current Formal remains v1.6.2 until authorized
-publication, consumer readback and Current Formal transition.
+**Release status:** v1.7.0 is the **Current Formal** release, published as the
+immutable [v1.7.0 GitHub Release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.7.0)
+and verified through the consumer route. v1.6.2 remains historical.
 
 The scientific engine is Stage F r12, SHA-256
 `93f88bec2e171ce2ab519b6025e5681d2c0413d368890dd7d1b4504db4652348`.
@@ -65,7 +64,7 @@ of writing and is not rewritten. The current status is the acceptance above.
 | Stage F scientific candidate | r12 source `e746b9d…`; archive `e50341f5…`; identity `6517998e…` |
 | G6 P1 security candidate | archive `ac61e781…`; identity `c070b290…` (superseded by G6 final closure) |
 | G6 final security candidate | archive `b2a875f1…`; identity `9032af31…` (superseded by G7 documentation/validation changes) |
-| G7 final candidate | archive `dfa00464060ea0939be6b106f74bdc26d7f16158b04be57312d86557f0c1f837`; identity `f792c304f2d5818100707fc6312ff008a3b88692305d4d1dad136754110d8d93`; README/CHANGELOG/docs identity changes only |
+| v1.7.0 Formal release | archive `dfa00464060ea0939be6b106f74bdc26d7f16158b04be57312d86557f0c1f837`; identity `f792c304f2d5818100707fc6312ff008a3b88692305d4d1dad136754110d8d93`; [GitHub Release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.7.0) |
 
 Only the G7 candidate is the current publication target. The earlier archives
 remain historical candidate identities and are not aliases for the G7
@@ -78,5 +77,4 @@ The R1/R2 30/33 reference challenges, fail-closed UNRESOLVED, GSE15292
 unavailability, GSE154570 polysome-associated RNA boundary, GSE52799/GSE128680
 boundaries and zero-read measurement scope remain as disclosed in Stage F.
 Changed-science platform qualification is **WSL2 x86_64**; no fresh native
-macOS arm64 v1.7.0 science qualification is claimed; it is not yet tested/requalified and compatibility is unknown. Current Formal remains
-v1.6.2 before publication.
+macOS arm64 v1.7.0 science qualification is claimed; it is not yet tested/requalified and compatibility is unknown. Current Formal is v1.7.0.

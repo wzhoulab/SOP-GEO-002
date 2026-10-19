@@ -1,10 +1,10 @@
 # G7 final release qualification
 
-**Status:** G7 source qualification and independent review complete; Owner
-Release-GO granted at
-[#6259813983](https://github.com/wzhoulab/SOP-GEO-002/issues/42#issuecomment-6259813983).
-v1.7.0 publication and consumer readback are pending. Source-side Current
-Formal is **v1.6.2** until that readback and promotion are complete.
+**Status:** v1.7.0 is the **Current Formal** release. The exact Release assets
+were published, downloaded through the authenticated GitHub consumer route,
+checksum/manifest/identity-verified and installed/upgraded in isolated HOMEs.
+This source-side record is part of the post-release closeout and is not part of
+the immutable v1.7.0 tag/package.
 
 ## Scope completed
 
@@ -12,10 +12,10 @@ Formal is **v1.6.2** until that readback and promotion are complete.
   Issue #42/G7 boundary.
 - Reworked the root README into a durable v1.7.0 Quick Start while retaining
   the Development Source / Qualified Candidate / Formal Release / Current
-  Formal distinction and the prepublication v1.6.2 current designation.
+  Formal distinction.
 - Aligned `CHANGELOG.md`, `docs/installation_and_runtime.md`, the scientific
-  contract and release metadata; recorded the BENEDICT Issue A §6.4 minor
-  version rationale.
+  contract and release metadata; recorded the Owner-confirmed aggregate-minor
+  decision under BENEDICT Issue A §6.4.
 - Reorganized validation into version entries:
 
 ```text
@@ -71,7 +71,10 @@ pre/post inventories are in this directory.
 
 | Item | Value |
 |---|---|
-| Source commit | `2994eb2092f770d0cd4a3a5ed2224a00de5928a7` (G7 code/documentation commit; final evidence-doc commit reported in Issue #42) |
+| Source / main commit | `107409493eb99c2e44347cfce44057e587df100a` |
+| Main tree | `30da612b7f8c42b952264856147b91488fe660cb` |
+| Release tag | `v1.7.0` (annotated tag object `ea6ad14a44768d6b6b771467d19b496bd5bb25ce`) |
+| GitHub Release | https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.7.0 |
 | Archive | `SOP-GEO-002-v1.7.0.tar.gz` |
 | Size / sidecar | 285,115 bytes / 92-byte matching `.sha256` |
 | Archive SHA-256 | `dfa00464060ea0939be6b106f74bdc26d7f16158b04be57312d86557f0c1f837` |
@@ -84,9 +87,9 @@ The earlier G6 candidates (`b2a875f1…` / `9032af31…`, `ac61e781…` /
 
 ## Verification actually run
 
-- Two clean builds (`dist-g7-a`, `dist-g7-b`) byte-identical at
-  `dfa00464…`; archive 285,115 bytes; sidecar 92 bytes; 96 manifest members;
-  97 `SHA256SUMS` entries verified.
+- Two clean builds (`dist-release-a`, `dist-release-b`) and the final
+  main-tree build byte-identical at `dfa00464…`; archive 285,115 bytes; sidecar
+  92 bytes; 96 manifest members; 97 `SHA256SUMS` entries verified.
 - Fresh install: `INSTALLED`, `SOP-GEO-002 1.7.0`, `--help`/`--doctor` pass,
   manifest identity `f792c304…`, 96 installed files verified.
 - Isolated official v1.6.2 → v1.7.0 upgrade: `UPGRADED`, identity
@@ -107,37 +110,42 @@ The earlier G6 candidates (`b2a875f1…` / `9032af31…`, `ac61e781…` /
 - Frozen check: original 347-row snapshot 0 missing / 0 changed; moved Stage-G
   records 4 with identical SHA-256 and Git blob identity.
 
-The G7 archive differs from the G6 `b2a875f1…` candidate only in bundled
-README/CHANGELOG and two documentation files (`docs/identity_resolution.md`,
-`docs/installation_and_runtime.md`) plus generated manifest/checksums. The
-scientific engine, R engine, vendor projection, maintenance security code and
-Stage F frozen evidence are unchanged.
+The published archive differs from the G6 `b2a875f1…` candidate only in bundled
+README/CHANGELOG, `docs/architecture_decisions.md`,
+`docs/identity_resolution.md`, `docs/installation_and_runtime.md` and generated
+manifest/checksums. The scientific engine, R engine, vendor projection,
+maintenance security code and Stage F frozen evidence are unchanged.
 
 ## Remaining P0/P1/P2 and limits
 
 - No new P0/P1 was introduced by G7; prior G6 security fixes remain intact.
-  Independent G7 source review is PASS and Owner Release-GO is granted; the
-  remaining gate is actual publication and consumer readback.
+  Independent G7 source review and the controlled consumer readback passed.
 - P2 remains unchanged: stale internal `RULE_VERSION` label in accepted r12
   science, frozen Stage-F `candidate_new_false_exclusion` terminology, and the
   large `classify_task()` implementation.
 - R1 30 / R2 33 reference-NON_TARGET challenges, fail-closed UNRESOLVED,
-  GSE15292 936 unavailable units, GSE154570/GSE52799/GSE128680 boundaries and
-  WSL2-only changed-science qualification remain disclosed.
-- No 2,000-GSE rerun and no reads transfer for G7.
+  GSE15292 936 unavailable units, GSE154570/GSE52799/GSE128680 boundaries remain
+  disclosed. v1.7.0 changed science is positively qualified on WSL2 x86_64;
+  native macOS arm64 is not yet tested or requalified; compatibility is
+  unknown. This is a pending qualification, not a platform-defect or
+  withdrawal determination.
+- No 2,000-GSE rerun and no reads transfer.
 
-## Release-GO checklist (for the next authority)
+## Published consumer readback
 
-1. Authorized merge/tag/asset publication; publish archive + `.sha256` sidecar.
-2. Independent consumer download, SHA-256/manifest/identity comparison.
-3. Isolated fresh install and v1.6.2 → v1.7.0 upgrade readback from published
-   assets.
-4. Only then update Current Formal projections and close Issue #41/#42.
-
-Current source HEAD and final remote identity are recorded in the G7 closeout.
-
-## Release gate
-
-This is not a publication or Current Formal transition. A subsequent
-independently reviewed G7 candidate and explicit Owner Release-GO are required
-before main push/merge, tag, Release publication or Current Formal promotion.
+- Assets downloaded from the actual GitHub Release via the authenticated route
+  (the repository is private): `SOP-GEO-002-v1.7.0.tar.gz` and its 92-byte
+  `.sha256` sidecar.
+- `sha256sum -c` passed; archive SHA-256 `dfa00464…`; manifest version 1.7.0,
+  release identity `f792c304…`, 96 members; internal `SHA256SUMS` verified;
+  packaged science hash `93f88bec…`.
+- Fresh install: `INSTALLED`, `SOP-GEO-002 1.7.0`, `--help`/`--doctor` pass.
+- Official v1.6.2 consumer asset → published v1.7.0: `UPGRADED`, identity
+  `418bcce1…` → `f792c304…`; user sentinel preserved.
+- Identical package `NOOP`; same-version different identity
+  `SAME_VERSION_IDENTITY_CONFLICT`; corrupted archive
+  `ARCHIVE_CHECKSUM_MISMATCH`; uninstall cancel/confirm preserved user data.
+- Zero-read installed-entry smoke: GSE169501 24 approved SRRs / 48 expected
+  objects, `read_file_transfers_authorized=0`.
+- Current Formal promoted to v1.7.0 only after these checks. v1.6.2 tags,
+  Release and historical macOS qualification remain unchanged.
