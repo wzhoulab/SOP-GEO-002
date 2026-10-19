@@ -78,5 +78,5 @@ The R1/R2 30/33 reference challenges, fail-closed UNRESOLVED, GSE15292
 unavailability, GSE154570 polysome-associated RNA boundary, GSE52799/GSE128680
 boundaries and zero-read measurement scope remain as disclosed in Stage F.
 Changed-science platform qualification is **WSL2 x86_64**; no fresh native
-macOS arm64 v1.7.0 science qualification is claimed. Current Formal remains
+macOS arm64 v1.7.0 science qualification is claimed; it is not yet tested/requalified and compatibility is unknown. Current Formal remains
 v1.6.2 before publication.

@@ -12,14 +12,14 @@ GitHub source archive is not the installable product.
 
 ## Platform and evidence boundary
 
-The v1.7.0 changed scientific module is qualified from the accepted installed
-evidence on **WSL2 x86_64**. Native macOS arm64 was historically qualified for
-the unchanged v1.6.2 payload; it is **not** a v1.7.0 changed-science
-qualification. macOS arm64 users should treat v1.7.0 changed-science support as
-unavailable and may use the historical v1.6.2 release for its recorded
-qualified scope. The portable archive is a packaging format, not a universal-
-platform claim. Native Linux, native Windows and Rosetta-only x86 execution are
-not claimed.
+The v1.7.0 changed scientific module is positively qualified from the accepted
+installed evidence on **WSL2 x86_64**. Native macOS arm64 for v1.7.0 is **not
+yet tested or requalified; compatibility is unknown**. This records a pending
+qualification, not a macOS platform-defect or withdrawal determination. The historical
+v1.6.2 native macOS arm64 qualification remains applicable to that exact v1.6.2
+payload only and is not evidence for changed v1.7.0 science. The portable
+archive is a packaging format, not a universal-platform claim. Native Linux,
+native Windows and Rosetta-only x86 execution are not claimed.
 
 Exact historical identities and the v1.7.0 two-round evidence are indexed in
 the source-repository

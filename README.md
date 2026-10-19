@@ -20,8 +20,12 @@ v1.6.2 release, use its official release record and version-specific closeout.
 The v1.7.0 package carries the accepted Stage E/F scientific repairs and the
 r12 validation basis. Its [scientific contract](docs/scientific_contract.md)
 defines the supported scope; [CHANGELOG](CHANGELOG.md) records the v1.7.0
-changes and known limits. A build, branch, local install or test pass does not
-create a Formal release or change the current-supported designation.
+changes and known limits. The Owner has confirmed v1.7.0 as the aggregate-minor
+release target under BENEDICT Issue A §6.4: it combines backward-compatible
+current-member/mixed-assay handling and ordinary Input positive workflows with
+contract-preserving science and security repairs; the three-axis contract is
+unchanged. A build, branch, local install or test pass does not create a Formal
+release or change the current-supported designation.
 
 - **Development Source:** a repository tree used to implement and prepare a release.
 - **Qualified Candidate:** an exact committed tree and archive identity qualified for a defined release decision, before publication.
@@ -48,13 +52,14 @@ implemented presence/API/capability probes still apply. Missing declared R
 packages may be installed in the selected host library; compatible installed
 packages are reused. The product does not install shared runtimes.
 
-**Platform qualification:** the v1.7.0 changed scientific module is qualified
-on **WSL2 x86_64**. Native macOS arm64 was historically qualified for the
-unchanged v1.6.2 payload; it is **not** a v1.7.0 changed-science qualification.
-macOS arm64 users should treat v1.7.0 changed-science support as unavailable
-and may use the historical v1.6.2 release for its recorded qualified scope.
-The portable archive is a packaging format, not a universal-platform claim.
-Native Linux, native Windows and Rosetta-only x86 execution are not claimed.
+**Platform qualification:** the v1.7.0 changed scientific module is positively
+qualified on **WSL2 x86_64**. Native macOS arm64 for v1.7.0 is **not yet tested
+or requalified; compatibility is unknown**. This records a pending qualification, not a macOS platform-defect or
+withdrawal determination. The historical v1.6.2
+native macOS arm64 qualification remains applicable to the exact v1.6.2
+release/payload and is not evidence for the changed v1.7.0 science. The
+portable archive is a packaging format, not a universal-platform claim. Native
+Linux, native Windows and Rosetta-only x86 execution are not claimed.
 
 ## Scientific interpretation
 

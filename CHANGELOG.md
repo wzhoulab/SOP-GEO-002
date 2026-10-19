@@ -7,14 +7,16 @@ archive. Publication and current-supported designation are recorded by the
 official release record; this changelog does not independently declare
 publication or a Current Formal status.
 
-**Version target:** 1.7.0 is the Owner-selected aggregate release target.
-The accepted changes include contract-preserving scientific defect repairs,
-which Issue A §6.4 ordinarily treats as patch-level, and expanded current-member
-recognition/special-assay handling, which may be a backward-compatible user
-capability. The aggregate **minor** interpretation is an explicit release-
-governance decision for the Owner to confirm before tagging. G7 does not
-renumber the product or assert unconditional minor equivalence. The
-scientific implementation is the Owner-accepted Stage F **r12** module
+**Owner version decision:** 1.7.0 is confirmed as the **aggregate-minor**
+release under BENEDICT Issue A §6.4
+([Owner Release-GO #6259813983](https://github.com/wzhoulab/SOP-GEO-002/issues/42#issuecomment-6259813983)).
+The Owner determined that the aggregate combines backward-compatible materially
+expanded current-member/mixed-assay handling and ordinary Input positive
+workflows with contract-preserving scientific and security repairs; the
+three-axis contract is unchanged. Individual defect corrections remain
+patch-like; this is an explicit aggregate version-governance decision, not a
+claim of a new top-level assay contract. The scientific implementation is the
+Owner-accepted Stage F **r12** module
 (`python/geo_eligibility.py` SHA-256 `93f88bec…`).
 
 ### Scientific changes
@@ -122,12 +124,13 @@ reference challenges.
 ### Support and upgrade boundary
 
 The v1.7.0 scientific module was qualified from the r9/r11/r12 installed
-evidence on **WSL2 x86_64**. Native macOS arm64 was historically qualified for
-the unchanged v1.6.2 payload; it is not a v1.7.0 changed-science qualification,
-and this release makes no positive macOS arm64 claim for that changed science.
-The recorded v1.6.2 → v1.7.0 upgrade route is described in the release
-qualification record; current-supported designation is defined by the official
-release record.
+evidence on **WSL2 x86_64**. Native macOS arm64 for v1.7.0 is **not yet tested or requalified;
+compatibility is unknown**. This records a pending qualification, not a macOS platform-defect or
+withdrawal determination. The historical v1.6.2 native macOS
+arm64 qualification remains applicable to that exact v1.6.2 payload only and
+is not evidence for changed v1.7.0 science. The recorded v1.6.2 → v1.7.0
+upgrade route is described in the release qualification record; current-
+supported designation is defined by the official release record.
 
 ## 1.6.2 — 2026-10-13
 

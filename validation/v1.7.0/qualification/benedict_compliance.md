@@ -1,56 +1,41 @@
 # v1.7.0 G7 BENEDICT compliance record
 
-**Status:** local G7 release-preparation audit; not a Formal release or Current
-Formal transition. Current Formal remains **v1.6.2** until authorized
-publication and consumer readback. BENEDICT specification v1.0; adopted suite
+**Status:** G7 prepublication compliance audit; Owner Release-GO granted at
+[#6259813983](https://github.com/wzhoulab/SOP-GEO-002/issues/42#issuecomment-6259813983);
+independent G7 source review PASS at
+[#6259677059](https://github.com/wzhoulab/SOP-GEO-002/issues/42#issuecomment-6259677059).
+Publication and Current Formal promotion remain pending consumer readback;
+source-side Current Formal is v1.6.2 at this record time. BENEDICT specification v1.0; adopted suite
 commit `3081ead99eb349053aca5753caf92fc9a294c239`; current inspected BENEDICT
 tree `bdc993d624fc052fb144f04f9a4b08cbd2f03c2b`.
 
 ## SemVer basis and Owner decision (Issue A §6.4)
 
-`VERSION=1.7.0` is the **Owner-selected aggregate target** and G7 does not
-renumber or change it. The accepted content contains two different kinds of
-change:
+`VERSION=1.7.0` is the **Owner-confirmed aggregate-minor** target
+([Owner Release-GO #6259813983](https://github.com/wzhoulab/SOP-GEO-002/issues/42#issuecomment-6259813983)).
+The Owner took responsibility for the aggregate version-governance decision:
 
-- contract-preserving scientific defect repairs (end-tag, strand, special-assay
-  boundaries, Input handling and the other accepted Stage E/F corrections),
-  which Issue A §6.4 ordinarily treats as a **patch**-level correction; and
-- expanded current-member recognition and special-assay handling, which may be
-  a backward-compatible **user-facing capability** and could support a minor
-  release.
+- the accepted package combines contract-preserving scientific defect repairs,
+  which individually are patch-like, with materially expanded backward-
+  compatible current-member/mixed-assay handling and ordinary Input positive
+  workflows, which the Owner determined to be aggregate user-facing capability
+  within the unchanged three-axis contract; and
+- the version is not renumbered, and no new top-level assay contract is claimed
+  solely from improved benchmark metrics.
 
-The aggregate **minor** interpretation is therefore a release-governance
-decision that requires explicit Owner confirmation before tagging. This audit
-does **not** claim that the defect-repair descriptions alone prove minor
-semantics, and it does not silently renumber the product. If the Owner decides
-the aggregate impact is patch-only, the version target must be revisited by the
-Owner; G7 cannot resolve that here.
-
-## Default composition responsibilities
-
-| Responsibility | Result | Evidence / limitation |
-|---|---|---|
-| `AGENTS.md` | **PASS** | One root instruction file; current R engine corrected to `SOP_GEO_002_v1.7.0.R`; Issue #42/G7 boundary and release permissions recorded. |
-| `README.md` | **PASS** | Durable, time-stable v1.7.0 Quick Start/install/upgrade; explicit Development Source / Qualified Candidate / Formal Release / Current Formal distinction; currentness delegated to the official release record, with the prepublication fact in the source-side qualification record. |
-| `VERSION` | **PASS** | `VERSION` is `1.7.0`; lifecycle/build derives version from it; installed `--version` tested as `1.7.0`; source version is not represented as published Current Formal. |
-| `CHANGELOG.md` | **PASS** | v1.7.0 changes, security closures, validation organization and SemVer rationale are recorded; historical v1.6.2 entries retained. |
-| Formal command and main engine | **PASS** | `bin/SOP-GEO-002` is the installed command; `SOP_GEO_002_v1.7.0.R` and `python/geo_eligibility.py` are the identifiable engine paths. |
-| `lifecycle/lifecycle.py` | **PASS** | Single maintained lifecycle; build script maps it to bundle/install locations; fresh install, upgrade, NOOP/conflict/corrupt and uninstall were exercised in isolated HOMEs. |
-| `docs/` | **PASS** | Scientific contract, installation/runtime, architecture, discovery, identity, delivery and handoff documents; v1.7.0 changed-science platform boundary is explicit. |
-| `config/` | **PASS** | `product_dependencies.tsv` and runtime declarations present; controlled fetchngs inventory/provenance and route override are current. |
-| `tests/` | **PASS** | Repeatable Python/R tests including security, route, scientific closure, delivery and lifecycle; actual runs recorded in G7 handoff. |
-| `validation/` | **PASS** | Version-first v1.6.1/v1.6.2/v1.7.0 entries, legacy v1.5.0/v1.5.1/v1.6.0 entries, canonical frozen assets, relocation ledger and pre/post inventories. |
-| `scripts/` | **PASS** | `scripts/build_release_bundle.sh` documents the exact deterministic build invocation; no parallel lifecycle implementation. |
-| `.gitignore` | **PASS** | Caches/build residue ignored; selected evidence remains tracked; no raw/private data added. |
+This closes the earlier `GAP / Owner decision`. The exact version remains
+1.7.0 and no tag/asset existed at the decision time.
 
 ## Support-version relationship
 
-v1.6.2 native macOS arm64 is a **historical qualification for the unchanged
-v1.6.2 payload**. The v1.7.0 changed scientific module was qualified only on
-**WSL2 x86_64**. The v1.7.0 package therefore does not make a positive native
-macOS arm64 changed-science claim. The v1.6.2 macOS support record remains
-available for that historical release and its unchanged scope; it is not
-forward compatibility evidence for the v1.7.0 changed science.
+v1.6.2 native macOS arm64 is a **historical qualification for the exact
+unchanged v1.6.2 payload**. The v1.7.0 changed scientific module is positively
+qualified only on **WSL2 x86_64**. Native macOS arm64 for v1.7.0 is **not yet
+tested or requalified; compatibility is unknown**. This records a pending qualification, not a macOS platform-defect or
+withdrawal determination. The v1.6.2
+macOS support record remains available for that historical release and its
+unchanged scope; it is not forward compatibility evidence for v1.7.0 changed
+science.
 
 ## Applicable specification checks
 
@@ -58,7 +43,7 @@ forward compatibility evidence for the v1.7.0 changed science.
 |---|---|---|
 | Issue A §§3.3–3.5 authority, identity, status, evidence | **PASS** | Version association, measured installed program, correction candidate and release edition are separated in `validation/README.md` and version entries; Stage F acceptance is overlaid without rewriting. |
 | Issue A §6.3 Current / Candidate / Formal | **PASS** | README uses time-stable version-specific instructions and delegates currentness to the release record; source-only G7 record retains the prepublication Current Formal fact. |
-| Issue A §6.4 SemVer | **GAP / Owner decision** | 1.7.0 is the Owner-selected target; contract-preserving repairs are patch-like while expanded recognition may be minor-like. Explicit Owner confirmation of the aggregate-minor interpretation is required before tagging; no renumbering in G7. |
+| Issue A §6.4 SemVer | **PASS — Owner decision** | Owner confirmed 1.7.0 aggregate-minor at #6259813983: backward-compatible expanded current-member/mixed-assay and ordinary-Input handling plus contract-preserving repairs, unchanged three-axis contract; no renumbering. |
 | Issue A §6.5–6.6 version/support/evidence boundaries | **PASS** | Historical identities and support line preserved; new evidence is associated with actual installed version. |
 | Issue A §7.6 Formal release / stable use | **PASS (local preparation)** | Release sequence, candidate freeze, immutable tag/asset rules and postpublication readback are documented; publication itself is N/A and still gated. |
 | Issue B §§7.2–7.9 verification, evidence, acceptance handoff | **PASS** | Impact-proportional tests, frozen hash checks, explicit local vs independent review limits, acceptance references; no 2,000-GSE rerun for documentation-only G7. |
@@ -75,14 +60,10 @@ forward compatibility evidence for the v1.7.0 changed science.
 
 ## Remaining gaps before Release-GO
 
-1. Independent ChatGPT review of the G7 remote diff, moved files, documentation
-   and candidate identity.
-2. Owner explicit confirmation of the aggregate-minor version interpretation
-   (or an authorized decision to revisit the target) before tagging.
-3. Postpublication tag/asset creation, consumer download, archive SHA-256,
+1. Publication tag/asset creation, consumer download, archive SHA-256,
    manifest/identity and isolated install/upgrade readback.
-4. Only after successful consumer verification: Current Formal promotion and
-   Issue #41/#42 closure. These are outside this local G7 scope.
+2. Only after successful consumer verification: Current Formal promotion and
+   Issue #41/#42 closure.
 
 This record is a compliance **audit**, not a universal conformity claim and
 not an approval to publish.

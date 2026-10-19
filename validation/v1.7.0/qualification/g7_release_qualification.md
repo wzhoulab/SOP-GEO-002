@@ -1,8 +1,10 @@
 # G7 final release qualification
 
-**Status:** local G7 qualification in progress; v1.7.0 is a Qualified Candidate,
-not yet published. Current Formal remains **v1.6.2** until authorized
-publication, consumer readback and Current Formal transition.
+**Status:** G7 source qualification and independent review complete; Owner
+Release-GO granted at
+[#6259813983](https://github.com/wzhoulab/SOP-GEO-002/issues/42#issuecomment-6259813983).
+v1.7.0 publication and consumer readback are pending. Source-side Current
+Formal is **v1.6.2** until that readback and promotion are complete.
 
 ## Scope completed
 
@@ -40,11 +42,14 @@ pre/post inventories are in this directory.
 
 - `python/geo_eligibility.py` remains
   `93f88bec2e171ce2ab519b6025e5681d2c0413d368890dd7d1b4504db4652348`.
-- **Version policy:** `VERSION=1.7.0` is the Owner-selected target. Contract-
-  preserving repairs are patch-like under Issue A §6.4, while expanded
-  current-member recognition/special-assay handling may be minor-like. The
-  aggregate-minor interpretation requires explicit Owner confirmation before
-  tagging; G7 does not renumber or decide it unilaterally.
+- **Version policy:** `VERSION=1.7.0` is the Owner-confirmed **aggregate-minor**
+  target under BENEDICT Issue A §6.4
+  ([Owner Release-GO #6259813983](https://github.com/wzhoulab/SOP-GEO-002/issues/42#issuecomment-6259813983)):
+  the aggregate combines materially expanded backward-compatible current-
+  member/mixed-assay and ordinary-Input handling with contract-preserving
+  repairs, without changing the three-axis contract. Individual defect repairs
+  remain patch-like; this is an explicit aggregate governance decision. G7
+  does not renumber.
 - R1 reference: 30,328 units; actual original installed v1.6.0; GSE 355;
   v1.7.0 r12 98.55 % / 99.76 %, GSE 359.
 - R2 reference: 38,463 units; actual original installed v1.6.1; GSE 567;
@@ -111,7 +116,8 @@ Stage F frozen evidence are unchanged.
 ## Remaining P0/P1/P2 and limits
 
 - No new P0/P1 was introduced by G7; prior G6 security fixes remain intact.
-  Final release remains blocked on independent review and Owner Release-GO.
+  Independent G7 source review is PASS and Owner Release-GO is granted; the
+  remaining gate is actual publication and consumer readback.
 - P2 remains unchanged: stale internal `RULE_VERSION` label in accepted r12
   science, frozen Stage-F `candidate_new_false_exclusion` terminology, and the
   large `classify_task()` implementation.
@@ -122,16 +128,11 @@ Stage F frozen evidence are unchanged.
 
 ## Release-GO checklist (for the next authority)
 
-1. Independent ChatGPT review of source HEAD/tree, moved-file ledger, version
-   entries, documentation and final archive identity.
-2. Explicit Owner confirmation of the aggregate-minor version interpretation
-   (or an authorized target decision).
-3. Explicit Owner Release-GO for the exact G7 candidate.
-4. Authorized merge/tag/asset publication; publish archive + `.sha256` sidecar.
-5. Independent consumer download, SHA-256/manifest/identity comparison.
-6. Isolated fresh install and v1.6.2 → v1.7.0 upgrade readback from published
+1. Authorized merge/tag/asset publication; publish archive + `.sha256` sidecar.
+2. Independent consumer download, SHA-256/manifest/identity comparison.
+3. Isolated fresh install and v1.6.2 → v1.7.0 upgrade readback from published
    assets.
-7. Only then update Current Formal projections and close Issue #41/#42.
+4. Only then update Current Formal projections and close Issue #41/#42.
 
 Current source HEAD and final remote identity are recorded in the G7 closeout.
 
