@@ -1,6 +1,6 @@
 # GEO metadata discovery
 
-SOP-GEO-002 v1.6.2 uses one GEO
+SOP-GEO-002 v1.7.0 uses one GEO
 family SOFT acquisition with `GSEMatrix = FALSE` and establish the complete
 GSE → GSM roster before identity resolution or selection. The installed
 entry command is:

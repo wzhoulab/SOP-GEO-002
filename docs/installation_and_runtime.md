@@ -1,8 +1,9 @@
-# SOP-GEO-002 v1.6.2 installation and runtime
+# SOP-GEO-002 v1.7.0 installation and runtime
 
-This document describes SOP-GEO-002 v1.6.2, the Current Formal product. Use the
-official product archive and its matching checksum from the
-[v1.6.2 release](https://github.com/wzhoulab/SOP-GEO-002/releases/tag/v1.6.2):
+This document describes the prepared SOP-GEO-002 v1.7.0 Formal release
+candidate and the Current Formal v1.6.2 installation route. **v1.7.0 is not yet
+published**; Current Formal remains v1.6.2 until separately authorized release
+and consumer readback. Use the official v1.6.2 archive for a supported install:
 
 ```text
 SOP-GEO-002-v1.6.2.tar.gz
@@ -13,45 +14,30 @@ The [root README](../README.md#quick-start) is the primary Quick Start. The
 GitHub source archive is not the installable product. Verify the sidecar with
 `sha256sum -c SOP-GEO-002-v1.6.2.tar.gz.sha256` before extracting.
 
+The v1.7.0 candidate archive is built from this source tree with
+`scripts/build_release_bundle.sh`; it is installed only into an isolated
+preparation HOME and is not a public download. Its release-candidate identity
+and lifecycle evidence are in `validation/stage_g/README.md`.
+
 ## Platform and evidence boundary
 
-The accepted installed-entry scientific, transfer and lifecycle observations
-cover WSL x86_64, including scientific discovery, metadata-only file discovery,
-a bounded actual transfer, installation, the exact published v1.2.0 upgrade and
-uninstall. They retain their original v1.5.0 identity. The v1.5.1 closeout
-inherits that unchanged functional payload evidence and separately qualifies
-the exact v1.5.1 release artifact, its version identity and the v1.5.0 → v1.5.1
-upgrade. The v1.6.0 Stage C qualification then ran the exact v1.6.0 payload on
-real WSL2 x86_64 and native macOS arm64 and qualifies the exact v1.6.0 release
-artifact, its version identity and the v1.5.1 → v1.6.0 upgrade. The v1.6.1
-release inherits that v1.6.0 platform evidence for unchanged components and
-focused-verifies its changed scientific module and install/upgrade route; exact
+Formal v1.6.2 support inherits the accepted v1.6.0 qualification for **WSL2
+x86_64** and **native macOS arm64** for its unchanged payload; the v1.6.1 →
+v1.6.2 install/upgrade route was focused-verified on WSL2 x86_64. Exact
 identities and conditions are in the
-[v1.6.0 release closeout record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_release_closeout.md),
-the [Stage C qualification record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_stage_c_qualification.md),
-and the inherited
-[v1.5.1 closeout record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.1/validation/v1.5.1_release_closeout.md)
-with the
-[v1.5.0 release record](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.5.0/validation/v1.5.0_release_closeout.md).
+[v1.6.2 release closeout record](../validation/v1.6.2_release_closeout.md),
+the [v1.6.1 closeout](../validation/v1.6.1_release_closeout.md), the
+[v1.6.0 release closeout](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_release_closeout.md),
+and the [v1.6.0 Stage C qualification](https://github.com/wzhoulab/SOP-GEO-002/blob/v1.6.0/validation/v1.6.0_stage_c_qualification.md).
 
-The portable archive is a packaging format, not evidence of universal platform
-support. Formal v1.6.2 support inherits the accepted v1.6.0 qualification for
-**WSL2 x86_64** and **native macOS arm64**: the Stage C qualification ran the
-exact installed v1.6.0 payload on real hardware of both platforms, including
-supported acquisition, the installed v1.5.1 → v1.6.0 lifecycle upgrade,
-accepted-success work-root cleanup and real byte-level progress. The v1.6.1
-release changes version/lifecycle metadata and the Python science module; the
-unchanged R runtime, acquisition and packaging components inherit that
-qualification, while the changed module and the v1.6.0 → v1.6.1 install/upgrade
-route are focused-verified on WSL2 x86_64 as recorded in
-`validation/v1.6.1_release_closeout.md`. The v1.6.2 release changes only
-validation evidence, documentation and version/packaging metadata, so its
-runtime, science and acquisition payloads are byte-identical to v1.6.1 and
-inherit the same qualification, with the v1.6.1 → v1.6.2 install/upgrade route
-focused-verified on WSL2 x86_64 as recorded in
-`validation/v1.6.2_release_closeout.md`. Release-host Linux checks do
-not establish native Linux as another scientific support profile. The
-installer's platform recognition alone does not establish qualification.
+The v1.7.0 candidate changes the scientific Python module. Its installed
+scientific evidence is the accepted r9 full two-round development-candidate
+run plus separately installed r11/r12 focused replays under the Stage F §9
+equivalence; those runs are on **WSL2 x86_64**. No fresh native macOS arm64
+v1.7.0 scientific run was performed, so macOS arm64 is not claimed as a new
+v1.7.0 science-qualified platform. The portable archive is a packaging format,
+not a universal-platform claim. Native Linux, native Windows and Rosetta-only
+x86 execution are not claimed.
 
 ## Host responsibilities
 
@@ -98,10 +84,8 @@ not the full scientific environment or dataset availability.
 
 ## Upgrade
 
-The directly qualified current route is an installed v1.6.1 → exact v1.6.2
-archive, exercised through the installed command on WSL2 x86_64; the unchanged
-lifecycle and packaging components inherit the accepted v1.6.0 native macOS
-arm64 qualification:
+The supported current route is an installed v1.6.1 → exact v1.6.2 archive,
+exercised through the installed command on WSL2 x86_64:
 
 ```bash
 cd ~
@@ -109,51 +93,39 @@ SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.6.2.tar.gz
 SOP-GEO-002 --version
 ```
 
-`--version` then reports exactly `SOP-GEO-002 1.6.2`. Older releases follow
-their already qualified historical steps rather than an untested direct jump.
+`--version` then reports exactly `SOP-GEO-002 1.6.2`.
 
-For an intact v1.5.0 installation, download and verify the v1.5.1 archive and
-upgrade with the installed command:
-
-```bash
-cd ~
-SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.5.1.tar.gz
-SOP-GEO-002 --version
-```
-
-For an intact v1.2.0 installation, download, verify and extract the v1.5.1
-archive, then run its extracted launcher by absolute path from Home:
+The prepared v1.7.0 candidate adds the locally qualified v1.6.2 → candidate
+upgrade route, exercised only in isolated Stage G HOMEs:
 
 ```bash
 cd ~
-/absolute/path/to/SOP-GEO-002-v1.5.1/SOP-GEO-002 \
-  --upgrade --from /absolute/path/to/SOP-GEO-002-v1.5.1.tar.gz
+SOP-GEO-002 --upgrade --from /absolute/path/to/SOP-GEO-002-v1.7.0.tar.gz
 SOP-GEO-002 --version
 ```
 
-The exact published v1.2.0 to v1.5.0 route was exercised during Stage D; the
-v1.5.0 to v1.5.1 upgrade through the installed command is exercised in the
-v1.5.1 closeout, the v1.5.1 to v1.6.0 upgrade is exercised in the v1.6.0
-Stage C qualification and release closeout, and the v1.6.0 to v1.6.1 upgrade
-is exercised in the v1.6.1 release closeout. The old installed lifecycle expects
-the retired uninstall shell and cannot consume the new layout directly. The new
-bundle's single lifecycle validates the old ownership record and removes the
-old registered shell during upgrade. Direct upgrade from other historical
-versions to v1.6.2 is not newly qualified here.
+This is a release-candidate qualification, not a public release instruction.
+After a separately authorized v1.7.0 publication and release readback, the same
+route becomes the supported upgrade path. Older releases follow their already
+qualified historical steps; direct jumps from other old versions to v1.7.0 are
+not newly qualified here.
 
-After migration, use the installed command for a later, separately released
-version: `SOP-GEO-002 --upgrade --from /absolute/or/Home-relative/archive.tar.gz`.
-The matching `.sha256` sidecar must be beside the archive. Without `--from`,
-search is limited to Home itself; zero/multiple matches require an explicit
-choice. Downgrades and same-version different-content replacement are refused.
-An identical same-version archive is already current.
+For an intact v1.5.0 installation, download and verify v1.5.1 and upgrade with
+the installed command, then follow the recorded v1.6.0/v1.6.1/v1.6.2 routes.
+From v1.2.0, first download, verify and extract the v1.5.1 archive **without
+running `--install` over the old installation**, and invoke the extracted
+v1.5.1 entry by absolute path while in Home:
 
-Upgrade protects user results, shared dependencies and unrelated content. An
-unfinished resumable acquisition blocks the switch. Failure before activation
-verification restores the replaced controls; cleanup failures after activation
-are reported without pretending the new version was reverted. There is no
-public rollback command, persistent predecessor store or crash-recovery journal.
-Do not run concurrent lifecycle operations.
+```bash
+cd ~
+"$HOME/Downloads/SOP-GEO-002-v1.5.1/SOP-GEO-002-v1.5.1/SOP-GEO-002" \
+  --upgrade --from "$HOME/Downloads/SOP-GEO-002-v1.5.1/SOP-GEO-002-v1.5.1.tar.gz"
+SOP-GEO-002 --version
+```
+
+The extracted-bundle migration route is necessary for the retired v1.2.0
+layout. Same-version identical content returns already current; different
+content at the same version and downgrades are refused.
 
 ## Uninstall
 
@@ -173,8 +145,7 @@ are removed. Results under `~/Lab_Project`, unlisted content, other SOPs,
 shared libraries/runtimes, archives, sidecars and extracted bundles remain.
 Caught deletion failures/interrupts retain or restore controls so the same
 command can be retried after the cause is resolved. This is not a power-loss or
-uncatchable-kill guarantee. Exact retained paths and incomplete cleanup are
-reported; missing controls are not called a successful uninstall.
+uncatchable-kill guarantee.
 
 ## Diagnosis and maintenance
 

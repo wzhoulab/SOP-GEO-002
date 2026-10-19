@@ -1,9 +1,9 @@
-# SOP-GEO-002 v1.6.2 architecture decisions
+# SOP-GEO-002 v1.7.0 architecture decisions
 
 The current implementation retains the established scientific, identity,
 expected-artifact, integrity, recovery and publication responsibilities, with
 the accepted A–D changes, the bounded v1.5.1 additive-delivery repair, and the
-Stage A frozen v1.6.0 changes recorded below. Its single maintained software
+Stage A frozen v1.6.0 changes and the accepted Stage E/F current-member scientific repairs recorded in `validation/stage_f/`. Its single maintained software
 lifecycle is `lifecycle/lifecycle.py`; bundle and installed copies are generated
 from it. The adopted BENEDICT specification is v1.0 at
 `3081ead99eb349053aca5753caf92fc9a294c239`, not a runtime dependency.
@@ -14,7 +14,7 @@ identified validation records.
 ## Product identity
 
 There is one platform-independent release archive, named
-`SOP-GEO-002-v1.6.2.tar.gz`, with its `.sha256` sidecar. Its manifest uses a
+`SOP-GEO-002-v1.7.0.tar.gz` (prepared candidate; Current Formal v1.6.2 remains the published v1.6.2 archive), with its `.sha256` sidecar. Its manifest uses a
 portable bundle platform and a deterministic content identity. Build metadata
 does not contain wall-clock timestamps. One set of archive bytes is published;
 platform qualification remains separate from this portable package identity.

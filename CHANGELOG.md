@@ -1,71 +1,84 @@
 # Changelog
 
-## 1.7.0 (development candidate `work/v1.7.0-stage-f`) — Stage F installed-candidate validation
+## 1.7.0 — prepared Formal release candidate (not yet published)
 
-Unreleased v1.7.0 development candidate built from the Owner-accepted Stage E
-commit `52001d3be5771c8842d2ca41a40a731ce360cbe5` for the two frozen-cohort
-installed-candidate validation under
-[issue #40](https://github.com/wzhoulab/SOP-GEO-002/issues/40). **Not released,
-not tagged, not an upgrade route and not a Current Formal change**; v1.6.2
-remains the supported product and this candidate is installed only into an
-isolated candidate HOME. The three-axis positive-evidence contract, the
-accepted reference/cohort and all frozen `validation/` bytes are unchanged.
-Candidate-specific changes relative to the accepted Stage E source are limited
-to identity/packaging metadata (version strings, engine filename, candidate
-wording in this Quick Start and changelog) plus directly related test
-references.
+**Status:** locally prepared v1.7.0 Formal release candidate under
+[issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41). **Current Formal
+remains v1.6.2**; this source tree is not a published release, tag or support
+claim until separately authorized publication and consumer readback. The
+scientific implementation is the Owner-accepted Stage F **r12** module
+(`python/geo_eligibility.py` SHA-256 `93f88bec…`).
 
-- **E1 current-member branch attribution** (`python/geo_eligibility.py`):
-  the named-branch vocabulary now recognises the assay names GEO actually uses
-  for parallel branches (ribosome profiling/Ribo-seq, PRO/GRO/NET/4sU/TT/BRIC/
-  SLAM, RiboTag/EC-TRAP/TRAP, ChIRP, QuantSeq, bisulfite/WGBS/EM-seq, ATAC,
-  CUT&Tag/CUT&RUN, TSS/Cappable/RAMPAGE/CLAM-Cap, TAIL/PAL/GMUCT/3P), the
-  header pattern accepts a `samples` token, and a protocol row enumerating
-  several `Samples N–M:` ranges is kept as a named-but-unassigned row instead
-  of lending one range's assay text to every member.
-- **E2 current-member special-assay recognition**: the special-task vocabulary
-  gains the corresponding process patterns (BrU/BRIC labelling, small-RNA
-  purification wording, hyphenated Quant-seq, TAIL/PAL/GMUCT/3P and cap/TSS
-  assays, antisense-oligonucleotide/streptavidin capture, RiboTag and
-  RNase-I + sucrose monosome/disome preparation). A new member-role rule
-  recognises an interaction-capture library only when the *same member*
-  declares an IP/pulldown role and its own branch-scoped process text states
-  crosslinking plus pulldown.
-- **E5 member-linked process fields**: the member's own
-  `treatment_protocol_ch1` is admitted into the task-evidence row set through
-  the same branch scoping as every other row, so a shared treatment paragraph
-  alone cannot exclude a library (GSE167341 pulldown versus antibody-free
-  Input neighbours).
-- **E3 observation semantics**: negative/non-applicable annotation values
-  (for example `visual annotation for single cell data: NA`) no longer
-  establish cell-level identity, "cell line(s) individually barcoded" no longer
-  satisfies cell-level partitioning, an affinity/capture sentence is not
-  ordinary population-to-library provenance, and two member-scoped
-  population→library provenance forms are recognised without requiring a
-  literal "extraction" token (O-S3 boundary).
-- **Explicitly not implemented:** E4 generic RNA-library task widening, E6
-  Series-only authority, the conditional R5 enum precedence, GSE52799 gradient
-  fraction relabelling and GSE228926 title/enum conflict resolution.
-- **Follow-up rounds (Owner reviews 6169353149 and 6181994709):**
-  *sibling attribution* — a clause whose subject is another assay's samples or
-  libraries (`Ribosomal profiling samples were made into libraries using the
-  Illumina Truseq small RNA kit`) no longer supplies the current member's
-  special-assay identity, but the same clause keeps its meaning when the named
-  assay is the member's own library; a clause that takes its material *from* a
-  sibling assay's samples/libraries can no longer combine with a current
-  population identity to produce `bulk` (extraction and provenance paths).
-  *Targeted amplicon libraries* — a member whose own branch-scoped preparation
-  rows describe region-restricted RNA amplicon sequencing (`RNA-AMP-seq`,
-  IMPLICON, `Amplicon sequencing`) is a `targeted_rna` measurement.
-  *m6A capture libraries* — a member whose own declared strategy states
-  `MeRIP-Seq`/`m6A-seq` and whose own identity declares an IP role is
-  `rna_modification_ip`; the unenriched Input neighbour of the same series
-  keeps its conventional broad task.
-- **Focused regressions:** `tests/test_stage_e_science.py` (23 cases) pairs
-  each repair with its in-series negative control (true Ribo-seq, true 10x,
-  true spatial, ONT, antibody-free Input, m6A Input, sibling-versus-own
-  small-RNA clause, capture-sentence provenance and a conventional poly(A)
-  target).
+### Scientific changes
+
+The v1.7.0 candidate carries the accepted Stage E current-member
+branch/special-assay repairs and the Stage F r2–r12 closure repairs. They remain
+within the frozen three-axis contract and current-member evidence boundaries:
+
+- shared multi-branch attribution for bracketed and construction headers,
+  prefixed Ψ-RIP/CFIm25-RIP branches, parenthesised Quant-seq headers, TCP-seq
+  footprint siblings, and input-arm RNA-seq;
+- current-member ordinary Input handling; DNA rNMP/ribose-seq; RIP-IP identity;
+  sibling protocol mentions; TCR/BCR stimulation language;
+- polyribosome/TRAP and RNC-seq fractions; FLAG-tagged RBP RNA-IP; CHIRP
+  identity; polysome-fraction series attribution;
+- member-owned XBP1 `Library strategy: Amplicon sequencing`; IVT-RNA Input as
+  synthetic control; IP-only Input fail-closed; RNA bisulfite,
+  `fraction: IP`, non-none antibody + `Immunoprecipitated RNA`; `Clicked` +
+  `Nascent RNA/DNA capture`.
+
+These corrections removed confirmed unsafe approvals in the two original
+frozen cohorts: XBP1 targeted amplicon 20 unique SRRs (40 GSE-member
+relationships), 10 GSE151028 IVT controls, 1 GSE211058 IP-only Input, and the
+17 unique/18-relationship Round-1 historical-approval audit (RNA bisulfite,
+APEX IP fraction, antibody-IP and Clicked nascent capture). The 16 remaining
+Round-1 historical approvals are independently supported conventional/Input
+reference challenges.
+
+### Validation
+
+- **Round 1:** 1,000 GSE; 30,328 reference units; historical installed v1.6.0;
+  reference-conditioned paired sensitivity **98.55 %** (11,718/11,891),
+  specificity **99.76 %** (12,560/12,590); GSE correct TARGET recognition
+  **359** (historical 355); 30 remaining reference-NON_TARGET approvals.
+- **Round 2:** 1,000 GSE; 38,463 reference units; historical installed v1.6.1;
+  sensitivity **95.31 %** (11,880/12,465), specificity **99.80 %**
+  (16,855/16,888); GSE **585** (historical 567); 33 remaining
+  reference-NON_TARGET approvals, including four independently supported
+  GSE294794 pre-IP Inputs.
+- r9 ran both complete rosters through the real installed development
+  candidate; r11 and r12 were separately installed and replayed every changed
+  GSE, inheriting unaffected r9 observations under exact-key equivalence. No
+  claim is made that r12 directly reran all 2,000 GSE.
+- The two rounds have separate cohorts, references and historical installed
+  baselines; they are not pooled. Same-key both-determinate populations
+  (25,632 / 28,030) are separately conditioned.
+- **Zero reads:** `read_file_transfers_authorized=0` throughout; R1 13,136 and
+  R2 13,015 exact pretransfer relationships were examined. ENA/SRA source gaps
+  and review stops remain source observations, not biological classifications.
+- 30 R1 + 77 R2 new fail-closed `UNRESOLVED/ASSAY_REVIEW_REQUIRED` and 12
+  GSE194172 unresolved members are disclosed sensitivity limits. GSE15292’s
+  936 units remain unavailable.
+
+### Documentation and release preparation
+
+- `validation/README.md` is a short version index; the new benchmark, revision
+  history and qualification notes link to the original frozen records and
+  release tags.
+- Main README, installation/runtime guide, CHANGELOG and release metadata are
+  updated for the prepared v1.7.0 candidate. The r12 scientific module remains
+  byte-identical.
+- Formal-candidate packaging and isolated lifecycle qualification are recorded
+  in `validation/stage_g/README.md`.
+
+### Support and upgrade boundary
+
+The v1.7.0 scientific module was qualified from the r9/r11/r12 installed
+evidence on **WSL2 x86_64**. The earlier v1.6.2 WSL2 x86_64/native macOS arm64
+support boundary applies to unchanged v1.6.2 payload; it is not a new
+macOS-arm64 science qualification for v1.7.0. The prepared candidate’s local
+v1.6.2 → v1.7.0 upgrade route is recorded in Stage G; publication and Current
+Formal transition require separate Owner authorization.
 
 ## 1.6.2 — 2026-10-13
 

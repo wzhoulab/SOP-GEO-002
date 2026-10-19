@@ -1,6 +1,6 @@
-# SOP-GEO-002 v1.6.2 scientific contract
+# SOP-GEO-002 v1.7.0 scientific contract
 
-This is the Current Formal v1.6.2 contract: the accepted v1.6.0 contract
+This is the v1.7.0 contract: the accepted v1.6.0 contract
 (v1.5.1 with the Stage A frozen G1–G5, R1–R3 and fetchngs 1.13 changes, accepted
 under [issue #21](https://github.com/wzhoulab/SOP-GEO-002/issues/21), qualified
 by Stage C, and released through
@@ -13,11 +13,13 @@ contract-preserving patch: implementation-defect corrections and the accepted
 [issue #32](https://github.com/wzhoulab/SOP-GEO-002/issues/32) from the accepted
 second-round [issue #30](https://github.com/wzhoulab/SOP-GEO-002/issues/30)
 reference/cohort and [issue #31](https://github.com/wzhoulab/SOP-GEO-002/issues/31)
-installed-product stress test, is an evidence, documentation and
-version/packaging closeout with **no scientific change**; this contract is
-carried forward unchanged. No scientific rule, admission axis,
-population, identity authority, expected-artifact semantics or supported
-acquisition route was altered.
+installed-product stress test, was an evidence, documentation and
+version/packaging closeout with **no scientific change**. v1.7.0 carries the
+owner-accepted Stage E [issue #39](https://github.com/wzhoulab/SOP-GEO-002/issues/39)
+and Stage F [issue #40](https://github.com/wzhoulab/SOP-GEO-002/issues/40)
+current-member implementation repairs under this same contract; no scientific
+rule, admission axis, population, identity authority, expected-artifact
+semantics or supported acquisition route is altered by Stage G.
 It replaces GEO-only preliminary-result lock-in with scoped member/library
 judgments and precisely linked official supplementation before selection, and
 adds the producer BRS-001 handoff with conditional UMI/strand interpretation.

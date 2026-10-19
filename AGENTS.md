@@ -218,11 +218,17 @@ A GSE is one task; GEO defines
 the GSM roster, linked SRA/ENA evidence defines experiment, run and supported
 direct FASTQ facts, and no discovery label alone authorizes a download.
 
-The current product version is v1.6.2, an evidence, documentation and
+The current Formal product is v1.6.2, an evidence, documentation and
 version/packaging closeout over v1.6.1 (itself a contract-preserving patch over
 v1.6.0, the Formal release that added the accepted G1–G5 metadata/UMI/strand
 corrections, the R1–R3 runtime corrections and the controlled fetchngs 1.13.0
-projection to the accepted v1.5.1 payload). The v1.6.1 substantive Stage
+projection to the accepted v1.5.1 payload). A v1.7.0 Formal release candidate
+is prepared locally from the Owner-accepted Stage F r12 scientific module under
+Stage G [Issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41); it is
+not published or a Current Formal change. Stage E was accepted under
+[Issue #39](https://github.com/wzhoulab/SOP-GEO-002/issues/39) and Stage F under
+[Issue #40](https://github.com/wzhoulab/SOP-GEO-002/issues/40)
+(acceptance #6257186346). The v1.6.1 substantive Stage
 (Issue #25) corrected recognized implementation defects and replaced the
 then-current validation evidence with the accepted first-round 1,000-GSE stress
 test; its Formal release closeout ran under Issue #26. The v1.6.2 evidence
@@ -243,10 +249,11 @@ authorized by [issue #23](https://github.com/wzhoulab/SOP-GEO-002/issues/23),
 including directly necessary documentation, focused verification, commit/push,
 merge, a new v1.6.0 tag and formal assets. The release record distinguishes
 prepared source from actual publication; authorization does not make an
-unfinished publication complete. Formal support is qualified for WSL2
-x86_64 and native macOS arm64; v1.6.1 inherits that qualification for unchanged
-components and focused-verifies its changed scientific module and
-install/upgrade route. No other platform profile is claimed. Do not
+unfinished publication complete. Formal v1.6.2 support is qualified for WSL2
+x86_64 and native macOS arm64. The v1.7.0 candidate’s changed scientific module
+is qualified from the accepted installed evidence on WSL2 x86_64; native macOS
+arm64 is not newly claimed for the changed v1.7.0 science. No other platform
+profile is claimed. Do not
 replace the user's active installation, rewrite history, expand scientific or
 platform support, or start BRS development. Preserve all accepted evidence, the
 GSE186775 delivery and GSE148465 exhausted occurrence. Use isolated task-owned
@@ -262,19 +269,19 @@ the complete replacement of current validation evidence, with 1,303
 evidence-qualified product-defect rows (1,071 corrected, 232 unfixed), 42 known
 reference errors and 8,697 unresolved-ownership rows retained explicitly.
 
-The current authorized maintenance boundary is the v1.6.2 Formal Release
-Closeout [Issue #32](https://github.com/wzhoulab/SOP-GEO-002/issues/32) on
-`release/v1.6.2-closeout`: the validation/ first-reading integration of the
-accepted second-round evidence, version/documentation consistency,
-exact-artifact payload-equivalence qualification, focused PR and
-verified merge to `main`, a new immutable `v1.6.2` tag, GitHub Release
-publication of the exact archive and `.sha256` sidecar, independent
-consumer-route readback, and Current Formal transition only after successful
-publication verification. Scientific contract, acquisition route, delivery
-scope and platform scope remain frozen. Preserve frozen scientific contract,
-previous Formal archives/tags/asset identity, original raw/recovery evidence,
-accepted user runs/outputs and all unrelated work; never move or overwrite an
-existing tag or asset. No v1.7.0 implementation is authorized.
+The current authorized maintenance boundary is the v1.7.0 Stage G
+Scientific Evidence Consolidation and Formal Release preparation
+[Issue #41](https://github.com/wzhoulab/SOP-GEO-002/issues/41) on local
+`work/v1.7.0-stage-g`: validation-evidence navigation, user documentation,
+version/release metadata, formal-candidate packaging, isolated lifecycle
+qualification and prepublication evidence. The scientific implementation is
+the Owner-accepted Stage F r12 module; Stage G must not refactor the scientific
+classifier or alter accepted scientific decisions. Push, PR/merge, tag, GitHub
+Release and Current Formal transition require separate explicit release-go
+authorization. Preserve frozen scientific contract, previous Formal
+archives/tags/asset identity, original raw/recovery evidence, accepted user
+runs/outputs and all unrelated work; never move or overwrite an existing tag or
+asset.
 
 Current BENEDICT was reviewed at
 `bdc993d624fc052fb144f04f9a4b08cbd2f03c2b`; its v1.0 Issues A/B/C are

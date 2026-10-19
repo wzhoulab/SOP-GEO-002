@@ -1,0 +1,3 @@
+frozen inventory: 347 files
+missing: 0
+changed: 0
