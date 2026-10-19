@@ -80,6 +80,21 @@ reference challenges.
   updated for the local security patch. The accepted r12 scientific module is
   unchanged.
 
+### G6 final security closure
+
+- The controlled workflow now enforces a **FTP-only route invariant** when the
+  product calls it with `--download_method ftp`. If full-execution metadata
+  refetch lacks a supported direct FASTQ URL (or a required paired mate), the
+  run fails with `GEO-002_FTP_ONLY_ROUTE` before any download task is submitted.
+  It cannot silently select SRA-tools/prefetch/fasterq-dump, Aspera, fastq-dl
+  or another acquisition route for that product call. Normal direct SINGLE and
+  PAIRED FASTQ, approved SRR/expected-artifact scope, MD5/size checks, retry and
+  user authorization are preserved.
+- The ENA runinfo translator now parses the complete source FASTQ URL and MD5
+  lists before cardinality checks. Three-or-more files, URL/MD5 count
+  disagreement, empty fields, and layout/mate inconsistency fail closed instead
+  of being narrowed by a trailing `[-2:]` slice.
+
 ### Documentation and release preparation
 
 - `validation/README.md` is a short version index; the new benchmark, revision

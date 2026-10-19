@@ -13,7 +13,7 @@ projection_inventory_path	config/fetchngs_projection_inventory.tsv
 local_compatibility_file	vendor/fetchngs-1.13.0/bin/sra_ids_to_runinfo.py
 local_compatibility_reason	Replace removed cgi.parse_header() charset parsing with email.message header parameters; preserve explicit/default/strict decode behavior.
 local_transport_file	vendor/fetchngs-1.13.0/bin/sra_runinfo_to_ftp.py
-local_transport_reason	Use explicit HTTPS for scheme-less ftp.sra.ebi.ac.uk locations; validate the actual ENA FASTQ host/path grammar before shell use; preserve raw ENA metadata, file paths, and MD5 verification.
+local_transport_reason	Use explicit HTTPS for scheme-less ftp.sra.ebi.ac.uk locations; validate the complete ENA FASTQ URL/MD5 cardinality and host/path grammar before shell use; preserve raw ENA metadata, file paths, and MD5 verification.
 local_csv_escape_file	vendor/fetchngs-1.13.0/subworkflows/local/channel_sra_create_csv/main.nf
 local_csv_escape_reason	Escape deposited quote characters in generated samplesheet and mappings CSV so metadata columns and approved file facts remain aligned.
 local_remote_config_file	vendor/fetchngs-1.13.0/nextflow.config
@@ -21,4 +21,6 @@ local_remote_config_reason	Disable remote nf-core institution profile loading so
 local_wget_evidence_file	vendor/fetchngs-1.13.0/modules/local/sra_fastq_ftp/nextflow.config
 local_wget_evidence_reason	Retain wget --server-response transfer evidence consumed by the controller failure classifier on top of the upstream 1.13 wget arguments; add shell-safe URL argument handling and fixed ENA host/path checks.
 projection_hash_algorithm	sha256(path\tmode\tfile_sha256\n sorted by path)
-projection_sha256	ec92e1ddef50b0699d7ee5cb80b3990945d7e99730392723012a96e2aa3d4bc6
+projection_sha256	f3943d559cec39ef58b7cd3b2d20f895c46d1cce76afee81b6d55f76e72009b5
+local_route_guard_file	vendor/fetchngs-1.13.0/workflows/fetchngs.nf
+local_route_guard_reason	When the product calls with download_method=ftp, fail before task submission if full-execution refetch lacks direct FASTQ facts; never select SRA-tools, Aspera or fastq-dl for that call.

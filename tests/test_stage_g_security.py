@@ -158,6 +158,48 @@ class SamplesheetTests(unittest.TestCase):
             self.assertTrue(result["fastq_1"].startswith("https://ftp.sra.ebi.ac.uk/"))
             self.assertEqual(result["fastq_2"], "")
 
+    def test_full_cardinality_is_not_truncated(self):
+        base = valid_row("PAIRED", run="SRR000010", experiment="SRX000010")
+        urls = base["fastq_ftp"].split(";")
+        md5s = base["fastq_md5"].split(";")
+        cases = {
+            "three_urls_three_md5": (";".join(urls + [urls[1]]), ";".join(md5s + [md5s[1]])),
+            "three_urls_two_md5": (";".join(urls + [urls[1]]), ";".join(md5s)),
+            "two_urls_one_md5": (";".join(urls), md5s[0]),
+            "one_url_two_md5": (urls[0], ";".join(md5s)),
+            "empty_field": (";".join([urls[0], ""]), ";".join(md5s)),
+        }
+        with tempfile.TemporaryDirectory(prefix="stage-g-cardinality-") as temporary:
+            root = pathlib.Path(temporary)
+            for name, (fastq_ftp, fastq_md5) in cases.items():
+                with self.subTest(name=name):
+                    row = dict(base, fastq_ftp=fastq_ftp, fastq_md5=fastq_md5)
+                    source = root / f"{name}.tsv"
+                    make_runinfo(source, [row])
+                    with self.assertRaises(RuntimeError):
+                        VENDOR.parse_sra_runinfo(source)
+
+            for name, layout, fastq_ftp, fastq_md5 in (
+                ("paired_layout_single_url", "PAIRED", urls[0], md5s[0]),
+                ("single_layout_paired_urls", "SINGLE", ";".join(urls), ";".join(md5s)),
+            ):
+                with self.subTest(name=name):
+                    row = dict(base, library_layout=layout, fastq_ftp=fastq_ftp, fastq_md5=fastq_md5)
+                    source = root / f"{name}.tsv"
+                    make_runinfo(source, [row])
+                    with self.assertRaises(RuntimeError):
+                        VENDOR.parse_sra_runinfo(source)
+
+            preflight = root / "cardinality-preflight.tsv"
+            full = root / "cardinality-full.tsv"
+            make_runinfo(preflight, [base])
+            VENDOR.parse_sra_runinfo(preflight)
+            drifted = dict(base, fastq_ftp=";".join(urls + [urls[1]]),
+                           fastq_md5=";".join(md5s + [md5s[1]]))
+            make_runinfo(full, [drifted])
+            with self.assertRaises(RuntimeError):
+                VENDOR.parse_sra_runinfo(full)
+
     def test_full_execution_refetch_rejects_new_unsafe_url(self):
         with tempfile.TemporaryDirectory(prefix="stage-g-url-drift-") as temporary:
             root = pathlib.Path(temporary)

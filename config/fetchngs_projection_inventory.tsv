@@ -6,7 +6,7 @@ schema_version	path	mode	bytes	sha256
 1.1.0	assets/sendmail_template.txt	644	674	1ba7eb463c64637a05ade7406bb1fd0c5dc683513fab4035819d71bb0c0ad246
 1.1.0	bin/multiqc_mappings_config.py	755	552	db8b71813bd9a5126bd5e607533b7b4fae16240d8bc752efbdfbdf5a9d6b82e7
 1.1.0	bin/sra_ids_to_runinfo.py	755	16596	65099a9f75f1a10eb0482148ead29087350592e4e32055ea4bf96e936ffa760e
-1.1.0	bin/sra_runinfo_to_ftp.py	755	9626	6512dbc40dca1b0edc198cd583c530205807ef2fc0921ec9a0652871341db9b7
+1.1.0	bin/sra_runinfo_to_ftp.py	755	9874	bcd6dc149f2a54ec47fed2d4d4c36ffca89f553756c03214a6a93307598d0ccc
 1.1.0	conf/base.config	644	2758	7b7aa83fccefb9e16c3dd32b0d276d22c269d327548a4a6238084b07386a717c
 1.1.0	main.nf	644	2766	2efac595b63d12c2d759d8b8ecaac62b57467079c13ae870ead7b43f6420c904
 1.1.0	modules.json	644	1701	300a76eb0ea9a734944e84c59372bc9005f90d48c4564c5d30f19cd29ece6876
@@ -56,4 +56,4 @@ schema_version	path	mode	bytes	sha256
 1.1.0	subworkflows/nf-core/fastq_download_prefetch_fasterqdump_sratools/main.nf	644	1167	b12e66b4e16ff17312a4972ed1048704c32468b8f85cb2f63bad66e736f9fe0b
 1.1.0	subworkflows/nf-core/fastq_download_prefetch_fasterqdump_sratools/meta.yml	644	1383	15a197d9799f96714d066826ffd363632fb8f8f2488a30af800ecf89c7886c76
 1.1.0	subworkflows/nf-core/fastq_download_prefetch_fasterqdump_sratools/nextflow.config	644	153	7d1d3f68a3a935f9a1117b3719955aa2076290744929602db3f3fb27737682ee
-1.1.0	workflows/fetchngs.nf	644	6118	672aa40347740ca1689aa762bf2f1c1cb1dbe5daa314e8372d8c3327189e39de
+1.1.0	workflows/fetchngs.nf	644	7111	a4bedcd308ce16db50c7f90c7f318e248b7db71582712d7fe84ba52bd09af647

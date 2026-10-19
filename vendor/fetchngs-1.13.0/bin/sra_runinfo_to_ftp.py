@@ -132,28 +132,32 @@ def parse_sra_runinfo(file_in):
             fq_md5 = []
             single_end = None
             if row["fastq_ftp"]:
-                # ENA supplies scheme-less file locations. Validate the external
-                # grammar before normalization so the full-execution refetch
-                # cannot inject text into the shell task.
-                raw_urls = row["fastq_ftp"].split(";")[-2:]
-                mate_numbers = [1, 2] if len(raw_urls) == 2 else [None]
+                # ENA supplies scheme-less file locations. Parse the complete
+                # source lists before cardinality checks; never discard extra
+                # entries, because that could manufacture a false agreement
+                # between preflight and full-execution metadata.
+                raw_urls = row["fastq_ftp"].split(";")
+                raw_md5 = row["fastq_md5"].split(";")
                 if len(raw_urls) not in {1, 2}:
-                    raise RuntimeError(f"Unexpected number of FastQ files: {len(raw_urls)}.")
+                    raise RuntimeError(f"Unsupported number of FastQ files: {len(raw_urls)}.")
+                if len(raw_urls) != len(raw_md5):
+                    raise RuntimeError("ENA FastQ URL and MD5 counts disagree")
+                if any(not value for value in raw_urls + raw_md5):
+                    raise RuntimeError("ENA FastQ URL or MD5 contains an empty field")
+                mate_numbers = [1, 2] if len(raw_urls) == 2 else [None]
                 fq_files = [validate_ena_fastq_url(url, mate)
                             for url, mate in zip(raw_urls, mate_numbers)]
-                fq_md5 = [validate_md5(value) for value in row["fastq_md5"].split(";")[-2:]]
-                if len(fq_files) != len(fq_md5):
-                    raise RuntimeError("ENA FastQ URL and MD5 counts disagree")
+                fq_md5 = [validate_md5(value) for value in raw_md5]
                 if len(fq_files) == 1:
                     if layout != "SINGLE":
-                        logger.warning(f"The library layout '{row['library_layout']}' should be " f"'SINGLE'.")
+                        raise RuntimeError("ENA FastQ file count is inconsistent with library layout")
                     single_end = "true"
                 elif len(fq_files) == 2:
                     if layout != "PAIRED":
-                        logger.warning(f"The library layout '{row['library_layout']}' should be " f"'PAIRED'.")
+                        raise RuntimeError("ENA FastQ file count is inconsistent with library layout")
                     single_end = "false"
                 else:
-                    raise RuntimeError(f"Unexpected number of FastQ files: {fq_files}.")
+                    raise RuntimeError(f"Unexpected number of FastQ files: {len(fq_files)}.")
             else:
                 # In some instances, FTP links don't exist for FastQ files.
                 # These have to be downloaded with the run accession using sra-tools.

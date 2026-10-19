@@ -33,6 +33,7 @@ def test_identity_and_provenance():
     assert provenance["upstream_archive_sha256"] == "ac9c22698b5ee8d5085e7213b24d6e9c7cc49f571642d407e421cb457ef633e4"
     assert provenance["license"] == "MIT"
     assert provenance["local_transport_file"].endswith("bin/sra_runinfo_to_ftp.py")
+    assert provenance["local_route_guard_file"].endswith("workflows/fetchngs.nf")
     assert provenance["local_csv_escape_file"].endswith("channel_sra_create_csv/main.nf")
 
 
@@ -68,6 +69,8 @@ def test_required_local_modifications():
     runinfo_ftp = (vendor / "bin" / "sra_runinfo_to_ftp.py").read_text(encoding="utf-8")
     assert "validate_ena_fastq_url" in runinfo_ftp
     assert "ENA_FASTQ_PATH_RE" in runinfo_ftp
+    assert 'raw_urls = row["fastq_ftp"].split(";")' in runinfo_ftp
+    assert 'split(";")[-2:]' not in runinfo_ftp
     shell_module = (vendor / "modules" / "local" / "sra_fastq_ftp" / "main.nf").read_text(encoding="utf-8")
     assert "shellSingleQuote" in shell_module
     assert "validate_ena_url" in shell_module
@@ -81,6 +84,7 @@ def test_required_local_modifications():
     assert "--server-response" in ftp_config
     route = (vendor / "workflows" / "fetchngs.nf").read_text(encoding="utf-8")
     assert "download_method == 'ftp'" in route
+    assert "GEO-002_FTP_ONLY_ROUTE" in route
     assert "download_method == 'sratools'" in route
     assert "download_method == 'aspera'" in route
     assert "fastq-dl" in route  # imported upstream, never selected by the product
