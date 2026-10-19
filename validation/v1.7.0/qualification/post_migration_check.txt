@@ -1,0 +1,18 @@
+G7 post-migration validation check
+
+post inventory rows: 378 (the inventory file itself is excluded)
+total current validation files: 379
+original frozen Stage-G snapshot rows: 347
+original frozen paths missing: 0
+original frozen paths changed: 0
+moved non-frozen Stage-G records: 4
+moved-record content SHA mismatch: 0
+moved-record Git blob mismatch: 0
+duplicate large scientific tables introduced: 0
+
+The original 347-row snapshot is preserved at
+validation/stage_g/frozen_inventory.tsv and still verifies because the four
+moved records were outside that pre-Stage-G snapshot. Their old paths are
+intentionally absent; the relocation ledger records old/new path, SHA-256 and
+Git blob identity. This file does not claim that the old Stage-G document paths
+remain present.

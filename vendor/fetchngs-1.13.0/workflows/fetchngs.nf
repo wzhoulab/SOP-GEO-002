@@ -61,17 +61,32 @@ workflow FETCHNGS {
 
         ch_sra_reads = ch_sra_metadata.branch { meta ->
             def final_download_method = 'ftp'
-            // meta.fastq_aspera is a metadata string with ENA fasp links supported by Aspera
-            // For single-end: 'fasp.sra.ebi.ac.uk:/vol1/fastq/ERR116/006/ERR1160846/ERR1160846.fastq.gz'
-            // For paired-end: 'fasp.sra.ebi.ac.uk:/vol1/fastq/SRR130/020/SRR13055520/SRR13055520_1.fastq.gz;fasp.sra.ebi.ac.uk:/vol1/fastq/SRR130/020/SRR13055520/SRR13055520_2.fastq.gz'
-            if (meta.fastq_aspera && download_method == 'aspera') {
-                final_download_method = 'aspera'
-            }
-            if (download_method == 'fastq-dl') {
-                final_download_method = 'fastq-dl'
-            }
-            if ((!meta.fastq_aspera && !meta.fastq_1) || download_method == 'sratools') {
-                final_download_method = 'sratools'
+            // GEO-002 local security patch: the Formal controller always calls
+            // the workflow with --download_method ftp after a direct-archive
+            // authorization.  Full execution refetches metadata, so this is the
+            // last point before task submission.  A missing direct FASTQ fact
+            // must fail closed; it must never select an alternate acquisition
+            // route (SRA-tools, Aspera or fastq-dl) for that product call.
+            if (download_method == 'ftp') {
+                if (!meta.fastq_1 || (!meta.single_end && !meta.fastq_2)) {
+                    throw new IllegalStateException(
+                        "GEO-002_FTP_ONLY_ROUTE: direct ENA FASTQ facts missing after full-execution refetch for ${meta.run_accession ?: meta.id}"
+                    )
+                }
+            } else {
+                // Preserve the upstream non-FTP behavior for other callers.
+                // meta.fastq_aspera is a metadata string with ENA fasp links supported by Aspera
+                // For single-end: 'fasp.sra.ebi.ac.uk:/vol1/fastq/ERR116/006/ERR1160846/ERR1160846.fastq.gz'
+                // For paired-end: 'fasp.sra.ebi.ac.uk:/vol1/fastq/SRR130/020/SRR13055520/SRR13055520_1.fastq.gz;fasp.sra.ebi.ac.uk:/vol1/fastq/SRR130/020/SRR13055520/SRR13055520_2.fastq.gz'
+                if (meta.fastq_aspera && download_method == 'aspera') {
+                    final_download_method = 'aspera'
+                }
+                if (download_method == 'fastq-dl') {
+                    final_download_method = 'fastq-dl'
+                }
+                if ((!meta.fastq_aspera && !meta.fastq_1) || download_method == 'sratools') {
+                    final_download_method = 'sratools'
+                }
             }
             aspera: final_download_method == 'aspera'
             return [meta, meta.fastq_aspera.tokenize(';').take(2)]

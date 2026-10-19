@@ -237,6 +237,12 @@ POPULATION_LIBRARY_PROVENANCE = [
     r'\b(?:tissue|organ) RNA\b.{0,120}\b(?:used as|used for|template for)\b.{0,80}\b(?:cDNA|reverse transcription|library)\b',
     r"\blibrar(?:y|ies)\b.{0,90}\b(?:from|derived from|prepared from)\b.{0,90}\b(?:tissue|biops(?:y|ies)|organoid|cell (?:pellets?|population)|pooled cells?)\b.{0,140}\b(?:total rna|mrna|poly\(?a\)?\+? rna)\b",
     r"\blibrar(?:y|ies)\b.{0,90}\b(?:from|derived from|prepared from)\b.{0,90}\b(?:total rna|mrna|poly\(?a\)?\+? rna)\b.{0,140}\b(?:tissue|biops(?:y|ies)|organoid|cell (?:pellets?|population)|pooled cells?)\b",
+    # v1.7.0 Stage E (E3): member-scoped population-to-library provenance where
+    # the population material and the RNA-to-library step are stated in the
+    # current library's own (branch-scoped) fields. O-S3 already accepts a
+    # qualified provenance chain without a literal "extraction" token.
+    r"\b(?:total |messenger |poly\(?a\)?\+? )?rna\b.{0,80}\b(?:was |were )?used (?:for|to prepare|to construct|to generate)\b.{0,60}\blibrar(?:y|ies)\b",
+    r"\blibrar(?:y|ies)\b.{0,80}\b(?:prepared|constructed|generated)\b.{0,80}\bfrom\b.{0,60}\b(?:cells?|tissue|organoid|embryos?|biops(?:y|ies))\b",
 ]
 
 SPECIAL_TASKS = {
@@ -247,7 +253,7 @@ SPECIAL_TASKS = {
                      r"\b4SU\b.{0,35}\b(?:pull[- ]?down|\bPD\b)"],
     "protein_rna_crosslink_capture": [r"\b(?:iCLIP|eCLIP|sCLIP|CLIP[- ]?seq)\b", r"\bPAR[- ]?CLIP\b", r"\bhiCLIP\b"],
     "interaction_capture": [r"\b(?:chirp|char|ric)[- ]?seq\b", r"\bCLASH\b", r"\bCyCoNP\b.{0,35}\bpull\s*down\b", r"\brna[- ](?:protein|rna|chromatin) interaction"],
-    "rna_immunoprecipitation": [r"\bRIP[- ]Seq\b"],
+    "rna_immunoprecipitation": [r"\bRIP[- ]Seq\b", r"\bRIP[- ]?IP\b"],
     "targeted_rna": [r"\btargeted (?:rna|transcript)", r"\brna amplicon", r"\btranscript(?:ome)? panel\b"],
     "end_tag": [r"\b(?:cage|sage)[- ]?seq\b", r"\bQuantSeq\b.{0,35}\b3['’]?\s*mRNA[- ]?Seq\b", r"\b[35]['’]?[- ](?:end|tag) (?:rna|sequencing|profil)"],
     "immune_repertoire": [r"\b(?:tcr|bcr|vdj|immune repertoire)[- ]?(?:seq|sequencing)?\b"],
@@ -271,6 +277,25 @@ SPECIAL_TASKS['end_tag'] += [r"\bQuantSeq\b.{0,35}\b3['’′ʹ]\s*mRNA[- ](?:Li
 SPECIAL_TASKS['targeted_rna'] += [r"\benrich for sgRNA transcripts\b.{0,120}\bPCR\b"]
 SPECIAL_TASKS['circrna_enriched'] = [r'\benriched for circRNAs?\b', r'\b(?:digested|digesting|treated) (?:using |with )?RNase R\b', r'\b(?:rolling[- ](?:circle|chain) amplification|template for RCA)\b']
 
+# v1.7.0 Stage E (E2): recognise the current member's own special-assay process
+# families that the frozen vocabulary missed. Every pattern below is matched
+# only against branch-scoped current-member rows (E1), so a sibling assay named
+# in a shared protocol cannot trigger it. Each family keeps a specific
+# non-target reason instead of a generic keyword exclusion.
+SPECIAL_TASKS['nascent_rna'] += [r'\bBRIC[- ]?seq\b', r'\bBrU\b.{0,80}\b(?:label|pulse|incubat|incorporat)',
+                                 r'\b4sU\b.{0,60}\b(?:label|pulse|incorporat)', r'\bTT[- ]?seq\b',
+                                 r'\bPRO[- ]?seq\b', r'\bGRO[- ]?seq\b', r'\bNET[- ]?seq\b']
+SPECIAL_TASKS['small_rna'] += [r'\bsmall RNA purification\b', r'\bTruSeq Small RNA\b', r'\bsmall RNA Sample Prep\b']
+SPECIAL_TASKS['end_tag'] += [r'\bQuant[- ]?seq\b', r"\b3['\u2019\u2032] mRNA[- ]?Seq Library Prep Kit\b",
+                             r'\bTAIL[- ]?seq\b', r'\bPAL[- ]?seq\b', r'\bGMUCT\b', r'\b3P[- ]?seq\b',
+                             r"\b5['\u2019\u2032][- ]?RNA[- ]?End\b", r'\bTSS[- ]?seq\b', r'\bCappable[- ]?seq\b',
+                             r'\bRAMPAGE\b', r'\bCLAM[- ]?Cap\b']
+SPECIAL_TASKS['interaction_capture'] += [r'\bChIRP\b', r'\bantisense oligonucleotide\b.{0,90}\b(?:captur|pull|streptavidin|beads)',
+                                         r'\bstreptavidin\b.{0,70}\b(?:captur|pull)']
+SPECIAL_TASKS['ribosome_profiling'] += [r'\bRiboTag\b', r'\bRnase I\b.{0,160}\bsucrose (?:gradient|cushion)\b',
+                                        r'\bmonosomes?\b.{0,80}\bdisomes?\b']
+
+
 
 ASSAY_LABELS = {
     'akron_smrt':[r'\bAkron[- ]SMRT\b'],
@@ -280,7 +305,7 @@ ASSAY_LABELS = {
     'merip': [r'\bMeRIP(?:[- ]?seq)?\b', r'\bm6A[- ]?seq\b'],
     'drs': [r'\bdirect RNA sequencing\b', r'\bnative RNA[- ]?seq\b', r'\bONT[- ]?DRS\b', r'\bR00\d[- ]?DRS\b'],
     'short': [r'\bshort[- ]read RNA[- ]?seq\b'],
-    'small_rna': [r'\bsmall RNA[- ]?seq\b', r'\bsRNA[- ]?seq\b'],
+    'small_rna': [r'\bsmall[ -]?RNA[- ]?seq\b', r'\bsRNA[- ]?seq\b', r'\bsmall[ -]?RNA\b'],
     'isoseq': [r'\bIso[- ]?seq\b'],
     'bulk_rnaseq':[r'\bbulk RNA[- ]?seq\b'],
     'cage': [r'\bCAGE\b'],
@@ -298,6 +323,24 @@ ASSAY_LABELS = {
     'lrs': [r'\bLRS\b'],
     'srs': [r'\bSRS\b'],
     'ont_rnaseq': [r'\b(?:Nanopore|ONT) RNA[- ]?seq\b'],
+    # v1.7.0 Stage E (E1): branch markers that GEO submitters use for parallel
+    # assays in shared protocols. Without these the sibling branch text is not
+    # recognised as a named branch and leaks into the current member's task
+    # evidence (Stage B T1/T2, Stage C B1_*). Each name is a *branch label*
+    # only; it never establishes current-library identity by itself.
+    'ribosome_profiling': [r'\bribosom(?:e|al) profil\w*\b', r'\bRibo[- ]?seq\b', r'\bRiboSeq\b',
+                           r'\bribosome[- ](?:protected )?footprint\w*\b', r'\bRibosome footprints?\b'],
+    'nascent_labeling': [r'\bPRO[- ]?seq\b', r'\bGRO[- ]?seq\b', r'\bNET[- ]?seq\b',
+                         r'\b4sU[- ]?seq\b', r'\bTT[- ]?seq\b', r'\bBRIC[- ]?seq\b',
+                         r'\bSLAM[- ]?seq\b'],
+    'trap': [r'\bTRAP\b', r'\bRiboTag\b', r'\bEC[- ]?TRAP\b'],
+    'chirp': [r'\bChIRP\b'],
+    'quantseq': [r'\bQuant[- ]?seq\b'],
+    'bisulfite': [r'\bbisulfite[- ]?seq\b', r'\bWGBS\b', r'\bEM[- ]?seq\b'],
+    'atacseq': [r'\bATAC[- ]?seq\b'],
+    'cuttag': [r'\bCUT&Tag\b', r'\bCUT&RUN\b'],
+    'tssseq': [r'\bTSS[- ]?seq\b', r'\bCappable[- ]?seq\b', r'\bRAMPAGE\b', r'\bCLAM[- ]?Cap\b'],
+    'polya_tail': [r'\bTAIL[- ]?seq\b', r'\bPAL[- ]?seq\b', r'\bGMUCT\b', r'\b3P[- ]?seq\b'],
     'rnaseq': [r'(?<!small )(?<!MeRIP-)(?<!Native )(?<!direct )(?<!short-read )\b(?:mRNA|total RNA|RNA)[- ]?seq\b'],
 }
 
@@ -527,6 +570,13 @@ def _named_protocol_branch_impl(row, fields):
             i=chosen[0];return [(row[0],row[1],row[2][tissue_headers[i].start():tissue_headers[i+1].start() if i+1<len(tissue_headers) else len(row[2])])]
         return []
     inst=' '.join(v for _,_,v in field_values(fields,'instrument_model','platform_title'))
+    # v1.7.0 Stage E (E1): a protocol row that enumerates several sample ranges
+    # ("Samples 1-42: ... / Samples 43-54: ...") describes different libraries.
+    # The current member's ordinal is not part of the classifier input, so the
+    # row is kept as a named-but-unassigned row instead of lending one range's
+    # assay text to every member (Stage B GSE52799 class).
+    if len(re.findall(r'(?i)\bSamples?\s+\d+\s*[-–−]\s*\d+\s*:',row[2]))>1:
+        return []
     if re.search(r'PacBio|Sequel|Revio',inst,re.I) and re.search(r'for bulk RNA-seq and PacBio Isoform',row[2],re.I) and re.search(r'for Single-cell RNA-seq',row[2],re.I):
         clauses=re.split(r'(?<=[.;])\s+',row[2])
         return [(row[0],row[1],v) for v in clauses if not re.search(r'for Single-cell RNA-seq',v,re.I)]
@@ -626,8 +676,25 @@ def _named_protocol_branch_impl(row, fields):
             if len(named)==1:branch=next(iter(named))
             if not branch or branch==current_platform:selected.append((row[0],row[1],clause))
         return selected
-    known=r'(?:snRNA[- ]?seq|snATAC[- ]?seq|Bulk RNA[- ]?seq|PacBio Isoform Sequencing \(Iso[- ]seq\)|Single[- ]cell RNA[- ]?seq|Akron[- ]SMRT|Akron ?3|Akron ?5|Nascent RNA(?:/DNA)? capture|RIP[- ]?Seq|Nanopore RNA[- ]?Seq|scRNA[- ]?seq|single[- ]cell RNA sequencing|LRS|SRS|iCLIP(?:[- ]?seq)?|eCLIP(?:[- ]?seq)?|sCLIP(?:[- ]?seq)?|PAR[- ]?CLIP|hiCLIP|MeRIP(?:[- ]?seq)?|m6A[- ]?seq|ONT direct RNA sequencing|direct RNA sequencing|Native RNA[- ]?Seq|R00\d[- ]?ONT[- ]?DRS|R00\d[- ]?DRS|small RNA[- ]?seq|sRNA[- ]?seq|piRNA[- ]?seq|mRNA[- ]?seq|total RNA[- ]?seq|RNA[- ]?seq|CAGE(?:\s*&\s*Iso[- ]?seq)?|Iso[- ]?seq|CLASH|ChIP[- ]?seq|(?:PacBio[- ]?)?DNA[- ]?seq|Omega[- ]?seq|FLASH[- ]?seq(?:-UMI)?)'
-    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed))'
+    # v1.7.0 Stage E (E1): extend the branch-marker vocabulary with the assay
+    # names GEO actually uses for parallel branches (ribosome profiling/Ribo-seq,
+    # PRO/GRO/NET/4sU/TT/BRIC, TRAP/RiboTag, ChIRP, QuantSeq, bisulfite/WGBS/EM-seq,
+    # ATAC, CUT&Tag/CUT&RUN, TSS/Cappable/RAMPAGE, TAIL/PAL/GMUCT/3P). A recognised
+    # marker only lets the existing branch machinery attribute or drop a row; it is
+    # never by itself current-library evidence.
+    # v1.7.0 Stage F (F-P6): GEO prefixes the IP branch with a protein or tag
+    # ("Ψ-RIP seq", "CFIm25-RIP seq"). Recognising the prefix lets this same
+    # branch machinery drop the IP sentence from the parallel RNA-seq member
+    # while the IP member keeps it. It is a branch label, not a task decision.
+    known=r'(?:ribosome profil\w*|ribosomal profil\w*|Ribo[- ]?seq|RiboSeq|ribosome[- ](?:protected )?footprint\w*|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq|4sU[- ]?seq|TT[- ]?seq|BRIC[- ]?seq|SLAM[- ]?seq|RiboTag|EC[- ]?TRAP|TRAP|ChIRP|Quant[- ]?seq|bisulfite[- ]?seq|WGBS|EM[- ]?seq|ATAC[- ]?seq|CUT&Tag|CUT&RUN|TSS[- ]?seq|Cappable[- ]?seq|RAMPAGE|CLAM[- ]?Cap|TAIL[- ]?seq|PAL[- ]?seq|GMUCT|3P[- ]?seq|snRNA[- ]?seq|snATAC[- ]?seq|Bulk RNA[- ]?seq|PacBio Isoform Sequencing \(Iso[- ]seq\)|Single[- ]cell RNA[- ]?seq|Akron[- ]SMRT|Akron ?3|Akron ?5|Nascent RNA(?:/DNA)? capture|(?:[A-Za-z0-9Ψψ]{1,20}[- ]?)?RIP[- ]?Seq|Nanopore RNA[- ]?Seq|scRNA[- ]?seq|single[- ]cell RNA sequencing|LRS|SRS|iCLIP(?:[- ]?seq)?|eCLIP(?:[- ]?seq)?|sCLIP(?:[- ]?seq)?|PAR[- ]?CLIP|hiCLIP|MeRIP(?:[- ]?seq)?|m6A[- ]?seq|ONT direct RNA sequencing|direct RNA sequencing|Native RNA[- ]?Seq|R00\d[- ]?ONT[- ]?DRS|R00\d[- ]?DRS|small[ -]?RNA[- ]?seq|sRNA[- ]?seq|piRNA[- ]?seq|mRNA[- ]?seq|total RNA[- ]?seq|RNA[- ]?seq|CAGE(?:\s*&\s*Iso[- ]?seq)?|Iso[- ]?seq|CLASH|ChIP[- ]?seq|(?:PacBio[- ]?)?DNA[- ]?seq|Omega[- ]?seq|FLASH[- ]?seq(?:-UMI)?)'
+    # v1.7.0 Stage E (E1): allow an optional ' samples' token between the assay
+    # name and the separator ('Ribosome profiling samples: ...').
+    # v1.7.0 Stage F (F-P5): GEO also labels parallel branches with a bracketed
+    # assay tag ("[Cappable-seq] RNA was extracted ...", "[3'-RACE] ...") and
+    # with a construction header ("SmallRNA-seq libraries were prepared ...").
+    # Both are named branch headers: they let the existing machinery attribute
+    # the clause to its own branch instead of lending it to every member.
+    pattern=rf'(?:(?<=^)|(?<=[.;])\s*|\s{{2,}})(?:\[(?P<bassay>(?i:{known}))\]|(?i:(?:Similarly,\s*)?for\s+)?(?P<assay>(?i:{known})|[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)(?i:\s+librar(?:y|ies))?(?i:\s+samples?)?(?:\s*\([^()]{{0,80}}\))?\s*(?:[:,]|[–—-]\s+|(?<=capture)\s+(?:was|were)(?=\s+performed)|(?:were|was)\s+(?:prepared|generated|constructed|made|produced)\b))'
     markers=list(re.finditer(pattern,row[2]))
     if not markers:
         pattern=rf'(?i)(?:^|;\s*)(?:for\s+)?(?P<assay>{known})(?:\s+librar(?:y|ies))?\s*[:,]'
@@ -644,7 +711,7 @@ def _named_protocol_branch_impl(row, fields):
         return [row] if key in current else ([] if current else None)
     matched=[]
     for i,m in enumerate(markers):
-        assay=m['assay'];keys=assay_keys([('protocol_branch',1,assay)]);key=marker_assay_key(assay)
+        assay=m['assay'] or m['bassay'];keys=assay_keys([('protocol_branch',1,assay)]);key=marker_assay_key(assay)
         tokens=re.findall(r'[A-Za-z0-9]+',assay)
         literal=r'(?<![A-Za-z0-9])'+r'[-_ ]*'.join(map(re.escape,tokens))+r'(?![A-Za-z0-9])'
         if (keys and keys & current) or (keys=={'ont_rnaseq'} and current_platform=='ont') or ('isoseq' in keys and current_platform=='pacbio') or (not keys and re.search(literal,label,re.I)):
@@ -667,15 +734,15 @@ def _named_protocol_branch_impl(row, fields):
                 common.append((row[0],row[1],clause))
         return shared+matched+common
     if current and shared:return shared
-    marker_ids={tuple(sorted(assay_keys([('protocol_branch',1,m['assay'])]))) or (m['assay'].lower(),) for m in markers}
+    marker_ids={tuple(sorted(assay_keys([('protocol_branch',1,m['assay'] or m['bassay'])]))) or ((m['assay'] or m['bassay']).lower(),) for m in markers}
     # A lone generic ``For H1-ESC,``-style label can name a sample group,
     # not an assay branch. Only known assay headers or two explicit alternatives
     # make an unmatched row unassigned.
     if len(marker_ids)>1:return []
-    if len(markers)==1 and assay_keys([('protocol_branch',1,markers[0]['assay'])])=={'rnaseq'}:
+    if len(markers)==1 and assay_keys([('protocol_branch',1,markers[0]['assay'] or markers[0]['bassay'])])=={'rnaseq'}:
         platform=platform_scope()
         return [row] if platform is None else platform
-    if current and any(assay_keys([('protocol_branch',1,m['assay'])]) for m in markers):return []
+    if current and any(assay_keys([('protocol_branch',1,m['assay'] or m['bassay'])]) for m in markers):return []
     return platform_scope()
 
 
@@ -707,7 +774,13 @@ def scoped_task_rows(fields):
     Processing of pooled parallel libraries is not library-construction evidence.
     """
     rows = field_values(fields, 'title','description','source_name_ch1','characteristics_ch1','extract_protocol_ch1',
-                        'data_processing','library_strategy','library_selection','molecule_ch1','library_construction_protocol','experimental_protocol','series_title')
+                        'data_processing','library_strategy','library_selection','molecule_ch1','library_construction_protocol','experimental_protocol','series_title',
+                        # v1.7.0 Stage E (E5): the member's own treatment protocol is
+                        # current-member evidence (GSE167341 pulldown vs Input). It is
+                        # admitted only through the same branch scoping as every other
+                        # row, so a shared or sibling treatment paragraph cannot lend
+                        # its assay to this member.
+                        'treatment_protocol_ch1')
     label = ' '.join(v for _,_,v in field_values(fields,'title','characteristics_ch1')).lower()
     total_control = bool(re.search(r'total\s*rna[- ]?seq|molecule subtype: total rna', label))
     strategy={low(v) for _,_,v in field_values(fields,'library_strategy')}
@@ -991,11 +1064,22 @@ def classify_observation(object_id: str, fields: dict[str, list[str]]) -> dict:
     cellular = [r for r in cellular if not (
         re.search(r'\bsingle[- ]cell suspension',r[2],re.I) and
         r not in cell_library and r not in mixed_rt and not (r in partition and single_cell_process) and not re.search(r'\bindividual cells? (?:were )?(?:barcoded|indexed|sequenced|profiled)|\b(?:barcoded gel[- ]bead emulsions|GEM generation|single[- ]cell (?:cDNA )?libraries)\b',r[2],re.I))]
+    # v1.7.0 Stage E (E3): "cell line(s) individually barcoded" describes sample
+    # multiplexing of a bulk pool, not physical cell-level partitioning; keep
+    # clauses that also state a real single-cell process.
+    cellular = [r for r in cellular if not (
+        re.search(r'\bcell lines?\b', r[2], re.I) and
+        not re.search(r'\bsingle[- ](?:cell|nucleus)\b|\bcell barcode\b|\bGEM\b|\b10x\b', r[2], re.I))]
     identity_rows=field_values(fields,'title','description','source_name_ch1','characteristics_ch1')
     direct_cell_identity=clauses_with_positive_context(identity_rows,[
         r'(?<!pseudo[- ])\b(?:single|individual) (?:[a-z0-9+_.-]+ ){0,2}(?:cell|oocyte|blastomere)\b'
     ])
     direct_cell_identity=[r for r in direct_cell_identity if not re.search(r'\bsingle[- ]cell suspension',r[2],re.I)]
+    # v1.7.0 Stage E (E3): a negative or non-applicable annotation value
+    # ("visual annotation for single cell data: NA") is a record-keeping field,
+    # not a declaration that this library is cell-resolved.
+    direct_cell_identity=[r for r in direct_cell_identity
+                          if not re.search(r':\s*(?:n/?a|none|no|not applicable|absent|false)\s*$', r[2], re.I)]
     cellular += direct_cell_identity
     cellular += clauses_with_positive_context(field_values(fields,"library_source"), [r"^transcriptomic single cell$"])
     cellular += clauses_with_positive_context(field_values(fields,"characteristics_ch1"), [r"^number of cells sorted:\s*1(?:\.0)?$"])
@@ -1003,6 +1087,34 @@ def classify_observation(object_id: str, fields: dict[str, list[str]]) -> dict:
     direct_bulk += clauses_with_positive_context(rows,[r'\bfor bulk\b.{0,60}\bseq\b.{0,60}\blibraries were (?:generated|prepared|constructed)\b'])
     extraction_rows = scope_named_rows(field_values(fields, "extract_protocol_ch1", "extract_protocol", "library_construction_protocol", "description", "title"),fields)
     extraction = clauses_with_positive_context(extraction_rows, RNA_EXTRACTION)
+    # v1.7.0 Stage E follow-up (E1 own-branch retention): RNA extraction from
+    # tissue, cells or a lysate is an upstream material step that parallel
+    # libraries in one study share. Branch scoping must still prevent a sibling
+    # assay's *identity* from reaching this member, but it must not erase the
+    # current member's own material-preparation evidence (GSE128680
+    # GSM3682332: the member's own TRAP row carries the extraction sentence).
+    # Only extraction/population material evidence is re-read unscoped; assay
+    # identity, special-assay and task evidence keep their branch scoping.
+    if not extraction:
+        extraction = clauses_with_positive_context(
+            field_values(fields, "extract_protocol_ch1", "extract_protocol",
+                         "library_construction_protocol", "description", "title"),
+            RNA_EXTRACTION)
+    # A clause that attaches the extraction to a *sibling* assay's material
+    # ("Total RNA was harvested from the Ribo-seq samples ...", "For Ribo-seq,
+    # RNA was extracted ...") describes another library, not this member. It
+    # must not supply this member's extraction evidence, and it must not be
+    # combined with a separately collected population identity (Owner review
+    # 6169353149 item 2). Applied to both the scoped and the fallback path.
+    # Directional: the clause must take its material *from* the sibling assay's
+    # samples or libraries ("RNA was harvested from the Ribo-seq samples").
+    # A clause that merely mentions a sibling assay elsewhere is not affected.
+    sibling_material = re.compile(
+        r'\b(?:from|of|in)\s+(?:the\s+)?(?:ribosomal profiling|ribosome profiling|Ribo[- ]?seq|small RNA|'
+        r'ChIP[- ]?seq|ATAC[- ]?seq|CUT&Tag|CUT&RUN|single[- ]cell|10x|QuantSeq|MeRIP|m6A|CLIP|ChIRP|'
+        r'nascent RNA|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq)\b[^.;]{0,30}'
+        r'\b(?:samples?|librar(?:y|ies))\b', re.I)
+    extraction = [c for c in extraction if not sibling_material.search(c[2])]
     # Purifying RNA after an already separate reaction/lysate is a downstream
     # cleanup step, not evidence that the observational unit was a population.
     tissue_homogenized=clauses_with_positive_context(extraction_rows,[r'\btissue was homogenized\b'])
@@ -1026,6 +1138,12 @@ def classify_observation(object_id: str, fields: dict[str, list[str]]) -> dict:
     non_rna_population_path = (explicit_non_rna_strategy or genomic_library) and bool(population_identity) and bool(population or dna_extraction)
     provenance_rows = scope_named_rows(field_values(fields, "extract_protocol_ch1", "library_construction_protocol", "description", "title"),fields)
     provenance = clauses_with_positive_context(provenance_rows, POPULATION_LIBRARY_PROVENANCE)
+    # v1.7.0 Stage E (E3): an affinity/capture sentence is not ordinary
+    # population-to-library provenance.
+    provenance=[r for r in provenance if not re.search(r'\b(?:immunoprecipitat\w*|pulldown|pull[- ]down|CLIP)\b', r[2], re.I)]
+    # The same sibling-material guard applies to provenance: a chain that names
+    # another assay's samples/libraries is not this member's provenance chain.
+    provenance=[r for r in provenance if not sibling_material.search(r[2])]
     # Two linked sentences in one current-library field can establish the
     # origin and RNA preparation without an extraction-method catchphrase.
     for row in provenance_rows:
@@ -1220,12 +1338,88 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
 
     special_hits: dict[str, list[tuple[str, int, str]]] = {}
     task_rows = scoped_task_rows(fields)
+    # v1.7.0 Stage E follow-up r3 (Owner review 6169353149 item 1): a sentence
+    # whose *subject* is another assay's samples or libraries describes a
+    # sibling branch, even when it appears in this member's own aggregate
+    # fields ("Ribosomal profiling samples were made into libraries using the
+    # Illumina Truseq small RNA kit"). Such a clause cannot supply this
+    # member's special-assay identity.
+    sibling_subject = re.compile(
+        r'^(?:for\s+)?(?P<assay>ribosomal profiling|ribosome profiling|Ribo[- ]?seq|small RNA|ChIP[- ]?seq|'
+        r'ATAC[- ]?seq|CUT&Tag|CUT&RUN|single[- ]cell|10x|QuantSeq|MeRIP|m6A|CLIP|ChIRP|'
+        r'nascent RNA|PRO[- ]?seq|GRO[- ]?seq|NET[- ]?seq)\b[^.;]{0,40}\b(?:samples?|librar(?:y|ies))\b', re.I)
+    # Owner review 6181994709: the guard is conditional on the current member's
+    # own identity. A clause that names the member's own assay ("Small RNA
+    # samples were made into libraries using the Illumina TruSeq Small RNA kit"
+    # for a small-RNA library) keeps its special-assay meaning; the same clause
+    # only describes a sibling branch for a member whose identity is a different
+    # assay.
+    member_identity = ' '.join(v for _, _, v in field_values(
+        fields, 'title', 'description', 'source_name_ch1', 'characteristics_ch1',
+        'library_strategy', 'library_selection', 'molecule_ch1'))
+    # A protocol cross-reference names another library's method; it is not a
+    # current measurement by itself (Owner review 6206904028 item 3).
+    protocol_mention = re.compile(
+        r'(?:protocols? (?:are|is) (?:also )?available|as (?:described|detailed) (?:in|previously|elsewhere)|'
+        r'described (?:in|previously|elsewhere)|see (?:also )?(?:the )?|'
+        r'according to (?:the )?(?:published|established|previous)|following (?:the )?(?:published|established|previous)|'
+        r'per (?:the )?(?:established|published|standard|previous) protocol)', re.I)
     for category, patterns in SPECIAL_TASKS.items():
         hits = clauses_with_positive_context(task_rows, patterns)
         # Downstream processing can describe several assay branches. Only a
         # current Library strategy declaration or corroborated preparation /
         # member identity establishes a special measurement, not analysis alone.
-        attributable=[r for r in hits if r[0]!='data_processing' or re.match(r'Library strategy:',r[2],re.I)]
+        attributable = []
+        for r in hits:
+            if r[0] == 'data_processing' and not re.match(r'Library strategy:', r[2], re.I):
+                continue
+            sibling = sibling_subject.search(r[2])
+            if sibling and sibling.group('assay').lower() not in member_identity.lower():
+                continue
+            # v1.7.0 Stage F closure (Owner review 6206904028 item 3): a clause
+            # that only *refers* to sibling protocols ("Detailed protocols are
+            # also available for library construction for PAL-seq V2 and
+            # TAIL-seq", "per established protocol") mentions other assays; it
+            # does not measure them. An end-tag hit from such a clause is kept
+            # only when the member's own identity names the assay; a capture/IP
+            # hit from such a clause is kept only when the member declares its
+            # own capture role.
+            if protocol_mention.search(r[2]):
+                if category in {'interaction_capture', 'rna_immunoprecipitation',
+                                'rna_modification_ip', 'protein_rna_crosslink_capture'}:
+                    if not re.search(r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|captur\w*|antibody)\b',
+                                     member_identity, re.I):
+                        continue
+                else:
+                    named = assay_keys([('clause', 0, r[2])])
+                    if not (named & assay_keys(field_values(
+                            fields, 'title', 'description', 'characteristics_ch1'))):
+                        continue
+            # v1.7.0 Stage F closure second pass (Owner review 6206904028 item
+            # 2): a TCP-seq paragraph about the SSU/RS/DS footprints or the
+            # translation-complex "tt pool" is a sibling fraction. It is not
+            # this member's RNA-seq library when the member's own title says
+            # TCL/TP RNA or otherwise does not name the footprint fraction.
+            if category == 'ribosome_profiling' and re.search(
+                    r'\b(?:SSU|RS|DS)\b.{0,100}\b(?:RNA|de-crosslink)|\btt pool\b', r[2], re.I) and not re.search(
+                    r'\b(?:SSU|RS|DS|tt pool|footprint|ribosome profil)', member_identity, re.I):
+                continue
+            # v1.7.0 Stage F closure second pass (Owner review 6206904028 item
+            # 2): an explicit "For Quant-seq (...)" header inside a shared
+            # protocol row opens a sibling branch even when the branch marker
+            # carries a parenthetical label. Keep the hit only when this
+            # member's own identity/strategy names that assay.
+            header = re.match(
+                r'(?i)^\s*(?:similarly,\s*)?for\s+(.+?)(?=\s*\(|\s*[:,]|\s+(?:RNA|samples?|librar|were|was)\b)',
+                r[2])
+            if header:
+                header_keys = assay_keys([('header', 0, header.group(1))])
+                member_keys = assay_keys(field_values(
+                    fields, 'title', 'description', 'characteristics_ch1', 'library_strategy'))
+                if header_keys and not (header_keys & member_keys) and \
+                        header.group(1).strip().lower() not in member_identity.lower():
+                    continue
+            attributable.append(r)
         if attributable:
             special_hits[category] = attributable
     # A current member can carry a one-assay QuantSeq statement in an
@@ -1239,6 +1433,19 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         special_hits.setdefault('end_tag', []).extend(direct_quantseq)
     identity_rows=field_values(fields,'title','description','source_name_ch1','characteristics_ch1')
     identity_text=' '.join(v for _,_,v in identity_rows)
+    # v1.7.0 Stage E r4 (Owner review 6181994709 item 2): a current library can
+    # declare an m6A/MeRIP assay in its own strategy statement instead of in the
+    # sample title. That declaration is member-scoped strategy evidence, so it
+    # joins the identity rows for the existing MeRIP-IP decision below. The
+    # decision still needs a member-scoped IP role and still refuses any member
+    # whose own identity says "input": the unenriched Input neighbour of the
+    # same series remains a conventional library (Stage D E2/E5 semantics).
+    merip_strategy=clauses_with_positive_context(
+        field_values(fields,'data_processing'),
+        [r'^(?:Library strategy|Assay type|Library type):\s*(?:MeRIP(?:[- ]?seq)?|m6A[- ]?seq)\b'])
+    if merip_strategy:
+        identity_rows=identity_rows+merip_strategy
+        identity_text=identity_text+' '+' '.join(v for _,_,v in merip_strategy)
     # CAGE is an established end-tag assay even when the submitter omits the
     # ``-seq`` suffix.  Require a current-object assay identity rather than a
     # study/background mention, then retain its attributable cap-trap process.
@@ -1268,7 +1475,7 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     if merip_ip:
         selection_hits=clauses_with_positive_context(task_rows,[r'anti[- ]?m6A antibod',r'm6A immunoprecipitation',r'pooled RNA\b.{0,90}\bantibody[- ]coupled beads',r'bound RNA was eluted'])
         identity_hits=clauses_with_positive_context(identity_rows,[r'\b(?:MeRIP(?:[- ]?seq)?|m6A[- ]?seq)\b.{0,100}(?:\bIP\b|[_-]ip\b|immunoprecipitat)'])
-        special_hits['rna_modification_ip']=identity_hits+selection_hits
+        special_hits['rna_modification_ip']=identity_hits+selection_hits+merip_strategy
     merip_input=bool(re.search(r'\b(?:MeRIP(?:[- ]?seq)?|m6A[- ]?seq)\b',identity_text,re.I) and
                      re.search(r'\binput\b|[_-]input\b',identity_text,re.I))
     input_prep=[]
@@ -1290,7 +1497,140 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
                 not re.search(r'\b(?:antibody|immunoprecipitat|bound RNA|beads)\b',row[2],re.I)):
                 input_prep.append(row)
 
+    # v1.7.0 Stage E (E2/E5): a current member whose own identity declares an
+    # IP/pulldown role *and* whose own branch-scoped process text describes
+    # crosslinking plus pulldown for the target RNA is an interaction-capture
+    # library. Both halves are required: the role must be declared on this
+    # member (pulldown: Yes or a standalone IP label) and the process must
+    # survive branch scoping. A shared treatment paragraph alone, or an
+    # antibody-free Input neighbour carrying the same paragraph, is not
+    # excluded by this rule (Stage A D2, Stage D E5).
+    ip_role = clauses_with_positive_context(identity_rows, [
+        r'\bpulldown:\s*yes\b', r'(?<![A-Za-z])IP(?![A-Za-z])'])
+    ip_process = clauses_with_positive_context(task_rows, [
+        r'\bcrosslink\w*\b[^.;]{0,140}\bpulldown\b', r'\bpulldown\b[^.;]{0,140}\bcrosslink\w*\b'])
+    if ip_role and ip_process:
+        special_hits.setdefault('interaction_capture', []).extend(ip_role + ip_process)
     preparation_rows=[row for row in task_rows if row[0] in {'extract_protocol_ch1','library_construction_protocol','experimental_protocol'}]
+    # v1.7.0 Stage F final 33-key audit (Owner review 6256883131): member-owned
+    # chemical/epitranscriptomic and affinity-capture roles that the generic
+    # RNA-seq construction path must not override.
+    bisulfite_process = clauses_with_positive_context(preparation_rows, [
+        r'\bBisulfite treatment was performed\b', r'\bbisulfite converted genome\b'])
+    if bisulfite_process:
+        special_hits.setdefault('rna_modification_chemical', []).extend(bisulfite_process)
+    fraction_ip = clauses_with_positive_context(
+        field_values(fields, 'characteristics_ch1'), [r'^fraction:\s*IP\b'])
+    if fraction_ip and not re.search(r'\b(?:input|unenriched)\b', member_identity, re.I):
+        special_hits.setdefault('interaction_capture', []).extend(fraction_ip)
+    antibody_ip = clauses_with_positive_context(
+        field_values(fields, 'characteristics_ch1'),
+        [r'^(?:[A-Za-z0-9 _-]+ )?antibody:\s*(?!none\b)\S'])
+    immunoprecipitated_rna = clauses_with_positive_context(
+        preparation_rows, [r'\bImmunoprecipitated (?:and total )?RNA\b'])
+    if (antibody_ip and immunoprecipitated_rna
+            and re.search(r'(?<![A-Za-z])IP(?![A-Za-z])', member_identity, re.I)):
+        special_hits.setdefault('rna_immunoprecipitation', []).extend(
+            antibody_ip + immunoprecipitated_rna)
+    clicked_identity = clauses_with_positive_context(identity_rows, [r'\bClicked\b'])
+    nascent_capture_process = clauses_with_positive_context(
+        field_values(fields, 'extract_protocol_ch1', 'library_construction_protocol',
+                     'experimental_protocol'),
+        [r'\bNascent RNA/DNA capture\b'])
+    if clicked_identity and nascent_capture_process:
+        special_hits.setdefault('nascent_rna', []).extend(
+            clicked_identity + nascent_capture_process)
+    # v1.7.0 Stage F final review (Owner review 6256079654): an Input-role
+    # member whose only own preparation statement is "Immunoprecipitated RNA"
+    # (no For-RNA-seq / uncaptured-input branch) does not have positive
+    # evidence of an ordinary input transcriptome. Keep it fail-closed rather
+    # than letting the same IP paragraph supply a conventional construction.
+    input_ip_rows = [row for row in preparation_rows
+                     if re.search(r'\bimmunoprecipitated RNA\b', row[2], re.I)]
+    input_ip_only = bool(
+        re.search(r'\b(?:input|unenriched)\b', member_identity, re.I)
+        and input_ip_rows
+        and not any(re.search(r'\bFor RNA-seq\b|\binput RNA was\b|\binput samples? were\b',
+                              row[2], re.I)
+                    for row in preparation_rows))
+    # v1.7.0 Stage F closure second pass (Owner review 6206904028 item 2): when
+    # the member's own protocol states that the input arm was sequenced as
+    # RNA-seq, a shared pulldown paragraph belongs to the pull-down siblings
+    # ("RNA-seq" vs "Pull-down" member titles). The input arm keeps its ordinary
+    # library; a member whose own identity declares pull-down/IP is unaffected.
+    input_arm_process = clauses_with_positive_context(preparation_rows, [
+        r'\binput (?:is|was) treated as RNA-seq\b',
+        r'\binput (?:samples?|RNA)\b.{0,90}\b(?:RNA-seq|librar)'])
+    if input_arm_process and not re.search(
+            r'\bpull[- ]?down\b|(?<![A-Za-z])IP(?![A-Za-z])', identity_text, re.I):
+        for _name in ('interaction_capture', 'rna_immunoprecipitation',
+                      'rna_modification_ip', 'protein_rna_crosslink_capture'):
+            special_hits.pop(_name, None)
+    # v1.7.0 Stage F closure third pass (Owner review 6206904028 item 1):
+    # ChIRP is a capture assay even when the member title omits "-seq"; the
+    # current member's own CHIRP identity is the role evidence.
+    chirp_identity = clauses_with_positive_context(identity_rows, [r'\bCHIRP\b'])
+    if chirp_identity:
+        special_hits.setdefault('interaction_capture', []).extend(chirp_identity)
+    # A polysome-profiling series can deposit its gradient fractions with
+    # sample codes instead of assay names. For an OTHER-strategy member whose
+    # own protocol carries the polysome-profiling library step and whose
+    # identity does not name an ordinary RNA-seq/iCLIP/RIP library, the
+    # fraction is the measurement object. RNA-seq siblings in the same series
+    # keep their structured RNA-seq strategy and are not affected.
+    polysome_series = any(re.search(r'\bpolysome profil\w*', v, re.I)
+                          for _, _, v in field_values(fields, 'series_overall_design',
+                                                      'series_summary', 'series_title'))
+    if polysome_series and strategy_values == {'other'}:
+        member_polysome = clauses_with_positive_context(preparation_rows, [r'\bpolysome profil\w*\b'])
+        if member_polysome and not re.search(
+                r'\b(?:RNA[- ]?seq|RNAseq|iCLIP|RIP|input)\b', member_identity, re.I):
+            special_hits.setdefault('ribosome_profiling', []).extend(member_polysome)
+    # v1.7.0 Stage F final review (Owner review 6256079654): a current member's
+    # own Data processing line can declare the library strategy even when the
+    # Extraction protocol is a shared multi-assay paragraph. "Library strategy:
+    # Amplicon sequencing" is a member-owned targeted-amplicon declaration and
+    # cannot be overridden by a generic mRNA-seq sentence from a sibling branch.
+    amplicon_strategy = clauses_with_positive_context(
+        field_values(fields, 'data_processing'),
+        [r'^Library strategy:\s*Amplicon sequencing\b'])
+    if amplicon_strategy:
+        special_hits.setdefault('targeted_rna', []).extend(amplicon_strategy)
+    # v1.7.0 Stage F closure second pass (Owner review 6206904028 item 1): a
+    # member whose own fraction identity is polyribosome/TRAP-selected measures
+    # that bound fraction, not the whole transcriptome. Both halves are
+    # member-scoped: nuclear/whole-cell members of the same series share the
+    # TRAP paragraph but not the polyribosome identity, so they stay ordinary.
+    # RNC-seq likewise selects ribosome-nascent-chain complexes (translatome),
+    # and a FLAG-tagged RNA-binding-protein IP followed by RNA library
+    # construction is an RNA-IP even when the title calls the library "mRNA seq".
+    polysome_identity = clauses_with_positive_context(identity_rows, [
+        r'\bcellular component:\s*polyribosom\w*',
+        r'\bisolation method:\s*\S*polysom\w*',
+        r'\b(?:polyribosom\w*|polysome)[- ]associated\b'])
+    polysome_process = clauses_with_positive_context(preparation_rows, [
+        r'\bpolyribosom\w* isolation\b', r'\bTRAP procedure\b',
+        r'\bpolysome isolation\b'])
+    if polysome_identity and polysome_process:
+        special_hits.setdefault('ribosome_profiling', []).extend(
+            polysome_identity + polysome_process)
+    rnc_identity = clauses_with_positive_context(identity_rows, [
+        r'\bRNC[- ]?seq\b', r'\bribosome[- ]nascent[- ]chain\b'])
+    rnc_process = clauses_with_positive_context(preparation_rows, [
+        r'\bRNC[- ]?(?:RNA|mRNA)\b', r'\bribosome[- ]nascent[- ]chain complexes?\b'])
+    if rnc_identity and rnc_process:
+        special_hits.setdefault('ribosome_profiling', []).extend(rnc_identity + rnc_process)
+    flag_ip_identity = clauses_with_positive_context(identity_rows, [
+        r'\b[A-Za-z0-9]+[- ]FLAG\b'])
+    flag_ip_process = clauses_with_positive_context(preparation_rows, [
+        r'\banti[- ]FLAG\b.{0,80}\bimmunoprecipitat\w*',
+        r'\bimmunoprecipitat\w*\b.{0,80}\banti[- ]FLAG\b'])
+    flag_rna_library = clauses_with_positive_context(preparation_rows, [
+        r'\bpurified RNA\b.{0,140}\b(?:library|sequenc)',
+        r'\bRNA\b.{0,120}\bKAPA RNA hyperPrep\b'])
+    if flag_ip_identity and flag_ip_process and flag_rna_library:
+        special_hits.setdefault('rna_immunoprecipitation', []).extend(
+            flag_ip_identity + flag_ip_process)
     molecular_hits,molecular_unassigned,current_input,molecular_input_prep=molecular_capture_process(fields,preparation_rows)
     if ordinary_role:
         molecular_unassigned=[]
@@ -1413,6 +1753,12 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         # Isolated receptor acronyms in cell sorting/clinical resource names
         # do not identify a receptor-sequencing library.
         immune=[r for r in immune if not re.search(r'\bBCR(?:::|-|/| )ABL1\b|\bBiospecimen Core Resource\s*\(BCR\)|\b(?:antibodies|lineage[- ]|TCR[- ]?[αβ]|TCR negative T cells)' ,r[2],re.I)]
+        # v1.7.0 Stage F closure (Owner review 6206904028 item 3): TCR/BCR
+        # *stimulation* or antibody activation of T cells is an experimental
+        # treatment, not a receptor-sequencing library. Keep the hit only when
+        # the same clause also declares a receptor-sequencing measurement.
+        immune=[r for r in immune if not re.search(r'\b(?:stimulat\w*|activation|anti-CD3|anti-CD28)\b', r[2], re.I)
+                or re.search(r'\b(?:TCR|BCR)[- ]?(?:seq|sequencing|repertoire)\b', r[2], re.I)]
         current_gex=clauses_with_positive_context(identity_rows,[r'(?<![a-z0-9])GEX(?![a-z0-9])',r'library type:\s*(?:gene expression|mRNA)'])
         current_gex+=clauses_with_positive_context(preparation_rows,[r'\b(?:A |The )?gene expression library was (?:generated|prepared)\b'])
         current_other=clauses_with_positive_context(identity_rows,[r'(?<![a-z0-9])(?:HTO|ADT|Abseq)(?![a-z0-9])'])
@@ -1459,6 +1805,23 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
             and re.search(r'\bpanels?\b.{0,160}\b[\d,]+ (?:probes|genes)\b',row[2],re.I)):
             probe_panel.append(row)
     if probe_panel:special_hits.setdefault('targeted_rna',[]).extend(probe_panel)
+    # v1.7.0 Stage E r4 (Owner review 6181994709 item 1): a member whose own
+    # branch-scoped preparation rows describe a region-restricted RNA amplicon
+    # library ("The library preparation of RNA-AMP-seq was performed ... a first
+    # PCR amplifies each region per sample", "Amplicon sequencing") measures
+    # selected regions of the current library, not the whole transcriptome. The
+    # rows are scoped exactly like every other preparation fact, so a sibling
+    # amplicon experiment described elsewhere in the series (for example only in
+    # series_overall_design) cannot restrict this member.
+    amplicon_library=[]
+    for row in preparation_rows:
+        text=row[2]
+        if (re.search(r'\bRNA[- ]?AMP[- ]?seq\b',text,re.I)
+            or re.search(r'\bIMPLICON\b',text,re.I)
+            or re.search(r'\bamplicon sequenc\w*\b',text,re.I)) and \
+                re.search(r'\b(?:RNA|cDNA|transcripts?|RT[- ]?PCR)\b',text,re.I):
+            amplicon_library.append(row)
+    if amplicon_library:special_hits.setdefault('targeted_rna',[]).extend(amplicon_library)
     # Require a library-role declaration, or a terminal method label whose
     # meaning is corroborated by the actual barcode workflow. A filename,
     # treatment acronym, or combined RNA-and-ADT object is not a pure tag assay.
@@ -1471,6 +1834,34 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     if feature_abbreviation and feature_definition:feature_identity+=feature_abbreviation+feature_definition
     feature_identity+=clauses_with_positive_context(preparation_rows,[r'\bCell surface protein feature libraries were prepared\b'])
     genomic_preparation=clauses_with_positive_context(preparation_rows,[r'\bGenome[- ]wide mapping of R[- ]loops\b.{0,100}\bCUT[&-]Tag\b',GENOMIC_DNA_LIBRARY_INPUT])
+    # v1.7.0 Stage F (F-P5) and closure (Owner review 6206904028 items 1/3): a
+    # member whose own identity declares the unenriched Input of an assay series
+    # ("Ribotag input sample 1", "HSUR 2-positive sample input") carries the
+    # series' assay identity but is not itself that special measurement. The
+    # exemption needs both halves: the member-scoped Input role and the absence
+    # of any capture/IP/pulldown role on that same member. Capture-family hits
+    # are dropped for such a member; other categories are dropped only when the
+    # hit has no member-attributable row. A genuine special library declares its
+    # own role, and a restricted *selection* (targeted_rna) is never exempted.
+    input_role_text = ' '.join(v for _, _, v in field_values(fields, 'title', 'characteristics_ch1'))
+    if re.search(r'\b(?:input|unenriched)\b', member_identity, re.I) and not re.search(
+            r'\b(?:immunoprecipitat\w*|ip|pulldown|pull[- ]down|crosslink\w*|captur\w*|chirp)\b', input_role_text, re.I):
+        for _name in list(special_hits):
+            if _name in {'interaction_capture', 'rna_immunoprecipitation',
+                         'rna_modification_ip', 'protein_rna_crosslink_capture'}:
+                del special_hits[_name]
+            elif _name != 'targeted_rna' and all(
+                    named_protocol_branch((hit[0], hit[1], hit[2]), fields) in (None, [])
+                    for hit in special_hits[_name]):
+                del special_hits[_name]
+    # v1.7.0 Stage F final review (Owner review 6256079654): an Input-role
+    # member whose own identity declares in-vitro-transcribed (IVT) RNA is a
+    # synthetic control, not an uncaptured cellular input transcriptome. The
+    # IVT identity is member-owned and survives the generic Input exemption.
+    ivt_input = clauses_with_positive_context(identity_rows, [
+        r'\bin vitro transcribed \(IVT\) RNA\b', r'\bIVT RNA\b'])
+    if ivt_input and re.search(r'\b(?:input|unenriched)\b', member_identity, re.I):
+        special_hits.setdefault('synthetic_rna_control', []).extend(ivt_input)
     structured_rna = bool(strategy_values & {"rna-seq", "rna_seq"})
     structured_other_only = bool(strategy_values) and not structured_rna and strategy_values <= {"other"}
     explicit_non_rna = bool(strategy_values & NON_RNA_STRATEGIES)
@@ -1484,6 +1875,14 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
     rna_text+=gex
     if ordinary_role:rna_text+=explicit_input+direct_identity
     genomic_dna = 'genomic'  in source_values and not transcriptomic and any('genomic dna' in low(v) for _,_,v in field_values(fields,'molecule_ch1'))
+    # v1.7.0 Stage F closure (Owner review 6206904028 item 1): a member whose own
+    # rows declare an rNMP/ribose-seq library of genomic DNA is a DNA object; the
+    # shared WGS/WGBS construction wording must not make it a transcriptome target.
+    rnmp_dna = any(re.search(r'\b(?:ribose[- ]seq|rNMP (?:capture|map\w*)|ribonucleotide (?:monophosphate|mapping))\b', v, re.I)
+                   and re.search(r'\b(?:genomic DNA|WGS|WGBS|whole[- ]genome)\b', v, re.I)
+                   for _, _, v in field_values(fields, 'title', 'description', 'extract_protocol_ch1',
+                                               'library_construction_protocol', 'experimental_protocol'))
+    genomic_dna = genomic_dna or rnmp_dna
 
     evidence = []
     rules = []
@@ -1535,6 +1934,10 @@ def classify_task(object_id: str, fields: dict[str, list[str]]) -> dict:
         state='unknown';category='unresolved'
         evidence+=ev(object_id,'TASK_AFFINITY_ROLE_UNASSIGNED_V1',affinity_unassigned)
         rules.append('TASK_AFFINITY_ROLE_UNASSIGNED_V1')
+    elif input_ip_only:
+        state='unknown';category='unresolved'
+        evidence+=ev(object_id,'TASK_INPUT_CAPTURE_ROLE_UNASSIGNED_V1',input_ip_rows)
+        rules.append('TASK_INPUT_CAPTURE_ROLE_UNASSIGNED_V1')
     elif (broad or construction or input_prep) and (structured_rna or transcriptomic or rna_text):
         state = "target_transcriptome"
         category = "conventional_transcriptome"

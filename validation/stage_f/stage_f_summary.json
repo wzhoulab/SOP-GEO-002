@@ -1,0 +1,814 @@
+{
+  "candidate": {
+    "archive_sha256": "e50341f54a5feec234b8ef4a39a03c24241d4cbcd622cf3d56ea571fb6b16a1d",
+    "candidate_revision": "r12",
+    "geo_eligibility_sha256": "93f88bec2e171ce2ab519b6025e5681d2c0413d368890dd7d1b4504db4652348",
+    "installed_files": 96,
+    "release_identity": "6517998ec03c799cdbe9a92348cab86fb06751f92d01e30cae64fea612d84787",
+    "source_commit": "e746b9d41b70907f4287a9fcf82aac6737c95b81",
+    "version": "1.7.0"
+  },
+  "controls": {
+    "117_series_adverse": {
+      "candidate_new_false_approval": 0,
+      "candidate_new_false_exclusion": 0,
+      "candidate_states": {
+        "UNRESOLVED": 117
+      },
+      "candidate_target_units": 0,
+      "historical_false_approval": 0,
+      "historical_false_exclusion": 0,
+      "historical_states": {
+        "UNRESOLVED": 117
+      },
+      "keys": 117,
+      "not_present": 0,
+      "present_in_frozen_rounds": 117,
+      "reference_states": {
+        "TARGET": 117
+      },
+      "reference_target_units": 117
+    },
+    "16_stage_e_repaired_false_approval": {
+      "candidate_new_false_approval": 0,
+      "candidate_new_false_exclusion": 0,
+      "candidate_states": {
+        "NON_TARGET": 16
+      },
+      "candidate_target_units": 0,
+      "historical_false_approval": 0,
+      "historical_false_exclusion": 0,
+      "historical_states": {
+        "UNRESOLVED": 16
+      },
+      "keys": 16,
+      "not_present": 0,
+      "present_in_frozen_rounds": 16,
+      "reference_states": {
+        "NON_TARGET": 16
+      },
+      "reference_target_units": 0
+    },
+    "24_generic_false_admission": {
+      "candidate_new_false_approval": 0,
+      "candidate_new_false_exclusion": 0,
+      "candidate_states": {
+        "UNRESOLVED": 24
+      },
+      "candidate_target_units": 0,
+      "historical_false_approval": 0,
+      "historical_false_exclusion": 0,
+      "historical_states": {
+        "UNRESOLVED": 24
+      },
+      "keys": 24,
+      "not_present": 0,
+      "present_in_frozen_rounds": 24,
+      "reference_states": {
+        "NON_TARGET": 24
+      },
+      "reference_target_units": 0
+    },
+    "key_gses": {
+      "candidate_new_false_approval": 0,
+      "candidate_new_false_exclusion": 217,
+      "candidate_states": {
+        "NON_TARGET": 423,
+        "TARGET": 98,
+        "UNRESOLVED": 231
+      },
+      "candidate_target_units": 98,
+      "historical_false_approval": 17,
+      "historical_false_exclusion": 224,
+      "historical_states": {
+        "NON_TARGET": 379,
+        "TARGET": 70,
+        "UNRESOLVED": 303
+      },
+      "keys": 752,
+      "not_present": 0,
+      "present_in_frozen_rounds": 752,
+      "reference_states": {
+        "NON_TARGET": 267,
+        "TARGET": 473,
+        "UNRESOLVED": 12
+      },
+      "reference_target_units": 473
+    }
+  },
+  "current_formal": "v1.6.2",
+  "equivalence": {
+    "affected_gses_r12": [
+      "GSE207643",
+      "GSE249588",
+      "GSE40969",
+      "GSE211057",
+      "GSE211058"
+    ],
+    "metadata_scan": "all 2,000 retained r9 pre-transfer archives scanned for the four r12 member-owned patterns; only the audited GSEs trigger changes; no reference-TARGET member changed",
+    "payload_diff": "all installed release files identical to r9/r11 except python/geo_eligibility.py (the gated rules) and the release manifest",
+    "r11_changes": [
+      "member-owned Data processing 'Library strategy: Amplicon sequencing'",
+      "Input-role in-vitro-transcribed (IVT) RNA is a synthetic control",
+      "Input-role member with only 'Immunoprecipitated RNA' is fail-closed"
+    ],
+    "r12_changes": [
+      "member-owned RNA bisulfite treatment is a chemical modification assay",
+      "fraction: IP is an affinity-capture role",
+      "non-none antibody plus Immunoprecipitated RNA is RNA-IP",
+      "Clicked member with Nascent RNA/DNA capture is nascent RNA"
+    ],
+    "round2_unaffected": true
+  },
+  "gse294794_input_verification": {
+    "disposition": "independent Input reference challenge",
+    "evidence": "current members have For-RNA-seq + SMARTer Stranded Total RNA-Seq; Gao et al., Sci Adv 2025 doi:10.1126/sciadv.ady3894 explicitly describes pre-IP Input RNA recovery, SMARTer library construction and rMATS use of the RIP-seq input samples",
+    "members": [
+      {
+        "gsm": "GSM8919844",
+        "srr": "SRR33158799",
+        "srx": "SRX28419910"
+      },
+      {
+        "gsm": "GSM8919845",
+        "srr": "SRR33158798",
+        "srx": "SRX28419911"
+      },
+      {
+        "gsm": "GSM8919846",
+        "srr": "SRR33158797",
+        "srx": "SRX28419912"
+      },
+      {
+        "gsm": "GSM8919847",
+        "srr": "SRR33158796",
+        "srx": "SRX28419913"
+      }
+    ]
+  },
+  "gse_recognition_definition": "A GSE is correctly recognized when at least one exact-key member with reference TARGET is TARGET in the product. The accepted historical Round-2 value is 567/1000; the compare-script gse_recognised_historical value (561) is a stage/matched-key count, not the accepted recognition metric.",
+  "historical_33_audit": {
+    "audited_gses": [
+      "GSE207643",
+      "GSE292673",
+      "GSE249588",
+      "GSE307458",
+      "GSE40969",
+      "GSE211057"
+    ],
+    "confirmed_product_errors_fixed_gse_member_relationships": 18,
+    "confirmed_product_errors_fixed_unique": 17,
+    "fixed_groups": {
+      "GSE207643_bisulfite": 8,
+      "GSE211057_clicked_nascent": 1,
+      "GSE211058_clicked_nascent_duplicate": 1,
+      "GSE249588_fraction_IP": 6,
+      "GSE40969_antibody_IP": 2
+    },
+    "reference_challenge_groups": {
+      "GSE211057_ordinary": 2,
+      "GSE292673": 10,
+      "GSE307458": 2,
+      "GSE40969_input": 2
+    },
+    "reference_challenges_remaining_relationships": 16,
+    "relationships": 33
+  },
+  "identity_projection": {
+    "arithmetic": "30328 reference units + 6 candidate-only exact keys - 13 reference-only GSM-mapped keys = 30321 candidate rows",
+    "candidate_member_rows_r1": 30321,
+    "candidate_only_exact_keys": 6,
+    "exact_srx": 30315,
+    "gsm_level_mapping_drift": 13,
+    "reference_only_keys_gsm_mapped": 13,
+    "reference_units_r1": 30328,
+    "unavailable_candidate_units_r1": 0
+  },
+  "r11_focus_compilation": {
+    "attempted": 4,
+    "capture_unavailable": [],
+    "capture_unavailable_count": 0,
+    "file_rows": 482,
+    "installed_version": "1.7.0",
+    "integrity_error_count": 0,
+    "integrity_errors": [],
+    "member_rows": 835,
+    "missing_gses": [
+      "GSE100719",
+      "GSE102102",
+      "GSE103512",
+      "GSE106254",
+      "GSE107838",
+      "GSE108140",
+      "GSE110205",
+      "GSE112800",
+      "GSE115803",
+      "GSE116256",
+      "GSE117856",
+      "GSE118246",
+      "GSE118326",
+      "GSE119021",
+      "GSE120328",
+      "GSE120330",
+      "GSE120839",
+      "GSE122796",
+      "GSE123191",
+      "GSE125780"
+    ],
+    "not_attempted": 996,
+    "read_file_transfers_authorized": 0,
+    "release_identity": "166f7f5c3f172829801486091336e41eed2bcf6eedc6ad9a30f4b69859f47988",
+    "roster": "/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-v1.6.2-closeout/validation/cohort_manifest.tsv",
+    "roster_size": 1000,
+    "round": "R1"
+  },
+  "r12_focus_compilation": {
+    "attempted": 5,
+    "capture_unavailable": [],
+    "capture_unavailable_count": 0,
+    "file_rows": 44,
+    "installed_version": "1.7.0",
+    "integrity_error_count": 0,
+    "integrity_errors": [],
+    "member_rows": 77,
+    "missing_gses": [
+      "GSE100719",
+      "GSE102102",
+      "GSE103512",
+      "GSE106254",
+      "GSE107838",
+      "GSE108140",
+      "GSE110205",
+      "GSE112800",
+      "GSE115803",
+      "GSE116256",
+      "GSE117856",
+      "GSE118246",
+      "GSE118326",
+      "GSE119021",
+      "GSE120328",
+      "GSE120330",
+      "GSE120839",
+      "GSE122796",
+      "GSE123191",
+      "GSE125780"
+    ],
+    "not_attempted": 995,
+    "read_file_transfers_authorized": 0,
+    "release_identity": "6517998ec03c799cdbe9a92348cab86fb06751f92d01e30cae64fea612d84787",
+    "roster": "/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-v1.6.2-closeout/validation/cohort_manifest.tsv",
+    "roster_size": 1000,
+    "round": "R1"
+  },
+  "read_file_transfers_authorized": 0,
+  "round1": {
+    "axis_only_changes": {
+      "reference_NON_TARGET|NON_TARGET|axes_changed": 587,
+      "reference_NON_TARGET|UNRESOLVED|axes_changed": 1,
+      "reference_TARGET|UNRESOLVED|axes_changed": 66,
+      "reference_UNRESOLVED|NON_TARGET|axes_changed": 4,
+      "reference_UNRESOLVED|UNRESOLVED|axes_changed": 46
+    },
+    "candidate_confusion": {
+      "NON_TARGET|NON_TARGET": 12560,
+      "NON_TARGET|TARGET": 30,
+      "NON_TARGET|UNRESOLVED": 640,
+      "TARGET|NON_TARGET": 173,
+      "TARGET|TARGET": 11718,
+      "TARGET|UNRESOLVED": 1874,
+      "UNRESOLVED|NON_TARGET": 775,
+      "UNRESOLVED|TARGET": 1478,
+      "UNRESOLVED|UNRESOLVED": 1080
+    },
+    "candidate_only_keys": 6,
+    "duplicate_candidate_keys": 0,
+    "gse_recognised_candidate": 359,
+    "gse_recognised_historical": 355,
+    "gse_units": 998,
+    "gse_with_reference_target": 460,
+    "gsm_only_reference_units": 3360,
+    "gsm_only_units_with_candidate_observation": 3360,
+    "historical_confusion": {
+      "NON_TARGET|NON_TARGET": 11409,
+      "NON_TARGET|TARGET": 252,
+      "NON_TARGET|UNAVAILABLE": 28,
+      "NON_TARGET|UNRESOLVED": 1541,
+      "TARGET|NON_TARGET": 251,
+      "TARGET|TARGET": 11690,
+      "TARGET|UNAVAILABLE": 4,
+      "TARGET|UNRESOLVED": 1820,
+      "UNRESOLVED|NON_TARGET": 778,
+      "UNRESOLVED|TARGET": 1470,
+      "UNRESOLVED|UNRESOLVED": 1085
+    },
+    "member_match_basis": {
+      "EXACT_SRX": 30315,
+      "GSM_LEVEL_MAPPING_DRIFT": 13
+    },
+    "paired_candidate": {
+      "paired_determinate_false_negative": 173,
+      "paired_determinate_false_positive": 30,
+      "paired_determinate_sensitivity": 0.9855,
+      "paired_determinate_specificity": 0.9976,
+      "paired_determinate_true_negative": 12560,
+      "paired_determinate_true_positive": 11718,
+      "sensitivity_denominator": 11891,
+      "specificity_denominator": 12590
+    },
+    "paired_historical": {
+      "paired_determinate_false_negative": 251,
+      "paired_determinate_false_positive": 252,
+      "paired_determinate_sensitivity": 0.979,
+      "paired_determinate_specificity": 0.9784,
+      "paired_determinate_true_negative": 11409,
+      "paired_determinate_true_positive": 11690,
+      "sensitivity_denominator": 11941,
+      "specificity_denominator": 11661
+    },
+    "reference_only_keys_raw_key_match": 13,
+    "reference_states": {
+      "NON_TARGET": 13230,
+      "TARGET": 13765,
+      "UNRESOLVED": 3333
+    },
+    "reference_units": 30328,
+    "round": "R1",
+    "transitions_reference_historical_to_candidate": {
+      "reference_NON_TARGET|product_NON_TARGET_to_NON_TARGET": 11275,
+      "reference_NON_TARGET|product_NON_TARGET_to_UNRESOLVED": 134,
+      "reference_NON_TARGET|product_TARGET_to_NON_TARGET": 222,
+      "reference_NON_TARGET|product_TARGET_to_TARGET": 30,
+      "reference_NON_TARGET|product_UNAVAILABLE_to_NON_TARGET": 28,
+      "reference_NON_TARGET|product_UNRESOLVED_to_NON_TARGET": 1035,
+      "reference_NON_TARGET|product_UNRESOLVED_to_UNRESOLVED": 506,
+      "reference_TARGET|product_NON_TARGET_to_NON_TARGET": 171,
+      "reference_TARGET|product_NON_TARGET_to_TARGET": 32,
+      "reference_TARGET|product_NON_TARGET_to_UNRESOLVED": 48,
+      "reference_TARGET|product_TARGET_to_TARGET": 11660,
+      "reference_TARGET|product_TARGET_to_UNRESOLVED": 30,
+      "reference_TARGET|product_UNAVAILABLE_to_UNRESOLVED": 4,
+      "reference_TARGET|product_UNRESOLVED_to_NON_TARGET": 2,
+      "reference_TARGET|product_UNRESOLVED_to_TARGET": 26,
+      "reference_TARGET|product_UNRESOLVED_to_UNRESOLVED": 1792,
+      "reference_UNRESOLVED|product_NON_TARGET_to_NON_TARGET": 772,
+      "reference_UNRESOLVED|product_NON_TARGET_to_UNRESOLVED": 6,
+      "reference_UNRESOLVED|product_TARGET_to_NON_TARGET": 2,
+      "reference_UNRESOLVED|product_TARGET_to_TARGET": 1468,
+      "reference_UNRESOLVED|product_UNRESOLVED_to_NON_TARGET": 1,
+      "reference_UNRESOLVED|product_UNRESOLVED_to_TARGET": 10,
+      "reference_UNRESOLVED|product_UNRESOLVED_to_UNRESOLVED": 1074
+    },
+    "unavailable_candidate_units": 0,
+    "unavailable_historical_units": 32
+  },
+  "round1_compilation": {
+    "attempted": 1000,
+    "capture_unavailable_count": 0,
+    "file_rows": 22826,
+    "installed_version": "1.7.0",
+    "integrity_error_count": 0,
+    "member_rows": 30321,
+    "not_attempted": 0,
+    "observation_provenance": "r12 focused installed re-observation of GSE207643, GSE249588, GSE40969, GSE211057 and GSE211058; r11 focused observations for GSE279284/GSE279285/GSE151028; r9 observations for the remaining 995 GSEs under the documented equivalence",
+    "read_file_transfers_authorized": 0,
+    "release_identity": "6517998ec03c799cdbe9a92348cab86fb06751f92d01e30cae64fea612d84787",
+    "roster_size": 1000,
+    "round": "R1"
+  },
+  "round1_file_scope": {
+    "candidate_approved_runs_without_frozen_objects": 1168,
+    "candidate_new_approved_on_reference_non_target": 0,
+    "candidate_new_approved_relationships": 89,
+    "candidate_pretransfer_states": {
+      "": 275,
+      "PASS": 11693,
+      "STOPPED_FOR_REVIEW": 1168
+    },
+    "candidate_reference_set_states": {
+      "": 275,
+      "APPROVED_RUN_WITHOUT_FROZEN_EXPECTED_OBJECTS": 1168,
+      "SUPPORTED_PRETRANSFER_SET_FROZEN": 11693
+    },
+    "candidate_supported_expected_objects": 21658,
+    "historical_approved_runs_without_frozen_objects": 4137,
+    "historical_pretransfer_states": {
+      "": 89,
+      "PASS": 8910,
+      "STOPPED_FOR_REVIEW": 4137
+    },
+    "historical_reference_set_states": {
+      "": 89,
+      "APPROVED_RUN_WITHOUT_FROZEN_EXPECTED_OBJECTS": 4137,
+      "SUPPORTED_PRETRANSFER_SET_FROZEN": 8910
+    },
+    "historical_supported_expected_objects": 16227,
+    "historical_wrong_approval_relationships": 267,
+    "historical_wrong_approval_still_approved_in_candidate": 30,
+    "read_file_transfers_authorized": 0,
+    "relationships": 13136
+  },
+  "round1_paired": {
+    "axis_changed_final_same": 2252,
+    "historical_x_candidate": {
+      "NON_TARGET|NON_TARGET": 12218,
+      "NON_TARGET|TARGET": 32,
+      "NON_TARGET|UNRESOLVED": 188,
+      "TARGET|NON_TARGET": 224,
+      "TARGET|TARGET": 13158,
+      "TARGET|UNRESOLVED": 30,
+      "UNAVAILABLE|NON_TARGET": 28,
+      "UNAVAILABLE|UNRESOLVED": 4,
+      "UNRESOLVED|NON_TARGET": 1038,
+      "UNRESOLVED|TARGET": 36,
+      "UNRESOLVED|UNRESOLVED": 3372
+    },
+    "member_match_basis": {
+      "EXACT_SRX": 30315,
+      "GSM_LEVEL_MAPPING_DRIFT": 13
+    },
+    "paired_both_determinate": {
+      "candidate": {
+        "fn": 171,
+        "fp": 30,
+        "sensitivity": 0.9856,
+        "sensitivity_denominator": 11863,
+        "specificity": 0.9974,
+        "specificity_denominator": 11527,
+        "tn": 11497,
+        "tp": 11692
+      },
+      "historical_same_subset": {
+        "fn": 203,
+        "fp": 252,
+        "sensitivity": 0.9829,
+        "sensitivity_denominator": 11863,
+        "specificity": 0.9781,
+        "specificity_denominator": 11527,
+        "tn": 11275,
+        "tp": 11660
+      },
+      "keys": 25632,
+      "note": "identical exact keys where both the original installed product and the candidate are determinate"
+    },
+    "reference_units": 30328,
+    "reference_x_candidate": {
+      "NON_TARGET|NON_TARGET": 12560,
+      "NON_TARGET|TARGET": 30,
+      "NON_TARGET|UNRESOLVED": 640,
+      "TARGET|NON_TARGET": 173,
+      "TARGET|TARGET": 11718,
+      "TARGET|UNRESOLVED": 1874,
+      "UNRESOLVED|NON_TARGET": 775,
+      "UNRESOLVED|TARGET": 1478,
+      "UNRESOLVED|UNRESOLVED": 1080
+    },
+    "reference_x_historical": {
+      "NON_TARGET|NON_TARGET": 11409,
+      "NON_TARGET|TARGET": 252,
+      "NON_TARGET|UNAVAILABLE": 28,
+      "NON_TARGET|UNRESOLVED": 1541,
+      "TARGET|NON_TARGET": 251,
+      "TARGET|TARGET": 11690,
+      "TARGET|UNAVAILABLE": 4,
+      "TARGET|UNRESOLVED": 1820,
+      "UNRESOLVED|NON_TARGET": 778,
+      "UNRESOLVED|TARGET": 1470,
+      "UNRESOLVED|UNRESOLVED": 1085
+    },
+    "round": "R1",
+    "standalone_separately_conditioned": {
+      "candidate": {
+        "fn": 173,
+        "fp": 30,
+        "sensitivity": 0.9855,
+        "sensitivity_denominator": 11891,
+        "specificity": 0.9976,
+        "specificity_denominator": 12590,
+        "tn": 12560,
+        "tp": 11718
+      },
+      "historical": {
+        "fn": 251,
+        "fp": 252,
+        "sensitivity": 0.979,
+        "sensitivity_denominator": 11941,
+        "specificity": 0.9784,
+        "specificity_denominator": 11661,
+        "tn": 11409,
+        "tp": 11690
+      }
+    },
+    "transitions": {
+      "NON_TARGET|NON_TARGET->NON_TARGET": 11275,
+      "NON_TARGET|NON_TARGET->UNRESOLVED": 134,
+      "NON_TARGET|TARGET->NON_TARGET": 222,
+      "NON_TARGET|TARGET->TARGET": 30,
+      "NON_TARGET|UNAVAILABLE->NON_TARGET": 28,
+      "NON_TARGET|UNRESOLVED->NON_TARGET": 1035,
+      "NON_TARGET|UNRESOLVED->UNRESOLVED": 506,
+      "TARGET|NON_TARGET->NON_TARGET": 171,
+      "TARGET|NON_TARGET->TARGET": 32,
+      "TARGET|NON_TARGET->UNRESOLVED": 48,
+      "TARGET|TARGET->TARGET": 11660,
+      "TARGET|TARGET->UNRESOLVED": 30,
+      "TARGET|UNAVAILABLE->UNRESOLVED": 4,
+      "TARGET|UNRESOLVED->NON_TARGET": 2,
+      "TARGET|UNRESOLVED->TARGET": 26,
+      "TARGET|UNRESOLVED->UNRESOLVED": 1792,
+      "UNRESOLVED|NON_TARGET->NON_TARGET": 772,
+      "UNRESOLVED|NON_TARGET->UNRESOLVED": 6,
+      "UNRESOLVED|TARGET->NON_TARGET": 2,
+      "UNRESOLVED|TARGET->TARGET": 1468,
+      "UNRESOLVED|UNRESOLVED->NON_TARGET": 1,
+      "UNRESOLVED|UNRESOLVED->TARGET": 10,
+      "UNRESOLVED|UNRESOLVED->UNRESOLVED": 1074
+    },
+    "unavailable_candidate": 0,
+    "unavailable_historical": 32
+  },
+  "round2": {
+    "axis_only_changes": {
+      "reference_NON_TARGET|NON_TARGET|axes_changed": 186,
+      "reference_TARGET|NON_TARGET|axes_changed": 22,
+      "reference_TARGET|UNRESOLVED|axes_changed": 89
+    },
+    "candidate_confusion": {
+      "NON_TARGET|NON_TARGET": 16855,
+      "NON_TARGET|TARGET": 33,
+      "NON_TARGET|UNAVAILABLE": 924,
+      "NON_TARGET|UNRESOLVED": 534,
+      "TARGET|NON_TARGET": 585,
+      "TARGET|TARGET": 11880,
+      "TARGET|UNAVAILABLE": 12,
+      "TARGET|UNRESOLVED": 7450,
+      "UNRESOLVED|NON_TARGET": 43,
+      "UNRESOLVED|UNRESOLVED": 147
+    },
+    "candidate_only_keys": 1101,
+    "duplicate_candidate_keys": 0,
+    "gse_recognised_candidate": 585,
+    "gse_recognised_historical": 561,
+    "gse_units": 1000,
+    "gse_with_reference_target": 1000,
+    "gsm_only_reference_units": 1911,
+    "gsm_only_units_with_candidate_observation": 1101,
+    "historical_confusion": {
+      "NON_TARGET|NON_TARGET": 15874,
+      "NON_TARGET|TARGET": 159,
+      "NON_TARGET|UNAVAILABLE": 1635,
+      "NON_TARGET|UNRESOLVED": 678,
+      "TARGET|NON_TARGET": 1092,
+      "TARGET|TARGET": 11047,
+      "TARGET|UNAVAILABLE": 395,
+      "TARGET|UNRESOLVED": 7393,
+      "UNRESOLVED|NON_TARGET": 41,
+      "UNRESOLVED|UNAVAILABLE": 7,
+      "UNRESOLVED|UNRESOLVED": 142
+    },
+    "member_match_basis": {
+      "EXACT_SRX": 36426,
+      "GSM_LEVEL_MAPPING_DRIFT": 1101,
+      "NO_CANDIDATE_OBSERVATION": 936
+    },
+    "paired_candidate": {
+      "paired_determinate_false_negative": 585,
+      "paired_determinate_false_positive": 33,
+      "paired_determinate_sensitivity": 0.9531,
+      "paired_determinate_specificity": 0.998,
+      "paired_determinate_true_negative": 16855,
+      "paired_determinate_true_positive": 11880,
+      "sensitivity_denominator": 12465,
+      "specificity_denominator": 16888
+    },
+    "paired_historical": {
+      "paired_determinate_false_negative": 1092,
+      "paired_determinate_false_positive": 159,
+      "paired_determinate_sensitivity": 0.91,
+      "paired_determinate_specificity": 0.9901,
+      "paired_determinate_true_negative": 15874,
+      "paired_determinate_true_positive": 11047,
+      "sensitivity_denominator": 12139,
+      "specificity_denominator": 16033
+    },
+    "reference_only_keys_raw_key_match": 2037,
+    "reference_states": {
+      "NON_TARGET": 18346,
+      "TARGET": 19927,
+      "UNRESOLVED": 190
+    },
+    "reference_units": 38463,
+    "round": "R2",
+    "transitions_reference_historical_to_candidate": {
+      "reference_NON_TARGET|product_NON_TARGET_to_NON_TARGET": 15843,
+      "reference_NON_TARGET|product_NON_TARGET_to_TARGET": 4,
+      "reference_NON_TARGET|product_NON_TARGET_to_UNRESOLVED": 27,
+      "reference_NON_TARGET|product_TARGET_to_NON_TARGET": 126,
+      "reference_NON_TARGET|product_TARGET_to_TARGET": 29,
+      "reference_NON_TARGET|product_TARGET_to_UNRESOLVED": 4,
+      "reference_NON_TARGET|product_UNAVAILABLE_to_NON_TARGET": 703,
+      "reference_NON_TARGET|product_UNAVAILABLE_to_UNAVAILABLE": 924,
+      "reference_NON_TARGET|product_UNAVAILABLE_to_UNRESOLVED": 8,
+      "reference_NON_TARGET|product_UNRESOLVED_to_NON_TARGET": 183,
+      "reference_NON_TARGET|product_UNRESOLVED_to_UNRESOLVED": 495,
+      "reference_TARGET|product_NON_TARGET_to_NON_TARGET": 575,
+      "reference_TARGET|product_NON_TARGET_to_TARGET": 446,
+      "reference_TARGET|product_NON_TARGET_to_UNRESOLVED": 71,
+      "reference_TARGET|product_TARGET_to_TARGET": 10970,
+      "reference_TARGET|product_TARGET_to_UNRESOLVED": 77,
+      "reference_TARGET|product_UNAVAILABLE_to_NON_TARGET": 10,
+      "reference_TARGET|product_UNAVAILABLE_to_TARGET": 224,
+      "reference_TARGET|product_UNAVAILABLE_to_UNAVAILABLE": 12,
+      "reference_TARGET|product_UNAVAILABLE_to_UNRESOLVED": 149,
+      "reference_TARGET|product_UNRESOLVED_to_TARGET": 240,
+      "reference_TARGET|product_UNRESOLVED_to_UNRESOLVED": 7153,
+      "reference_UNRESOLVED|product_NON_TARGET_to_NON_TARGET": 37,
+      "reference_UNRESOLVED|product_NON_TARGET_to_UNRESOLVED": 4,
+      "reference_UNRESOLVED|product_UNAVAILABLE_to_NON_TARGET": 6,
+      "reference_UNRESOLVED|product_UNAVAILABLE_to_UNRESOLVED": 1,
+      "reference_UNRESOLVED|product_UNRESOLVED_to_UNRESOLVED": 142
+    },
+    "unavailable_candidate_units": 936,
+    "unavailable_historical_units": 2037
+  },
+  "round2_compilation": {
+    "attempted": 1000,
+    "capture_unavailable": [],
+    "capture_unavailable_count": 0,
+    "file_rows": 20442,
+    "installed_version": "1.7.0",
+    "integrity_error_count": 0,
+    "integrity_errors": [],
+    "member_rows": 37527,
+    "missing_gses": [],
+    "not_attempted": 0,
+    "observation_provenance": "inherited from r9/r11 under equivalence: no Round-2 GSE contains the r11/r12 member-owned patterns; the installed payload differs only in the gated rules and the release manifest",
+    "read_file_transfers_authorized": 0,
+    "release_identity": "14e7b93f1150abb7feb7da6cb5b6302e34b78222febbdc0eeb862f3feed64134",
+    "roster": "/home/yangeforever/SOP_GEO_Development/SOP-GEO-002-v1.6.2-closeout/validation/stage_c_stress/roster.tsv",
+    "roster_size": 1000,
+    "round": "R2"
+  },
+  "round2_file_scope": {
+    "candidate_approved_runs_without_frozen_objects": 980,
+    "candidate_new_approved_on_reference_non_target": 4,
+    "candidate_new_approved_relationships": 906,
+    "candidate_pretransfer_states": {
+      "": 259,
+      "FAILURE": 384,
+      "PASS": 11776,
+      "STOPPED_FOR_REVIEW": 596
+    },
+    "candidate_reference_set_states": {
+      "": 259,
+      "APPROVED_RUN_WITHOUT_FROZEN_EXPECTED_OBJECTS": 980,
+      "SUPPORTED_PRETRANSFER_SET_FROZEN": 11776
+    },
+    "candidate_supported_expected_objects": 19462,
+    "historical_approved_runs_without_frozen_objects": 4311,
+    "historical_pretransfer_states": {
+      "": 906,
+      "FAILURE": 258,
+      "PASS": 7798,
+      "STOPPED_FOR_REVIEW": 4053
+    },
+    "historical_reference_set_states": {
+      "": 906,
+      "APPROVED_RUN_WITHOUT_FROZEN_EXPECTED_OBJECTS": 4311,
+      "SUPPORTED_PRETRANSFER_SET_FROZEN": 7798
+    },
+    "historical_supported_expected_objects": 12550,
+    "historical_wrong_approval_relationships": 159,
+    "historical_wrong_approval_still_approved_in_candidate": 29,
+    "read_file_transfers_authorized": 0,
+    "relationships": 13015
+  },
+  "round2_paired": {
+    "axis_changed_final_same": 2580,
+    "historical_x_candidate": {
+      "NON_TARGET|NON_TARGET": 16455,
+      "NON_TARGET|TARGET": 450,
+      "NON_TARGET|UNRESOLVED": 102,
+      "TARGET|NON_TARGET": 126,
+      "TARGET|TARGET": 10999,
+      "TARGET|UNRESOLVED": 81,
+      "UNAVAILABLE|NON_TARGET": 719,
+      "UNAVAILABLE|TARGET": 224,
+      "UNAVAILABLE|UNAVAILABLE": 936,
+      "UNAVAILABLE|UNRESOLVED": 158,
+      "UNRESOLVED|NON_TARGET": 183,
+      "UNRESOLVED|TARGET": 240,
+      "UNRESOLVED|UNRESOLVED": 7790
+    },
+    "member_match_basis": {
+      "EXACT_SRX": 36426,
+      "GSM_LEVEL_MAPPING_DRIFT": 1101,
+      "NO_CANDIDATE_OBSERVATION": 936
+    },
+    "paired_both_determinate": {
+      "candidate": {
+        "fn": 575,
+        "fp": 33,
+        "sensitivity": 0.952,
+        "sensitivity_denominator": 11991,
+        "specificity": 0.9979,
+        "specificity_denominator": 16002,
+        "tn": 15969,
+        "tp": 11416
+      },
+      "historical_same_subset": {
+        "fn": 1021,
+        "fp": 155,
+        "sensitivity": 0.9149,
+        "sensitivity_denominator": 11991,
+        "specificity": 0.9903,
+        "specificity_denominator": 16002,
+        "tn": 15847,
+        "tp": 10970
+      },
+      "keys": 28030,
+      "note": "identical exact keys where both the original installed product and the candidate are determinate"
+    },
+    "reference_units": 38463,
+    "reference_x_candidate": {
+      "NON_TARGET|NON_TARGET": 16855,
+      "NON_TARGET|TARGET": 33,
+      "NON_TARGET|UNAVAILABLE": 924,
+      "NON_TARGET|UNRESOLVED": 534,
+      "TARGET|NON_TARGET": 585,
+      "TARGET|TARGET": 11880,
+      "TARGET|UNAVAILABLE": 12,
+      "TARGET|UNRESOLVED": 7450,
+      "UNRESOLVED|NON_TARGET": 43,
+      "UNRESOLVED|UNRESOLVED": 147
+    },
+    "reference_x_historical": {
+      "NON_TARGET|NON_TARGET": 15874,
+      "NON_TARGET|TARGET": 159,
+      "NON_TARGET|UNAVAILABLE": 1635,
+      "NON_TARGET|UNRESOLVED": 678,
+      "TARGET|NON_TARGET": 1092,
+      "TARGET|TARGET": 11047,
+      "TARGET|UNAVAILABLE": 395,
+      "TARGET|UNRESOLVED": 7393,
+      "UNRESOLVED|NON_TARGET": 41,
+      "UNRESOLVED|UNAVAILABLE": 7,
+      "UNRESOLVED|UNRESOLVED": 142
+    },
+    "round": "R2",
+    "standalone_separately_conditioned": {
+      "candidate": {
+        "fn": 585,
+        "fp": 33,
+        "sensitivity": 0.9531,
+        "sensitivity_denominator": 12465,
+        "specificity": 0.998,
+        "specificity_denominator": 16888,
+        "tn": 16855,
+        "tp": 11880
+      },
+      "historical": {
+        "fn": 1092,
+        "fp": 159,
+        "sensitivity": 0.91,
+        "sensitivity_denominator": 12139,
+        "specificity": 0.9901,
+        "specificity_denominator": 16033,
+        "tn": 15874,
+        "tp": 11047
+      }
+    },
+    "transitions": {
+      "NON_TARGET|NON_TARGET->NON_TARGET": 15843,
+      "NON_TARGET|NON_TARGET->TARGET": 4,
+      "NON_TARGET|NON_TARGET->UNRESOLVED": 27,
+      "NON_TARGET|TARGET->NON_TARGET": 126,
+      "NON_TARGET|TARGET->TARGET": 29,
+      "NON_TARGET|TARGET->UNRESOLVED": 4,
+      "NON_TARGET|UNAVAILABLE->NON_TARGET": 703,
+      "NON_TARGET|UNAVAILABLE->UNAVAILABLE": 924,
+      "NON_TARGET|UNAVAILABLE->UNRESOLVED": 8,
+      "NON_TARGET|UNRESOLVED->NON_TARGET": 183,
+      "NON_TARGET|UNRESOLVED->UNRESOLVED": 495,
+      "TARGET|NON_TARGET->NON_TARGET": 575,
+      "TARGET|NON_TARGET->TARGET": 446,
+      "TARGET|NON_TARGET->UNRESOLVED": 71,
+      "TARGET|TARGET->TARGET": 10970,
+      "TARGET|TARGET->UNRESOLVED": 77,
+      "TARGET|UNAVAILABLE->NON_TARGET": 10,
+      "TARGET|UNAVAILABLE->TARGET": 224,
+      "TARGET|UNAVAILABLE->UNAVAILABLE": 12,
+      "TARGET|UNAVAILABLE->UNRESOLVED": 149,
+      "TARGET|UNRESOLVED->TARGET": 240,
+      "TARGET|UNRESOLVED->UNRESOLVED": 7153,
+      "UNRESOLVED|NON_TARGET->NON_TARGET": 37,
+      "UNRESOLVED|NON_TARGET->UNRESOLVED": 4,
+      "UNRESOLVED|UNAVAILABLE->NON_TARGET": 6,
+      "UNRESOLVED|UNAVAILABLE->UNRESOLVED": 1,
+      "UNRESOLVED|UNRESOLVED->UNRESOLVED": 142
+    },
+    "unavailable_candidate": 936,
+    "unavailable_historical": 2037
+  },
+  "stage": "SOP-GEO-002 v1.7.0 Stage F (Issue #40)",
+  "status": "executed and reported, NOT Owner-accepted, NOT a formal release"
+}
