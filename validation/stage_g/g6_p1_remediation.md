@@ -96,7 +96,7 @@ member checks, not version-dependent `extractall` filters.
 | Item | Value |
 |---|---|
 | Source branch | `review/v1.7.0-stage-g` |
-| Remediation source commit | `PENDING_COMMIT` (updated by the final handoff commit) |
+| Remediation source commit | `87856e10ff7c8a1c27e2c6c48e9d31af663ef1ec` (candidate archive builds from this committed tree; the later evidence-doc commit does not change bundled bytes) |
 | Archive | `SOP-GEO-002-v1.7.0.tar.gz` |
 | Archive SHA-256 | `ac61e78136106e240486ae17c4b295b06d46a55e4574cb80ccd5863ecc3f486d` |
 | Size / sidecar | 283,507 bytes / 92-byte matching `.sha256` |
