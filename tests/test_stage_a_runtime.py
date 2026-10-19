@@ -15,7 +15,7 @@ import runtime_preflight as preflight
 
 
 class EnaTransportTests(unittest.TestCase):
-    def test_transport_preserves_source_facts_and_mates(self):
+    def test_transport_preserves_supported_source_facts_and_rejects_unexpected_hosts(self):
         spec = importlib.util.spec_from_file_location(
             "runinfo_to_ftp", ROOT / "vendor/fetchngs-1.13.0/bin/sra_runinfo_to_ftp.py")
         module = importlib.util.module_from_spec(spec)
@@ -30,8 +30,7 @@ class EnaTransportTests(unittest.TestCase):
             urls = "ftp.sra.ebi.ac.uk/vol1/fastq/read_1.fastq.gz;ftp.sra.ebi.ac.uk/vol1/fastq/read_2.fastq.gz"
             records = [
                 ["SRR1", "SRX1", "PAIRED", urls, "a" * 32 + ";" + "b" * 32],
-                ["SRR2", "SRX2", "SINGLE", "https://ftp.sra.ebi.ac.uk/read.fastq.gz", "c" * 32],
-                ["SRR3", "SRX3", "SINGLE", "example.org/read.fastq.gz", "d" * 32],
+                ["SRR2", "SRX2", "SINGLE", "https://ftp.sra.ebi.ac.uk/vol1/read.fastq.gz", "c" * 32],
             ]
             with source.open("w", newline="") as handle:
                 writer = csv.writer(handle, delimiter="\t")
@@ -47,7 +46,10 @@ class EnaTransportTests(unittest.TestCase):
             self.assertEqual(rows[0]["id"], "SRX1_SRR1")
             self.assertEqual(rows[0]["single_end"], "false")
             self.assertEqual(rows[1]["fastq_1"], records[1][3])
-            self.assertEqual(rows[2]["fastq_1"], records[2][3])
+            with self.assertRaises(RuntimeError):
+                module.validate_ena_fastq_url("example.org/read.fastq.gz")
+            with self.assertRaises(RuntimeError):
+                module.validate_ena_fastq_url("https://ftp.sra.ebi.ac.uk/read.fastq.gz")
 
 
 class CacheBoundaryTests(unittest.TestCase):

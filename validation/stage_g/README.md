@@ -5,6 +5,11 @@
 GitHub Release, support claim, or Current Formal transition. The prepared
 archive is installed only in isolated Stage G HOMEs.
 
+> **G6 P1 security remediation:** the post-review candidate is archive
+> `ac61e781…`, identity `c070b290…`; see
+> [`g6_p1_remediation.md`](g6_p1_remediation.md). The earlier `fbb422b8…` /
+> `73c3195a…` candidate is retained below as the pre-remediation baseline.
+
 ## G0 — accepted starting identity
 
 | Object | Value |
@@ -56,34 +61,35 @@ reference challenges, fail-closed UNRESOLVED, source limits and zero-read
 evidence. The v1.7.0 changed-science platform qualification is WSL2 x86_64;
 native macOS arm64 is not newly claimed for the changed science.
 
-## G4 — prepared formal release candidate
+## G4 — prepared formal release candidate (post-G6 P1)
 
 | Object | Value |
 |---|---|
 | Prepared source | Stage G final commit (see Issue #41 handoff) |
 | Archive | `SOP-GEO-002-v1.7.0.tar.gz` |
-| Archive SHA-256 | `fbb422b898f73f13a14bb084b2c599bef936531867e60758c7f0a26533e318c3` |
+| Archive SHA-256 | `ac61e78136106e240486ae17c4b295b06d46a55e4574cb80ccd5863ecc3f486d` |
 | Sidecar | `SOP-GEO-002-v1.7.0.tar.gz.sha256` (92 bytes, matching SHA) |
-| Portable release identity | `73c3195ad25d91108e726deb9070177a093b2b86a617cfb5b68d306037c00788` |
+| Portable release identity | `c070b29046906ad6f5040df4204599e20acbbc568deb0cb51737d6fd2900970a` |
 | Manifest | `RELEASE_MANIFEST.json`, schema `sop-geo-002-release-manifest-v2`, version `1.7.0`, 96 members |
 | Internal checksums | `SHA256SUMS` 97 entries verified; `BUNDLE_INVENTORY.tsv` 97 entries |
-| Determinism | two independent clean builds (`dist-g1`, `dist-g2`) byte-identical at `fbb422b8…` |
+| Determinism | two independent clean builds (`dist-p1-a`, `dist-p1-b`) byte-identical at `ac61e781…` |
+| Pre-P1 baseline | archive `fbb422b8…`, identity `73c3195a…` (superseded by the G6 security remediation) |
 
-**Science equivalence with r12:** extracted archives compared file-by-file. The
-science/identity/runtime payload is byte-identical to r12, including
-`release/1.7.0/python/geo_eligibility.py` = `93f88bec…`. Exactly eight files
-differ, all user-facing documentation: `README.md`, `CHANGELOG.md`, and
-`docs/{architecture_decisions,download_delivery,geo_discovery,identity_resolution,installation_and_runtime,scientific_contract}.md`.
-No R/Python/config/vendor/lifecycle/launcher member changed.
+**Science equivalence with r12:** `release/1.7.0/python/geo_eligibility.py`
+remains `93f88bec…`; the R engine content and the identity/delivery/pretransfer
+modules are unchanged. The P1 security remediation changes only the controlled
+vendor URL/task boundary, `python/maintenance.py`, the projection
+inventory/provenance, and related documentation/tests. No Stage F frozen
+reference or accepted machine result changed.
 
 ### Lifecycle qualification (isolated HOMEs, WSL2 x86_64)
 
 | Step | Observed result |
 |---|---|
-| Fresh install of prepared archive | `INSTALLED`; `--version` `SOP-GEO-002 1.7.0`; `--help` and `--doctor` pass; manifest identity `73c3195a…`; 96 files hash-verified |
-| Official v1.6.2 → prepared v1.7.0 upgrade | `UPGRADED`; identity `418bcce1…` → `73c3195a…`; only release `1.7.0` retained; `~/Lab_Project/user_sentinel.txt` preserved |
+| Fresh install of prepared archive | `INSTALLED`; `--version` `SOP-GEO-002 1.7.0`; `--help` and `--doctor` pass; manifest identity `c070b290…`; 96 files hash-verified |
+| Official v1.6.2 → prepared v1.7.0 upgrade | `UPGRADED`; identity `418bcce1…` → `c070b290…`; only release `1.7.0` retained; `~/Lab_Project/user_sentinel.txt` preserved |
 | Identical archive | `NOOP`; identity unchanged |
-| Same version, different identity (r12 archive) | `SAME_VERSION_IDENTITY_CONFLICT`; installed product unchanged |
+| Same version, different identity (pre-P1 archive) | `SAME_VERSION_IDENTITY_CONFLICT`; installed product unchanged |
 | Corrupted archive with stale sidecar | `ARCHIVE_CHECKSUM_MISMATCH`; installed product unchanged |
 | Uninstall cancel (`N`) | `UNINSTALL_CANCELLED`; product still `1.7.0`; user data preserved |
 | Uninstall confirm (`Y`) | `UNINSTALLED`; launcher and owned payload removed; `~/Lab_Project/user_sentinel.txt` preserved |
@@ -96,7 +102,10 @@ No R/Python/config/vendor/lifecycle/launcher member changed.
 | GSE169501 (Round 2, conventional TARGET) | exit 0, preflight `PASS`, `authorization_reached=TRUE`, **24 approved SRRs / 48 expected files**, `read_file_transfers_authorized=0`; compiled 24 member rows / 48 file rows, 0 integrity errors |
 | GSE249588 (Round 1, fraction-IP special assay) | exit 0, preflight `PASS`, **6 SRRs / 6 expected objects**, zero reads |
 | GSE294794 (Round 2, FUBP1 RIP Input) | exit 0, preflight `PASS`, **16 SRRs / 32 expected objects**, zero reads |
-| GSE194172 (Round 2, shared end-tag uncertain) | stopped at `identity_resolution` with exit 2 during this smoke; this is observed source/identity drift, not a scientific NON_TARGET classification |
+| GSE194172 (Round 2, shared end-tag uncertain) | pre-P1 smoke stopped at `identity_resolution` with exit 2; this is observed source/identity drift, not a scientific NON_TARGET classification |
+
+The first three rows were rerun with the post-P1 candidate identity
+`c070b290…`; GSE194172 remains the earlier pre-P1 observation.
 
 GSE169501’s compiled member science was compared to the accepted r9 result:
 24/24 members matched on product state, observation/task/technology axes,

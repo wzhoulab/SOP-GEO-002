@@ -60,6 +60,26 @@ reference challenges.
   GSE194172 unresolved members are disclosed sensitivity limits. GSE15292’s
   936 units remain unavailable.
 
+### Security hardening (G6 P1 remediation)
+
+- The controlled ENA FASTQ transport now validates the full-execution URL at
+  both metadata transformation and the real Nextflow shell task. External
+  locations must use the fixed `ftp.sra.ebi.ac.uk` HTTPS host and `/vol1/`
+  `.fastq.gz` path grammar; shell metacharacters, unexpected hosts, unsafe
+  paths, invalid run identifiers and invalid MD5 values are rejected.
+- Download arguments, run identifiers, MD5 values and output names are shell
+  single-quoted, and `wget` receives the URL after `--`. SINGLE/PAIRED naming,
+  mate relationships, MD5 verification and the existing HTTPS conversion are
+  preserved.
+- The optional `--maintain` upstream-source extractor now accepts only a
+  single archive root containing ordinary files and directories, with explicit
+  rejection of absolute paths, traversal, symlinks, hardlinks and special
+  members. It remains non-activating and does not replace the Formal installer
+  extractor.
+- The controlled fetchngs projection inventory and provenance hash were
+  updated for the local security patch. The accepted r12 scientific module is
+  unchanged.
+
 ### Documentation and release preparation
 
 - `validation/README.md` is a short version index; the new benchmark, revision

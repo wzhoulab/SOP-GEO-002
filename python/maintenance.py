@@ -70,13 +70,56 @@ def _tag_commit(tag: str) -> str:
 
 
 def _safe_extract(archive: pathlib.Path, target: pathlib.Path) -> pathlib.Path:
+    """Extract one ordinary upstream source tree without tarfile defaults.
+
+    Python 3.11 is supported and its default extraction behavior is not a
+    security boundary.  Validate every member explicitly, then create only
+    regular files and directories beneath a single archive root.  This path is
+    for the optional non-activating maintenance candidate check; the Formal
+    installer has its own independent extractor.
+    """
+    target = pathlib.Path(target).resolve()
     with tarfile.open(archive, "r:gz") as handle:
         members = handle.getmembers()
-        roots = {pathlib.PurePosixPath(member.name).parts[0] for member in members if member.name}
-        if len(roots) != 1 or any(member.issym() or member.islnk() or ".." in pathlib.PurePosixPath(member.name).parts for member in members):
+        if not members:
             raise RuntimeError("CANDIDATE_ARCHIVE_UNSAFE")
-        handle.extractall(target)
-    return target / next(iter(roots))
+        roots = set()
+        names = []
+        for member in members:
+            raw = member.name
+            relative = pathlib.PurePosixPath(raw)
+            if (not raw or "\\" in raw or "\x00" in raw
+                    or any(ord(char) < 32 or ord(char) == 127 for char in raw)
+                    or relative.is_absolute() or not relative.parts
+                    or ".." in relative.parts or "." in relative.parts
+                    or not (member.isreg() or member.isdir())):
+                raise RuntimeError("CANDIDATE_ARCHIVE_UNSAFE")
+            destination = target.joinpath(*relative.parts).resolve(strict=False)
+            if not destination.is_relative_to(target):
+                raise RuntimeError("CANDIDATE_ARCHIVE_UNSAFE")
+            roots.add(relative.parts[0])
+            names.append(relative.as_posix())
+        if len(roots) != 1 or len(names) != len(set(names)):
+            raise RuntimeError("CANDIDATE_ARCHIVE_UNSAFE")
+        root = next(iter(roots))
+        if any(len(pathlib.PurePosixPath(member.name).parts) == 1
+               and not member.isdir() for member in members):
+            raise RuntimeError("CANDIDATE_ARCHIVE_UNSAFE")
+        for member in members:
+            relative = pathlib.PurePosixPath(member.name)
+            destination = target.joinpath(*relative.parts)
+            if member.isdir():
+                destination.mkdir(parents=True, exist_ok=True)
+                destination.chmod(member.mode & 0o777)
+                continue
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            source = handle.extractfile(member)
+            if source is None:
+                raise RuntimeError("CANDIDATE_ARCHIVE_UNSAFE")
+            with source, destination.open("wb") as output:
+                shutil.copyfileobj(source, output)
+            destination.chmod(member.mode & 0o777)
+    return target / root
 
 
 def _projection_copy(source: pathlib.Path, target: pathlib.Path) -> list[pathlib.Path]:

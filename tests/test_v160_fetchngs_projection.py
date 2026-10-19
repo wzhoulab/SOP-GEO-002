@@ -66,7 +66,12 @@ def test_required_local_modifications():
     assert "import cgi" not in runinfo_ids
     assert "from email.message import Message" in runinfo_ids
     runinfo_ftp = (vendor / "bin" / "sra_runinfo_to_ftp.py").read_text(encoding="utf-8")
-    assert '"https://" + url if url.startswith("ftp.sra.ebi.ac.uk/") else url' in runinfo_ftp
+    assert "validate_ena_fastq_url" in runinfo_ftp
+    assert "ENA_FASTQ_PATH_RE" in runinfo_ftp
+    shell_module = (vendor / "modules" / "local" / "sra_fastq_ftp" / "main.nf").read_text(encoding="utf-8")
+    assert "shellSingleQuote" in shell_module
+    assert "validate_ena_url" in shell_module
+    assert '-- "\\$url_1_value"' in shell_module
     workflow = (vendor / "subworkflows" / "local" / "channel_sra_create_csv" / "main.nf").read_text(encoding="utf-8")
     assert workflow.count("""replace('"', '""')""") == 2
     config = (vendor / "nextflow.config").read_text(encoding="utf-8")

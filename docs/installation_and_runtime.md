@@ -157,6 +157,9 @@ attempts cannot be reset by Doctor advice.
 `SOP-GEO-002 --maintain` checks installation, runtime, declared R packages,
 current projection and upstream candidate state. Missing declared packages may
 be installed. Only `SOP_GEO_002_MAINTAIN_UPGRADE=1` requests package updates.
+An inspected upstream archive is extracted only inside the maintenance
+workspace and must contain one root of ordinary files/directories; absolute,
+traversal, link and special members are refused.
 The report records actual component results and unavailable/failed checks,
 even after an early failure. An upstream workflow candidate reported `CHANGED`
 is not activated and does not replace the bundled projection or product.

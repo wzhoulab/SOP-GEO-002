@@ -158,8 +158,10 @@ are producer conclusions, not BRS acceptance. See the
 
 `--maintain` may install missing declared R packages. It requests package
 updates only with `SOP_GEO_002_MAINTAIN_UPGRADE=1`; it does not activate an
-upstream candidate or upgrade the product. Read the printed report and actual
-component outcomes, including `CHANGED` or unavailable checks.
+upstream candidate or upgrade the product. An inspected upstream archive is
+confined to the maintenance workspace and unsafe absolute, traversal, link or
+special members are refused. Read the printed report and actual component
+outcomes, including `CHANGED` or unavailable checks.
 
 ## Upgrade and uninstall
 

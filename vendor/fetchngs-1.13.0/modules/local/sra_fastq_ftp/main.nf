@@ -1,3 +1,9 @@
+def shellSingleQuote(String value) {
+    // GEO-002 local security patch: external metadata must remain one literal
+    // shell argument even when it contains quotes or shell metacharacters.
+    return "'" + value.replace("'", "'\\''") + "'"
+}
+
 process SRA_FASTQ_FTP {
     tag "${meta.id}"
     label 'process_low'
@@ -18,35 +24,109 @@ process SRA_FASTQ_FTP {
 
     script:
     def args = task.ext.args ?: ''
+    def id = shellSingleQuote(meta.id.toString())
+    def md5_1 = shellSingleQuote(meta.md5_1.toString())
+    def url_1 = shellSingleQuote(fastq[0].toString())
     if (meta.single_end) {
         """
+        set -euo pipefail
+
+        validate_ena_url() {
+            local url="\$1"
+            local mate_suffix="\$2"
+            local pattern='^https://ftp\\.sra\\.ebi\\.ac\\.uk/vol1/[A-Za-z0-9._~%+@,/-]+\\.fastq\\.gz'
+            [[ "\$url" =~ \$pattern && "\$url" == *.fastq.gz ]] || { echo "SOP-GEO-002: unsafe ENA FASTQ URL" >&2; exit 1; }
+            local path="\${url#https://ftp.sra.ebi.ac.uk}"
+            [[ "\$path" == *"//"* || "\$path" == *"/../"* || "\$path" == *"/./"* ]] && {
+                echo "SOP-GEO-002: unsafe ENA FASTQ path" >&2
+                exit 1
+            }
+            if [[ -n "\$mate_suffix" && "\$url" != *"\${mate_suffix}.fastq.gz" ]]; then
+                echo "SOP-GEO-002: inconsistent ENA paired mate naming" >&2
+                exit 1
+            fi
+        }
+
+        id_value=${id}
+        md5_1_value=${md5_1}
+        url_1_value=${url_1}
+        [[ "\$id_value" =~ ^[SED]RX[0-9]+_[SED]RR[0-9]+\$ ]] || {
+            echo "SOP-GEO-002: unsafe ENA run identifier" >&2
+            exit 1
+        }
+        [[ "\$md5_1_value" =~ ^[0-9a-fA-F]{32}\$ ]] || {
+            echo "SOP-GEO-002: unsafe ENA MD5" >&2
+            exit 1
+        }
+        validate_ena_url "\$url_1_value" ""
+
         wget \\
             ${args} \\
-            -O ${meta.id}.fastq.gz \\
-            ${fastq[0]}
+            -O "\$id_value.fastq.gz" \\
+            -- "\$url_1_value"
 
-        echo "${meta.md5_1}  ${meta.id}.fastq.gz" > ${meta.id}.fastq.gz.md5
-        md5sum -c ${meta.id}.fastq.gz.md5
+        printf '%s  %s\\n' "\$md5_1_value" "\$id_value.fastq.gz" > "\$id_value.fastq.gz.md5"
+        md5sum -c "\$id_value.fastq.gz.md5"
         """
     }
     else {
+        def md5_2 = shellSingleQuote(meta.md5_2.toString())
+        def url_2 = shellSingleQuote(fastq[1].toString())
         """
+        set -euo pipefail
+
+        validate_ena_url() {
+            local url="\$1"
+            local mate_suffix="\$2"
+            local pattern='^https://ftp\\.sra\\.ebi\\.ac\\.uk/vol1/[A-Za-z0-9._~%+@,/-]+\\.fastq\\.gz'
+            [[ "\$url" =~ \$pattern && "\$url" == *.fastq.gz ]] || { echo "SOP-GEO-002: unsafe ENA FASTQ URL" >&2; exit 1; }
+            local path="\${url#https://ftp.sra.ebi.ac.uk}"
+            [[ "\$path" == *"//"* || "\$path" == *"/../"* || "\$path" == *"/./"* ]] && {
+                echo "SOP-GEO-002: unsafe ENA FASTQ path" >&2
+                exit 1
+            }
+            if [[ -n "\$mate_suffix" && "\$url" != *"\${mate_suffix}.fastq.gz" ]]; then
+                echo "SOP-GEO-002: inconsistent ENA paired mate naming" >&2
+                exit 1
+            fi
+        }
+
+        id_value=${id}
+        md5_1_value=${md5_1}
+        md5_2_value=${md5_2}
+        url_1_value=${url_1}
+        url_2_value=${url_2}
+        [[ "\$id_value" =~ ^[SED]RX[0-9]+_[SED]RR[0-9]+\$ ]] || {
+            echo "SOP-GEO-002: unsafe ENA run identifier" >&2
+            exit 1
+        }
+        [[ "\$md5_1_value" =~ ^[0-9a-fA-F]{32}\$ ]] || {
+            echo "SOP-GEO-002: unsafe ENA MD5" >&2
+            exit 1
+        }
+        [[ "\$md5_2_value" =~ ^[0-9a-fA-F]{32}\$ ]] || {
+            echo "SOP-GEO-002: unsafe ENA MD5" >&2
+            exit 1
+        }
+        validate_ena_url "\$url_1_value" "_1"
+        validate_ena_url "\$url_2_value" "_2"
+
         wget \\
             ${args} \\
-            -O ${meta.id}_1.fastq.gz \\
-            ${fastq[0]}
+            -O "\${id_value}_1.fastq.gz" \\
+            -- "\$url_1_value"
 
-        echo "${meta.md5_1}  ${meta.id}_1.fastq.gz" > ${meta.id}_1.fastq.gz.md5
-        md5sum -c ${meta.id}_1.fastq.gz.md5
+        printf '%s  %s\\n' "\$md5_1_value" "\${id_value}_1.fastq.gz" > "\${id_value}_1.fastq.gz.md5"
+        md5sum -c "\${id_value}_1.fastq.gz.md5"
 
         wget \\
             ${args} \\
-            -O ${meta.id}_2.fastq.gz \\
-            ${fastq[1]}
+            -O "\${id_value}_2.fastq.gz" \\
+            -- "\$url_2_value"
 
-        echo "${meta.md5_2}  ${meta.id}_2.fastq.gz" > ${meta.id}_2.fastq.gz.md5
-        md5sum -c ${meta.id}_2.fastq.gz.md5
-"""
+        printf '%s  %s\\n' "\$md5_2_value" "\${id_value}_2.fastq.gz" > "\${id_value}_2.fastq.gz.md5"
+        md5sum -c "\${id_value}_2.fastq.gz.md5"
+        """
     }
 
     stub:

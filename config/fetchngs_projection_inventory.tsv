@@ -6,7 +6,7 @@ schema_version	path	mode	bytes	sha256
 1.1.0	assets/sendmail_template.txt	644	674	1ba7eb463c64637a05ade7406bb1fd0c5dc683513fab4035819d71bb0c0ad246
 1.1.0	bin/multiqc_mappings_config.py	755	552	db8b71813bd9a5126bd5e607533b7b4fae16240d8bc752efbdfbdf5a9d6b82e7
 1.1.0	bin/sra_ids_to_runinfo.py	755	16596	65099a9f75f1a10eb0482148ead29087350592e4e32055ea4bf96e936ffa760e
-1.1.0	bin/sra_runinfo_to_ftp.py	755	6464	d25a59597ab14cc17084a3c220aa3a76abd5f306953bb4ed32b03670538eb664
+1.1.0	bin/sra_runinfo_to_ftp.py	755	9626	6512dbc40dca1b0edc198cd583c530205807ef2fc0921ec9a0652871341db9b7
 1.1.0	conf/base.config	644	2758	7b7aa83fccefb9e16c3dd32b0d276d22c269d327548a4a6238084b07386a717c
 1.1.0	main.nf	644	2766	2efac595b63d12c2d759d8b8ecaac62b57467079c13ae870ead7b43f6420c904
 1.1.0	modules.json	644	1701	300a76eb0ea9a734944e84c59372bc9005f90d48c4564c5d30f19cd29ece6876
@@ -20,7 +20,7 @@ schema_version	path	mode	bytes	sha256
 1.1.0	modules/local/multiqc_mappings_config/meta.yml	644	1400	4d18680a425705968dcd15e6f5c700f217550e9b3ebc00fd873aea542e699f83
 1.1.0	modules/local/multiqc_mappings_config/nextflow.config	644	276	c165566b5bb39051dd96cd56e4099be639e2c5a19a6340091433da36bcbf7a84
 1.1.0	modules/local/sra_fastq_ftp/environment.yml	644	234	3f91c83b4e37821bc214d3131c6ba2d86718b8f68d8ee9e4e9616b73d4fcc86b
-1.1.0	modules/local/sra_fastq_ftp/main.nf	644	1966	7ad0385e4e1fc3ceb1b626b9f72bd0f6f205dff35b888cee195bd608081d9c8b
+1.1.0	modules/local/sra_fastq_ftp/main.nf	644	5297	5c7e2bd65b40e6ac6c2cd6c9e960b914d38667ad3f3ce34978dd137479ec5434
 1.1.0	modules/local/sra_fastq_ftp/meta.yml	644	1926	239fdf21430855bb0ae72e3a468646fb5566bd2e302187bdfc09791c346c6a80
 1.1.0	modules/local/sra_fastq_ftp/nextflow.config	644	489	a60a9cc95da7d969d914f505e286715b2ac784391ffc564bea7fe6efe68e766d
 1.1.0	modules/local/sra_ids_to_runinfo/environment.yml	644	208	fbe9b4b71e263892779b4ca1150d5ff104a41acc551d014f7c2f9841ec5848ad
